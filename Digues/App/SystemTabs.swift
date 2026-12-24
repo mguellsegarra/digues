@@ -302,11 +302,15 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             }
         }
         let rootHasNavigationBar = (tabs.selectedViewController as? UINavigationController)?.isNavigationBarHidden == false
-        if controller === root, animated, !isNavigationBarHidden, rootHasNavigationBar,
+        if controller === root, animated, !isNavigationBarHidden,
             let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== root
         {
-            swapBarsLeaving(from, coordinator: coordinator)
+            if rootHasNavigationBar {
+                swapBarsLeaving(from, coordinator: coordinator)
+            } else {
+                slideBarLeaving(from, coordinator: coordinator)
+            }
         } else if controller !== root, poppingToRoot {
             // A cancelled back swipe calls willShow for the screen it stays on.
             return
@@ -339,6 +343,37 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             guard let self, barSwaps == swap else { return }
             tabBar?.mask = nil
             if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
+        }
+    }
+
+    /// Back to a root whose own view draws the header (no `UINavigationBar`): attach a pixel-exact copy of the
+    /// leaving screen's bar to `from.view` so it slides 1:1 with the screen with zero vertical jump or glass pop.
+    private func slideBarLeaving(_ from: UIViewController, coordinator: UIViewControllerTransitionCoordinator) {
+        guard let leaving = BarMaterialize.copy(of: navigationBar, in: from.view) else {
+            setNavigationBarHidden(true, animated: true)
+            return
+        }
+        let inset = from.additionalSafeAreaInsets
+        let barContribution = max(0, from.view.safeAreaInsets.top - view.safeAreaInsets.top - inset.top)
+        from.additionalSafeAreaInsets.top += barContribution > 0 ? barContribution : navigationBar.frame.height
+        setNavigationBarHidden(true, animated: false)
+        barSwaps += 1
+        let swap = barSwaps
+        poppingToRoot = true
+        stopPinningTabBar()
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            from.additionalSafeAreaInsets = inset
+            if self?.barSwaps == swap {
+                self?.poppingToRoot = false
+            }
+            if context.isCancelled {
+                // The real bar draws its items a frame after it shows; its copy stays until then.
+                DispatchQueue.main.async { leaving.removeFromSuperview() }
+                guard let self, barSwaps == swap else { return }
+                setNavigationBarHidden(false, animated: false)
+            } else {
+                leaving.removeFromSuperview()
+            }
         }
     }
 
@@ -826,9 +861,9 @@ extension UIApplication {
 /// How a bar appears or leaves in place during a push or pop: opacity on a 0.32s spring without bounce
 /// (the system's toolbar glass blur needs private filters, so it is left out).
 @MainActor private enum BarMaterialize {
-    /// A still copy of `bar`, fixed in `container` above the sliding screens.
+    /// A still copy of `bar`, fixed in `container` above the sliding screens (or attached to `container` on top).
     /// The bar's own mask, which hides it while its copy stands in, is left out: its subviews are copied one by one.
-    static func copy(of bar: UIView, in container: UIView, below sibling: UIView) -> UIView? {
+    static func copy(of bar: UIView, in container: UIView, below sibling: UIView? = nil) -> UIView? {
         let copy = UIView()
         for subview in bar.subviews where !subview.isHidden {
             guard let part = subview.snapshotView(afterScreenUpdates: false) else { continue }
@@ -838,7 +873,11 @@ extension UIApplication {
         guard !copy.subviews.isEmpty else { return nil }
         copy.frame = container.convert(bar.bounds, from: bar)
         copy.isUserInteractionEnabled = false
-        container.insertSubview(copy, belowSubview: sibling)
+        if let sibling {
+            container.insertSubview(copy, belowSubview: sibling)
+        } else {
+            container.addSubview(copy)
+        }
         return copy
     }
 

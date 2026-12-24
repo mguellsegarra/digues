@@ -295,6 +295,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var navigationInset: CGFloat = 0
     private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
+    private var lastScrollAt: CFTimeInterval = 0
+    /// Test hook to simulate active touch/drag/deceleration without synthetic UIEvent streams.
+    var isUserInteractingOverride: (() -> Bool)?
+    private var isUserInteracting: Bool {
+        isUserInteractingOverride?() ?? (collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating)
+    }
     private var stickyFlashTimer: Timer?
     /// Subtle two-band progressive blur over the status bar and nav buttons.
     private let topEdgeBackdrop = SubtleTopBlurView()
@@ -714,7 +720,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         // A row that grows below the viewport (newer, so earlier in the flipped list) would push what the reader
         // sees; shift the offset with it. Visible rows grow upwards with the list's own animation.
-        let pinned = isAtNewest
+        let pinned = !isUserInteracting && isAtNewest
         var shift: CGFloat = 0
         if !pinned, !scrollingToNewest, let index = dataSource.indexPath(for: id),
             let frame = collectionView.layoutAttributesForItem(at: index)?.frame,
@@ -1111,6 +1117,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             if let key = unreadOpening, !items.contains(where: { $0.id == key }) { unreadOpening = nil }
             // At the end of a page that stops short, newer rows go below what the reader sees.
+            let userInteracting = isUserInteracting
             let pinned = unreadOpening == nil && (returned || (isAtNewest && !self.hasNewer))
             // The sender whose avatar already sits at the newest end; it stays put when their next message arrives.
             let avatarSender = existing.first.flatMap { itemsById[$0] }.flatMap { item -> Int? in
@@ -1172,7 +1179,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let known = Set(existing)
             let inserted = Array(ids.prefix { !known.contains($0) })
             let animate =
-                didInitialApply && pinned && view.window != nil && !existing.isEmpty
+                didInitialApply && pinned && !collectionView.isDragging && view.window != nil && !existing.isEmpty
                 && !inserted.isEmpty && inserted.count <= 3
             didInitialApply = didInitialApply || !ids.isEmpty
             let before = animate ? visibleBubbleBottoms() : [:]
@@ -1184,12 +1191,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 // cells with the rest of the destination before it presents the first frame.
                 if !existing.isEmpty || !pinned { collectionView.layoutIfNeeded() }
                 // A jump's page replaced every row on screen: start from its newest end.
-                if pinned
+                if (pinned && (returned || (needsLayoutInvalidation && !userInteracting)))
                     || (leftPage && !existing.isEmpty && !scrollingToNewest && readingAnchor == nil
                         && unreadOpening == nil)
                 {
                     scrollToNewest()
-                } else {
+                } else if !pinned {
                     restoreAnchor()
                 }
             }
@@ -1388,11 +1395,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard let anchor = readingAnchor, let index = dataSource.indexPath(for: anchor.id),
             let frame = collectionView.layoutAttributesForItem(at: index)?.frame
         else { return }
-        let offset = clampedOffset(frame.minY - anchor.displacement)
+        let target = frame.minY - anchor.displacement
+        // Clamping an unmoved anchor would cancel the rubber band.
+        if isUserInteracting, abs(target - collectionView.contentOffset.y) <= 0.25 { return }
+        let offset = clampedOffset(target)
         if abs(offset - collectionView.contentOffset.y) > 0.25 { collectionView.contentOffset.y = offset }
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        press.cancel()
         releaseUnreadOpening()
         flashAfterScroll = nil
         centeredSearchRow = nil
@@ -1623,6 +1634,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        readingAnchor = nil
         releaseUnreadOpening()
         return true
     }
@@ -1648,6 +1660,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView.isDragging || scrollView.isDecelerating {
+            lastScrollAt = CACurrentMediaTime()
+        }
         updateStickyDate(animated: true)
         updateTopEdgeBackdrop()
         updateNewestButton()
@@ -1906,8 +1921,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func configurePressGesture() {
+        press.beginDelay = 0.18
+        press.cancelMovementThreshold = 4
         press.shouldBegin = { [weak self] point in
             guard let self, selectedIds == nil, menu?.isShown != true, presentedViewController == nil,
+                !collectionView.isDragging, !collectionView.isDecelerating,
+                CACurrentMediaTime() - lastScrollAt >= 0.12,
                 let cell = bubble(at: point), cell.bubbleFrame != nil
             else { return false }
             pressedBubbleCell = cell

@@ -89,7 +89,7 @@ struct SettingsView: View {
         } action: {
             scrolled = $1
         }
-        .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
+        .navigationTitle(headerScrolledAway && !editing ? profile.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isPushed && editing)
         .toolbar { toolbar }
@@ -543,11 +543,6 @@ struct SettingsView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Text(profile.name)
-                .font(DiguesTypography.navigationTitle)
-                .opacity(headerScrolledAway && !editing ? 1 : 0)
-        }
         if editing {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }

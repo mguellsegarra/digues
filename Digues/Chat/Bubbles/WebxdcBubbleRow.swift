@@ -100,6 +100,7 @@ struct WebxdcBubbleRow<Meta: View>: View {
                 PollBubbleRow(message: message, info: info, state: pollState, maxWidth: maxWidth, showsMeta: showsMeta) {
                     meta
                 }
+                .id(message.id)
             } else {
                 genericBubble
             }
