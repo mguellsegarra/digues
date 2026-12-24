@@ -19,15 +19,18 @@ struct ReplyQuoteView: View {
 
     private var modernBody: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let stripeColor: Color = isOutgoing ? .white : theme.bubbles.incomingAccentText
+        let stripeColor: Color =
+            isOutgoing
+            ? Color.white.opacity(0.80)
+            : (theme.isDark ? Color.white.opacity(0.48) : Color.white)
         let fillColor: Color =
             isOutgoing
-            ? Color.black.opacity(0.20)
-            : (theme.isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.06))
-        let authorColor: Color = isOutgoing ? .white : theme.bubbles.incomingText
-        let snippetColor: Color = isOutgoing ? Color.white.opacity(0.88) : theme.bubbles.incomingText.opacity(0.92)
+            ? Color.white.opacity(theme.isDark ? 0.48 : 0.60)
+            : (theme.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.65))
+        let authorColor: Color = isOutgoing ? Color.black.opacity(0.92) : theme.bubbles.incomingText
+        let snippetColor: Color = isOutgoing ? Color.black.opacity(0.86) : theme.bubbles.incomingText.opacity(0.92)
 
-        return VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: 2) {
             if let author {
                 Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(authorColor)
                     .lineLimit(1)
@@ -41,7 +44,7 @@ struct ReplyQuoteView: View {
         }
         .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
         .padding(.leading, 12)
-        .padding(.trailing, quote.image != nil ? 52 : 8)
+        .padding(.trailing, quote.image != nil ? 52 : 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: quote.image != nil ? 44 : nil, alignment: .leading)
         .overlay(alignment: .trailing) {

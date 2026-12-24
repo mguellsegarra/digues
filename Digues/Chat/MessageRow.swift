@@ -477,7 +477,6 @@ struct MessageRow: View {
                     }
                 } else {
                     bodyAndFooter(text: bodyText, fillsWidth: false)
-                        .stretchesBubbleColumn(hasHeader)
                 }
             }
             .background(BubbleBackground(direction: direction, position: effectivePosition))
@@ -494,13 +493,14 @@ struct MessageRow: View {
     /// Header (name, forward line, reply quote) over `content`, with the text bubble insets.
     private func textColumn<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         var insets = metrics.textContentInsets(for: direction)
-        let bodyTop = insets.top
         if hasHeader { insets.top = 0 }
+        let gapUnderHeader: CGFloat = hasHeader ? (quote != nil ? 6 : 2) : 0
         return BubbleColumnLayout {
-            if hasHeader { header.padding(.top, headerTop).padding(.bottom, headerBottomGap).fillsBubbleColumn() }
+            if hasHeader {
+                header.padding(.top, headerTop).padding(.bottom, headerBottomGap + gapUnderHeader).fillsBubbleColumn()
+            }
             content()
-                .padding(.top, hasHeader ? (quote != nil ? bodyTop : 1 + hairline) : 0)
-                .fillsBubbleColumn(hasHeader && shownPreview == nil)
+                .stretchesBubbleColumn(hasHeader && shownPreview == nil)
         }
         .padding(insets)
         .frame(minHeight: DiguesMetrics.Bubble.minHeight)
@@ -511,7 +511,7 @@ struct MessageRow: View {
     @ViewBuilder private var header: some View {
         // A VStack, not BubbleColumnLayout: measured unconstrained it keeps its natural width, and placed at the
         // column width the reply block stretches across the bubble.
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 5) {
             if showsName {
                 Text(senderName)
                     .font(DiguesTypography.bubbleGroupAuthor)
@@ -522,7 +522,9 @@ struct MessageRow: View {
             }
             if isForwarded { ForwardedHeaderView(isOutgoing: message.isOutgoing) }
             if let quote {
-                ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing).frame(maxWidth: .infinity, alignment: .leading)
+                ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, kind == .text ? -4 : 0)
             }
         }
     }
@@ -545,7 +547,9 @@ struct MessageRow: View {
                             MessageMarkup.format(text), base: bodySize, mentions: mentions,
                             linksCommands: linksCommands, useInter: true),
                         inlineGap: metrics.timestampInlineGap,
-                        baselineOffset: 1 - hairline, fillsWidth: fillsWidth
+                        wrappedSpacing: -2,
+                        baselineOffset: 1 - hairline, fillsWidth: fillsWidth,
+                        stretchesWhenPlaced: !fillsWidth && hasHeader
                     ) {
                         textView(text)
                         meta
@@ -702,7 +706,7 @@ private struct BubbleMetrics {
         )
     }
 
-    func headerTop(showsNameOrForward: Bool) -> CGFloat { 7 }
+    func headerTop(showsNameOrForward: Bool) -> CGFloat { showsNameOrForward ? 7 : 8 }
 
     var timestampInlineGap: CGFloat { 9 }
 }

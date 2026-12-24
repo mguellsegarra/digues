@@ -27,7 +27,7 @@ struct BubbleLayoutTests {
         #expect(abs(CGFloat(CTLineGetTypographicBounds(last, nil, nil, nil)) - width("for Saturday")) < 1)
     }
 
-    @MainActor @Test func outgoingReceiptAdvancesTwentyTwoPointsAfterTheTime() {
+    @MainActor @Test func outgoingReceiptAdvancesAfterTheTime() {
         func width(_ view: some View) -> CGFloat {
             UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 180, height: 60)).width
         }
@@ -35,8 +35,8 @@ struct BubbleLayoutTests {
         let text = width(BubbleTimestampView(timeText: time, isOutgoing: true))
         let photo = width(MediaTimestampPill(timeText: time))
         for status in [MessageDeliveryStatus.delivered, .read] {
-            #expect(abs(width(BubbleTimestampView(timeText: time, isOutgoing: true, status: status)) - text - 22) < 0.5)
-            #expect(abs(width(MediaTimestampPill(timeText: time, status: status)) - photo - 22) < 0.5)
+            #expect(abs(width(BubbleTimestampView(timeText: time, isOutgoing: true, status: status)) - text - 15.18) < 0.5)
+            #expect(abs(width(MediaTimestampPill(timeText: time, status: status)) - photo - 14) < 0.5)
         }
     }
 

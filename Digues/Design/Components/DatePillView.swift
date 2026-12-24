@@ -47,21 +47,14 @@ public struct DatePillView: View {
             } else {
                 text
             }
-        let showsGlass = isSticky || theme.wallpaper.hasWallpaper
         let label = Text(displayText)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(showsGlass ? theme.bubbles.pillText : theme.list.secondaryText)
+            .foregroundStyle(theme.bubbles.pillText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)
 
-        let pill = Group {
-            if showsGlass {
-                label.diguesGlassPill(.panel)
-            } else {
-                label
-            }
-        }
+        let pill = label.diguesGlassPill(.panel)
 
         if inRowContainer {
             pill

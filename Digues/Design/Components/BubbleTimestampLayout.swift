@@ -49,6 +49,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
     public let baselineOffset: CGFloat
     /// A photo or a wider sibling can establish the width before the footer is placed.
     public let fillsWidth: Bool
+    /// Expands to the column width during placement without inflating unconstrained measurement.
+    public let stretchesWhenPlaced: Bool
 
     public init(
         text: String? = nil,
@@ -57,7 +59,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
         wrappedSpacing: CGFloat = 0,
         baselineOffset: CGFloat = 1,
-        fillsWidth: Bool = false
+        fillsWidth: Bool = false,
+        stretchesWhenPlaced: Bool = false
     ) {
         self.text = text
         self.measure = measure
@@ -66,6 +69,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         self.wrappedSpacing = wrappedSpacing
         self.baselineOffset = baselineOffset
         self.fillsWidth = fillsWidth
+        self.stretchesWhenPlaced = stretchesWhenPlaced
     }
 
     public struct Cache {
@@ -149,7 +153,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache: cache
         )
 
-        let columnWidth = fillsWidth && maxWidth.isFinite ? proposal.width : nil
+        let columnWidth =
+            (fillsWidth || (stretchesWhenPlaced && proposal.height != nil)) && maxWidth.isFinite ? proposal.width : nil
         if decision.fitsInline {
             let width: CGFloat
             if decision.isMultiLine {

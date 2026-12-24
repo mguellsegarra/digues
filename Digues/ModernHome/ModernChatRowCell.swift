@@ -76,90 +76,34 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
     private static let horizontalInset: CGFloat = 16
     private static let avatarToTextGap: CGFloat = 14
-    private static let sentCheckmarkImage: UIImage = renderStatusIcon(style: .sent)
-    private static let deliveredCheckmarkImage: UIImage = renderStatusIcon(style: .delivered)
-    private static let readCheckmarkImage: UIImage = renderStatusIcon(style: .read)
+    private static let sentCheckmarkImage: UIImage = renderStatusIcon(isRead: false)
+    private static let readCheckmarkImage: UIImage = renderStatusIcon(isRead: true)
 
-    private enum StatusIconStyle {
-        case sent
-        case delivered
-        case read
-    }
-
-    private static func renderStatusIcon(style: StatusIconStyle) -> UIImage {
-        let size = CGSize(width: 18, height: 12)
+    private static func renderStatusIcon(isRead: Bool) -> UIImage {
+        let size = CGSize(width: 20, height: 17)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
         let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
             let cg = context.cgContext
-            let cy: CGFloat = 6
-            let leftCenter = CGPoint(x: 6, y: cy)
-            let rightCenter = CGPoint(x: 12, y: cy)
-
-            func strokeCircle(center: CGPoint, radius: CGFloat, lineWidth: CGFloat) {
-                cg.setStrokeColor(UIColor.black.cgColor)
-                cg.setLineWidth(lineWidth)
-                cg.strokeEllipse(
-                    in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.setLineWidth(4.0 / 3)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            let y = size.height / 2 - 12.83
+            func p(_ px: CGFloat, _ py: CGFloat) -> CGPoint { CGPoint(x: px - 2, y: y + py) }
+            cg.beginPath()
+            if isRead {
+                cg.move(to: p(5, 13))
+                cg.addLine(to: p(8.5, 16.5))
+                cg.addLine(to: p(15.7, 8.46))
+                cg.move(to: p(12.5, 16.5))
+                cg.addLine(to: p(19.7, 8.46))
+            } else {
+                cg.move(to: p(9, 13))
+                cg.addLine(to: p(12.5, 16.5))
+                cg.addLine(to: p(19.7, 8.46))
             }
-
-            func fillCircle(center: CGPoint, radius: CGFloat) {
-                cg.fillEllipse(
-                    in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            }
-
-            func drawCheckmark(center: CGPoint, radius: CGFloat, lineWidth: CGFloat) {
-                cg.setLineWidth(lineWidth)
-                cg.setLineCap(.round)
-                cg.setLineJoin(.round)
-                cg.beginPath()
-                cg.move(to: CGPoint(x: center.x - radius * 0.44, y: center.y + radius * 0.05))
-                cg.addLine(to: CGPoint(x: center.x - radius * 0.12, y: center.y + radius * 0.36))
-                cg.addLine(to: CGPoint(x: center.x + radius * 0.46, y: center.y - radius * 0.30))
-                cg.strokePath()
-            }
-
-            switch style {
-            case .sent:
-                let strokeWidth: CGFloat = 1.25
-                let radius: CGFloat = 6 - strokeWidth / 2 - 0.2
-                strokeCircle(center: rightCenter, radius: radius, lineWidth: strokeWidth)
-                cg.setStrokeColor(UIColor.black.cgColor)
-                drawCheckmark(center: rightCenter, radius: 5.0, lineWidth: strokeWidth)
-
-            case .delivered:
-                let strokeWidth: CGFloat = 1.25
-                let radius: CGFloat = 6 - strokeWidth / 2 - 0.2
-                let outerRadius = radius + strokeWidth / 2
-                strokeCircle(center: leftCenter, radius: radius, lineWidth: strokeWidth)
-                cg.setStrokeColor(UIColor.black.cgColor)
-                drawCheckmark(center: leftCenter, radius: 5.0, lineWidth: strokeWidth)
-
-                cg.setBlendMode(.clear)
-                fillCircle(center: rightCenter, radius: outerRadius + 0.75)
-
-                cg.setBlendMode(.normal)
-                strokeCircle(center: rightCenter, radius: radius, lineWidth: strokeWidth)
-                cg.setStrokeColor(UIColor.black.cgColor)
-                drawCheckmark(center: rightCenter, radius: 5.0, lineWidth: strokeWidth)
-
-            case .read:
-                let radius: CGFloat = 5.7
-                let checkWidth: CGFloat = 1.35
-                cg.setFillColor(UIColor.black.cgColor)
-                fillCircle(center: leftCenter, radius: radius)
-
-                cg.setBlendMode(.clear)
-                drawCheckmark(center: leftCenter, radius: 5.6, lineWidth: checkWidth)
-                fillCircle(center: rightCenter, radius: radius + 0.8)
-
-                cg.setBlendMode(.normal)
-                cg.setFillColor(UIColor.black.cgColor)
-                fillCircle(center: rightCenter, radius: radius)
-
-                cg.setBlendMode(.clear)
-                drawCheckmark(center: rightCenter, radius: 5.6, lineWidth: checkWidth)
-            }
+            cg.strokePath()
         }
         return image.withRenderingMode(.alwaysTemplate)
     }
@@ -240,9 +184,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
         pinIcon.translatesAutoresizingMaskIntoConstraints = false
         pinIcon.contentMode = .scaleAspectFit
-        pinIcon.image = UIImage(
-            systemName: "pin.fill",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .medium))
+        pinIcon.image = UIImage(named: "ChatListPinned")?.withRenderingMode(.alwaysTemplate)
         pinIcon.setContentHuggingPriority(.required, for: .horizontal)
         pinIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -285,12 +227,12 @@ final class ModernChatRowCell: UICollectionViewListCell {
         unreadContainer.addSubview(unreadBadge)
 
         let topRow = UIStackView(arrangedSubviews: [
-            titleLabel, folderDotsStack, verifiedIcon, requestBadge, muteIcon, UIView(), statusIcon, pinIcon, timeLabel,
+            titleLabel, folderDotsStack, verifiedIcon, requestBadge, muteIcon, UIView(), statusIcon, timeLabel,
         ])
         topRow.translatesAutoresizingMaskIntoConstraints = false
         topRow.axis = .horizontal
         topRow.alignment = .center
-        topRow.spacing = 5
+        topRow.spacing = 4
 
         previewRow.addArrangedSubview(mediaThumbView)
         previewRow.addArrangedSubview(previewLabel)
@@ -301,7 +243,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
         previewRow.setContentHuggingPriority(.defaultLow, for: .horizontal)
         previewRow.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let bottomRow = UIStackView(arrangedSubviews: [previewRow, unreadContainer])
+        let bottomRow = UIStackView(arrangedSubviews: [previewRow, pinIcon, unreadContainer])
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
         bottomRow.axis = .horizontal
         bottomRow.alignment = .center
@@ -353,6 +295,8 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
             unreadContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 20),
             unreadContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
+            pinIcon.widthAnchor.constraint(equalToConstant: 20),
+            pinIcon.heightAnchor.constraint(equalToConstant: 20),
             unreadBadge.leadingAnchor.constraint(equalTo: unreadContainer.leadingAnchor, constant: 6),
             unreadBadge.trailingAnchor.constraint(equalTo: unreadContainer.trailingAnchor, constant: -6),
             unreadBadge.centerYAnchor.constraint(equalTo: unreadContainer.centerYAnchor),
@@ -382,7 +326,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
         timeLabel.isHidden = model.timestamp.isEmpty
         verifiedIcon.isHidden = !model.isDeviceTalk
         requestBadge.isHidden = !model.isContactRequest
-        pinIcon.isHidden = !model.isPinned
+        pinIcon.isHidden = !model.isPinned || model.unreadCount > 0
 
         if model.isMuted, !model.isArchivedRow {
             muteIcon.isHidden = false
@@ -405,10 +349,8 @@ final class ModernChatRowCell: UICollectionViewListCell {
                 statusIcon.image = UIImage(
                     systemName: "clock",
                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
-            case .sent:
+            case .sent, .delivered:
                 statusIcon.image = Self.sentCheckmarkImage
-            case .delivered:
-                statusIcon.image = Self.deliveredCheckmarkImage
             case .read:
                 statusIcon.image = Self.readCheckmarkImage
             case .failed:
@@ -756,9 +698,12 @@ extension MessageDeliveryStatus {
     @MainActor
     fileprivate func modernTintColor(theme: DiguesTheme) -> UIColor {
         switch self {
-        case .sending, .sent, .delivered: UIColor(theme.chatList.timestampText)
-        case .read: UIColor(theme.accent)
-        case .failed: .systemRed
+        case .sending:
+            UIColor(theme.isDark ? theme.chatList.titleText : theme.chatList.timestampText)
+        case .sent, .delivered, .read:
+            UIColor(theme.chatList.checkmark)
+        case .failed:
+            UIColor(theme.bubbles.failedIndicator)
         }
     }
 }

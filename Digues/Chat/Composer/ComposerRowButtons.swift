@@ -292,11 +292,11 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
         static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
-        let paperclip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
+        let paperclip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
         let trash = UIImageView(image: UIImage(systemName: "trash", withConfiguration: Box.symbol))
-        let fadingClip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
+        let fadingClip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         var discardedAt: Date?
 
         init() {
