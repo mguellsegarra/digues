@@ -351,7 +351,7 @@ struct AppearancePreviewCard: View {
         .accessibilityLabel("Chat preview")
     }
 
-    static let time = (Calendar.current.date(bySettingHour: 19, minute: 20, second: 0, of: .now) ?? .now)
+    static let time = (Calendar.current.date(bySettingHour: 9, minute: 20, second: 0, of: .now) ?? .now)
         .formatted(date: .omitted, time: .shortened)
 }
 
