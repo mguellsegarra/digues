@@ -82,7 +82,8 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         collectionView.backgroundColor = .clear
         collectionView.clipsToBounds = true
         collectionView.alwaysBounceVertical = true
-        collectionView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 12, right: 0)
+        collectionView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 72, right: 0)
+        collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0, left: 0, bottom: 68, right: 0)
         collectionView.keyboardDismissMode = .interactive
         collectionView.delegate = self
 
@@ -255,13 +256,12 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
 
         searchGlass.translatesAutoresizingMaskIntoConstraints = false
-        searchGlass.layer.cornerRadius = 23
-        searchGlass.clipsToBounds = true
+        searchGlass.cornerConfiguration = .capsule()
 
         searchIcon.translatesAutoresizingMaskIntoConstraints = false
         searchIcon.image = UIImage(
             systemName: "magnifyingglass",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
         searchIcon.setContentHuggingPriority(.required, for: .horizontal)
 
         textField.translatesAutoresizingMaskIntoConstraints = false
@@ -275,12 +275,11 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         searchGlass.contentView.addSubview(textField)
 
         closeGlass.translatesAutoresizingMaskIntoConstraints = false
-        closeGlass.layer.cornerRadius = 23
-        closeGlass.clipsToBounds = true
+        closeGlass.cornerConfiguration = .capsule()
 
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.setImage(
-            UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)),
+            UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
             for: .normal)
         closeButton.accessibilityLabel = String(localized: "Close Search")
         closeButton.addAction(
@@ -307,7 +306,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             collectionView.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4),
             collectionView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: pageRetryBar.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
 
             emptyLabel.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
             emptyLabel.topAnchor.constraint(equalTo: collectionView.topAnchor, constant: 48),
@@ -320,10 +319,10 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             pageRetryBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             pageRetryBar.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -4),
 
-            bottomBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            bottomBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            bottomBar.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor, constant: -10),
-            bottomBar.heightAnchor.constraint(equalToConstant: 46),
+            bottomBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            bottomBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            bottomBar.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor, constant: -8),
+            bottomBar.heightAnchor.constraint(equalToConstant: 52),
 
             searchGlass.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor),
             searchGlass.topAnchor.constraint(equalTo: bottomBar.topAnchor),
@@ -333,12 +332,12 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             closeGlass.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor),
             closeGlass.topAnchor.constraint(equalTo: bottomBar.topAnchor),
             closeGlass.bottomAnchor.constraint(equalTo: bottomBar.bottomAnchor),
-            closeGlass.widthAnchor.constraint(equalToConstant: 46),
+            closeGlass.widthAnchor.constraint(equalToConstant: 52),
 
             searchIcon.leadingAnchor.constraint(equalTo: searchGlass.contentView.leadingAnchor, constant: 15),
             searchIcon.centerYAnchor.constraint(equalTo: searchGlass.contentView.centerYAnchor),
 
-            textField.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 9),
+            textField.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 8),
             textField.trailingAnchor.constraint(equalTo: searchGlass.contentView.trailingAnchor, constant: -10),
             textField.topAnchor.constraint(equalTo: searchGlass.contentView.topAnchor),
             textField.bottomAnchor.constraint(equalTo: searchGlass.contentView.bottomAnchor),
@@ -364,7 +363,6 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         let secondary = UIColor(theme.chatList.previewText)
         let tertiary = UIColor(theme.chatList.timestampText)
         let accent = UIColor(theme.accent)
-        let glassTint = UIColor(theme.list.blockCardBackground).withAlphaComponent(theme.isDark ? 0.55 : 0.65)
 
         emptyLabel.textColor = tertiary
         emptyLabel.font = DiguesInterFont.uiFont(
@@ -381,20 +379,19 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         pageRetryButton.tintColor = accent
         pageRetryButton.titleLabel?.font = DiguesInterFont.uiFont(
             size: DiguesTypography.scaled(14, compatibleWith: traitCollection), weight: .semibold)
+        pageRetryBar.backgroundColor = UIColor(theme.chatList.background).withAlphaComponent(0.95)
 
         let pillEffect = UIGlassEffect(style: .regular)
-        pillEffect.tintColor = glassTint
         pillEffect.isInteractive = true
         searchGlass.effect = pillEffect
 
         let closeEffect = UIGlassEffect(style: .regular)
-        closeEffect.tintColor = glassTint
         closeEffect.isInteractive = true
         closeGlass.effect = closeEffect
 
-        searchIcon.tintColor = secondary
+        searchIcon.tintColor = primary
         textField.font = DiguesInterFont.uiFont(
-            size: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
+            size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
         textField.textColor = primary
         textField.tintColor = accent
         textField.attributedPlaceholder = NSAttributedString(
@@ -588,6 +585,11 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                 pageRetryBar.isHidden = true
             }
             emptyLabel.isHidden = !items.isEmpty || search.term.isEmpty || !search.finished
+        }
+        let bottomInset: CGFloat = pageRetryBar.isHidden ? 72 : 124
+        if collectionView.contentInset.bottom != bottomInset {
+            collectionView.contentInset.bottom = bottomInset
+            collectionView.verticalScrollIndicatorInsets.bottom = bottomInset - 4
         }
     }
 

@@ -35,37 +35,38 @@ final class ModernHomeViewController: UIViewController {
     private var topEdgeBottomToFilter: NSLayoutConstraint!
     private var topEdgeBottomToTopBar: NSLayoutConstraint!
     private let topBar = UIView()
-    private let profileGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-    private let profileAvatarView = UIImageView()
-    private let profileInitialsLabel = UILabel()
-    private let profileFallbackIcon = UIImageView()
+    private let profileButton = UIButton(configuration: .glass())
     private let profileUnreadDot = UIView()
-    private let profileButton = UIButton(type: .system)
     private let doneGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let doneButton = UIButton(type: .system)
     private let statusLabel = UILabel()
-    private let composeGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-    private let composeButton = UIButton(type: .system)
+    private let topActionButton = UIButton(configuration: .glass())
     private let filterBar = ModernFilterBar()
 
     private let bottomFade = CAGradientLayer()
     private let bottomFadeHost = UIView()
     private let searchPillGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let searchPillButton = UIButton(type: .system)
+    private let bottomActionButton = UIButton(configuration: .glass())
     private let editBarGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let editReadButton = UIButton(type: .system)
     private let editArchiveButton = UIButton(type: .system)
     private let editDeleteButton = UIButton(type: .system)
+    private var searchPillBottomConstraint: NSLayoutConstraint!
+    private var searchPillTrailingToAction: NSLayoutConstraint!
+    private var searchPillTrailingToEdge: NSLayoutConstraint!
+    private var editBarBottomConstraint: NSLayoutConstraint!
     private var syncBarBottomToSearchPill: NSLayoutConstraint?
 
     private let searchOverlay = ModernSearchOverlayView()
-    /// Retained strongly because `UIContextMenuInteraction.delegate` is weak.
-    private var profileMenuBridge: ProfileMenuBridge?
     private var isSearchActive = false
     private var isSelecting = false
     private var archiveRevealed = false
     private var selectedRowIds: Set<String> = []
     private var lastAppliedThemeKey: ThemeRenderKey?
+    private var lastAppliedTopAction: HomeButtonAction?
+    private var lastAppliedBottomAction: HomeButtonAction?
+    private var lastActionButtonsThemeKey: ThemeRenderKey?
     private var lastTopInset: CGFloat = 0
     private var lastBottomInset: CGFloat = 0
     private var silentRevision = 0
@@ -152,10 +153,27 @@ final class ModernHomeViewController: UIViewController {
         resetSwipeActions()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        updateBottomBarOffset()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bottomFade.frame = bottomFadeHost.bounds
+        updateBottomBarOffset()
         syncListInsetsFromLayout()
+    }
+
+    private func updateBottomBarOffset() {
+        let safeBottom = view.safeAreaInsets.bottom
+        let offset: CGFloat = safeBottom > 0 ? -max(24, safeBottom - 10) : -12
+        if searchPillBottomConstraint?.constant != offset {
+            searchPillBottomConstraint?.constant = offset
+        }
+        if editBarBottomConstraint?.constant != offset {
+            editBarBottomConstraint?.constant = offset
+        }
     }
 
     func resetSwipeActions() {
@@ -184,55 +202,34 @@ final class ModernHomeViewController: UIViewController {
         topBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topBar)
 
-        configureGlass(profileGlass, cornerRadius: 22)
-        profileAvatarView.translatesAutoresizingMaskIntoConstraints = false
-        profileAvatarView.contentMode = .scaleAspectFill
-        profileAvatarView.layer.cornerRadius = 18
-        profileAvatarView.clipsToBounds = true
-
-        profileInitialsLabel.translatesAutoresizingMaskIntoConstraints = false
-        profileInitialsLabel.textAlignment = .center
-
-        profileFallbackIcon.translatesAutoresizingMaskIntoConstraints = false
-        profileFallbackIcon.contentMode = .scaleAspectFit
-        profileFallbackIcon.image = UIImage(
-            systemName: "person.fill",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
-        profileFallbackIcon.isHidden = true
-
         profileButton.translatesAutoresizingMaskIntoConstraints = false
-        profileButton.accessibilityLabel = String(localized: "Settings")
-        profileButton.addAction(UIAction { [weak self] _ in self?.openSettings() }, for: .touchUpInside)
-        let bridge = ProfileMenuBridge(owner: self)
-        profileMenuBridge = bridge
-        profileButton.addInteraction(UIContextMenuInteraction(delegate: bridge))
-
-        profileGlass.contentView.addSubview(profileInitialsLabel)
-        profileGlass.contentView.addSubview(profileFallbackIcon)
-        profileGlass.contentView.addSubview(profileAvatarView)
-        profileGlass.contentView.addSubview(profileButton)
+        profileButton.accessibilityLabel = String(localized: "Profile")
+        profileButton.showsMenuAsPrimaryAction = true
+        profileButton.menu = UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak self] completion in
+                completion(self?.profileMenuElements() ?? [])
+            }
+        ])
 
         profileUnreadDot.translatesAutoresizingMaskIntoConstraints = false
         profileUnreadDot.layer.cornerRadius = 5
         profileUnreadDot.isHidden = true
         profileUnreadDot.isUserInteractionEnabled = false
+        profileButton.addSubview(profileUnreadDot)
 
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.textAlignment = .center
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.adjustsFontSizeToFitWidth = true
+        statusLabel.minimumScaleFactor = 0.85
         statusLabel.text = String(localized: "Chats")
 
-        configureGlass(composeGlass, cornerRadius: 22)
-        composeButton.translatesAutoresizingMaskIntoConstraints = false
-        composeButton.setImage(
-            UIImage(
-                systemName: "square.and.pencil",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
-            for: .normal)
-        composeButton.accessibilityLabel = String(localized: "New Message")
-        composeButton.addAction(UIAction { [weak self] _ in self?.presentNewMessage() }, for: .touchUpInside)
-        composeGlass.contentView.addSubview(composeButton)
+        topActionButton.translatesAutoresizingMaskIntoConstraints = false
+        topActionButton.addAction(
+            UIAction { [weak self] _ in self?.performHomeAction(HomeButtonsStore.shared.top) },
+            for: .touchUpInside)
 
-        configureGlass(doneGlass, cornerRadius: 21)
+        configureCapsuleGlass(doneGlass)
         doneGlass.isHidden = true
         doneButton.translatesAutoresizingMaskIntoConstraints = false
         doneButton.addAction(UIAction { [weak self] _ in self?.setSelecting(false) }, for: .touchUpInside)
@@ -260,17 +257,20 @@ final class ModernHomeViewController: UIViewController {
             self?.folderMenu(for: id)
         }
 
-        topBar.addSubview(profileGlass)
-        topBar.addSubview(profileUnreadDot)
+        topBar.addSubview(profileButton)
         topBar.addSubview(doneGlass)
         topBar.addSubview(statusLabel)
-        topBar.addSubview(composeGlass)
+        topBar.addSubview(topActionButton)
         view.addSubview(filterBar)
 
         topEdgeBottomToFilter = topEdgeEffect.bottomAnchor.constraint(
             equalTo: filterBar.bottomAnchor, constant: HeaderEdgeEffectView.overhang)
         topEdgeBottomToTopBar = topEdgeEffect.bottomAnchor.constraint(
             equalTo: topBar.bottomAnchor, constant: HeaderEdgeEffectView.overhang)
+
+        let statusLeadingAfterDone = statusLabel.leadingAnchor.constraint(
+            greaterThanOrEqualTo: doneGlass.trailingAnchor, constant: 8)
+        statusLeadingAfterDone.priority = UILayoutPriority(999)
 
         NSLayoutConstraint.activate([
             topEdgeEffect.topAnchor.constraint(equalTo: view.topAnchor),
@@ -283,31 +283,15 @@ final class ModernHomeViewController: UIViewController {
             topBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             topBar.heightAnchor.constraint(equalToConstant: 44),
 
-            profileGlass.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
-            profileGlass.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            profileGlass.widthAnchor.constraint(equalToConstant: 44),
-            profileGlass.heightAnchor.constraint(equalToConstant: 44),
+            profileButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
+            profileButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            profileButton.widthAnchor.constraint(equalToConstant: 44),
+            profileButton.heightAnchor.constraint(equalToConstant: 44),
 
-            profileUnreadDot.topAnchor.constraint(equalTo: profileGlass.topAnchor, constant: 1),
-            profileUnreadDot.trailingAnchor.constraint(equalTo: profileGlass.trailingAnchor, constant: -1),
+            profileUnreadDot.topAnchor.constraint(equalTo: profileButton.topAnchor, constant: 1),
+            profileUnreadDot.trailingAnchor.constraint(equalTo: profileButton.trailingAnchor, constant: -1),
             profileUnreadDot.widthAnchor.constraint(equalToConstant: 10),
             profileUnreadDot.heightAnchor.constraint(equalToConstant: 10),
-
-            profileAvatarView.centerXAnchor.constraint(equalTo: profileGlass.contentView.centerXAnchor),
-            profileAvatarView.centerYAnchor.constraint(equalTo: profileGlass.contentView.centerYAnchor),
-            profileAvatarView.widthAnchor.constraint(equalToConstant: 36),
-            profileAvatarView.heightAnchor.constraint(equalToConstant: 36),
-
-            profileInitialsLabel.centerXAnchor.constraint(equalTo: profileGlass.contentView.centerXAnchor),
-            profileInitialsLabel.centerYAnchor.constraint(equalTo: profileGlass.contentView.centerYAnchor),
-
-            profileFallbackIcon.centerXAnchor.constraint(equalTo: profileGlass.contentView.centerXAnchor),
-            profileFallbackIcon.centerYAnchor.constraint(equalTo: profileGlass.contentView.centerYAnchor),
-
-            profileButton.topAnchor.constraint(equalTo: profileGlass.contentView.topAnchor),
-            profileButton.bottomAnchor.constraint(equalTo: profileGlass.contentView.bottomAnchor),
-            profileButton.leadingAnchor.constraint(equalTo: profileGlass.contentView.leadingAnchor),
-            profileButton.trailingAnchor.constraint(equalTo: profileGlass.contentView.trailingAnchor),
 
             doneGlass.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             doneGlass.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
@@ -318,18 +302,16 @@ final class ModernHomeViewController: UIViewController {
             doneButton.leadingAnchor.constraint(equalTo: doneGlass.contentView.leadingAnchor),
             doneButton.trailingAnchor.constraint(equalTo: doneGlass.contentView.trailingAnchor),
 
+            topActionButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            topActionButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            topActionButton.widthAnchor.constraint(equalToConstant: 44),
+            topActionButton.heightAnchor.constraint(equalToConstant: 44),
+
             statusLabel.centerXAnchor.constraint(equalTo: topBar.centerXAnchor),
             statusLabel.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-
-            composeGlass.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
-            composeGlass.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            composeGlass.widthAnchor.constraint(equalToConstant: 44),
-            composeGlass.heightAnchor.constraint(equalToConstant: 44),
-
-            composeButton.topAnchor.constraint(equalTo: composeGlass.contentView.topAnchor),
-            composeButton.bottomAnchor.constraint(equalTo: composeGlass.contentView.bottomAnchor),
-            composeButton.leadingAnchor.constraint(equalTo: composeGlass.contentView.leadingAnchor),
-            composeButton.trailingAnchor.constraint(equalTo: composeGlass.contentView.trailingAnchor),
+            statusLabel.leadingAnchor.constraint(greaterThanOrEqualTo: topBar.leadingAnchor, constant: 52),
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: topBar.trailingAnchor, constant: -52),
+            statusLeadingAfterDone,
 
             filterBar.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 12),
             filterBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -344,14 +326,19 @@ final class ModernHomeViewController: UIViewController {
         bottomFadeHost.layer.addSublayer(bottomFade)
         view.addSubview(bottomFadeHost)
 
-        configureGlass(searchPillGlass, cornerRadius: 24)
+        configureCapsuleGlass(searchPillGlass)
         searchPillButton.contentHorizontalAlignment = .leading
         searchPillButton.translatesAutoresizingMaskIntoConstraints = false
         searchPillButton.accessibilityLabel = String(localized: "Search")
         searchPillButton.addAction(UIAction { [weak self] _ in self?.openSearch() }, for: .touchUpInside)
         searchPillGlass.contentView.addSubview(searchPillButton)
 
-        configureGlass(editBarGlass, cornerRadius: 24)
+        bottomActionButton.translatesAutoresizingMaskIntoConstraints = false
+        bottomActionButton.addAction(
+            UIAction { [weak self] _ in self?.performHomeAction(HomeButtonsStore.shared.bottom) },
+            for: .touchUpInside)
+
+        configureCapsuleGlass(editBarGlass)
         editBarGlass.isHidden = true
 
         editReadButton.addAction(UIAction { [weak self] _ in self?.markReadAction() }, for: .touchUpInside)
@@ -366,28 +353,43 @@ final class ModernHomeViewController: UIViewController {
         editBarGlass.contentView.addSubview(editStack)
 
         view.addSubview(searchPillGlass)
+        view.addSubview(bottomActionButton)
         view.addSubview(editBarGlass)
+
+        searchPillBottomConstraint = searchPillGlass.bottomAnchor.constraint(
+            equalTo: view.bottomAnchor, constant: -24)
+        searchPillTrailingToAction = searchPillGlass.trailingAnchor.constraint(
+            equalTo: bottomActionButton.leadingAnchor, constant: -12)
+        searchPillTrailingToEdge = searchPillGlass.trailingAnchor.constraint(
+            equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24)
+        editBarBottomConstraint = editBarGlass.bottomAnchor.constraint(
+            equalTo: view.bottomAnchor, constant: -24)
 
         NSLayoutConstraint.activate([
             bottomFadeHost.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bottomFadeHost.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bottomFadeHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            bottomFadeHost.heightAnchor.constraint(equalToConstant: 112),
+            bottomFadeHost.heightAnchor.constraint(equalToConstant: 96),
 
-            searchPillGlass.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            searchPillGlass.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            searchPillGlass.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
-            searchPillGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+            searchPillGlass.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            searchPillTrailingToAction,
+            searchPillBottomConstraint,
+            searchPillGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
 
             searchPillButton.topAnchor.constraint(equalTo: searchPillGlass.contentView.topAnchor),
             searchPillButton.bottomAnchor.constraint(equalTo: searchPillGlass.contentView.bottomAnchor),
             searchPillButton.leadingAnchor.constraint(equalTo: searchPillGlass.contentView.leadingAnchor),
             searchPillButton.trailingAnchor.constraint(equalTo: searchPillGlass.contentView.trailingAnchor),
 
+            bottomActionButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            bottomActionButton.centerYAnchor.constraint(equalTo: searchPillGlass.centerYAnchor),
+            bottomActionButton.widthAnchor.constraint(equalToConstant: 52),
+            bottomActionButton.heightAnchor.constraint(equalToConstant: 52),
+
             editBarGlass.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             editBarGlass.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            editBarGlass.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
-            editBarGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+            editBarBottomConstraint,
+            editBarGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
 
             editStack.topAnchor.constraint(equalTo: editBarGlass.contentView.topAnchor),
             editStack.bottomAnchor.constraint(equalTo: editBarGlass.contentView.bottomAnchor),
@@ -418,13 +420,12 @@ final class ModernHomeViewController: UIViewController {
         ])
     }
 
-    private func configureGlass(_ glass: UIVisualEffectView, cornerRadius: CGFloat) {
+    private func configureCapsuleGlass(_ glass: UIVisualEffectView) {
         let effect = UIGlassEffect(style: .regular)
         effect.isInteractive = true
         glass.effect = effect
         glass.translatesAutoresizingMaskIntoConstraints = false
-        glass.layer.cornerRadius = cornerRadius
-        glass.clipsToBounds = true
+        glass.cornerConfiguration = .capsule()
     }
 
     // MARK: - Theme vs Data
@@ -451,7 +452,6 @@ final class ModernHomeViewController: UIViewController {
         let background = UIColor(theme.chatList.background)
         let primary = UIColor(theme.chatList.titleText)
         let secondary = UIColor(theme.chatList.previewText)
-        let glassTint = UIColor(theme.list.blockCardBackground).withAlphaComponent(theme.isDark ? 0.55 : 0.65)
 
         view.backgroundColor = background
         topEdgeEffect.backgroundColor = background
@@ -459,20 +459,16 @@ final class ModernHomeViewController: UIViewController {
         bottomFade.colors = [resolvedBg.withAlphaComponent(0).cgColor, resolvedBg.cgColor]
         bottomFade.locations = [0, 0.72]
 
-        for glass in [profileGlass, doneGlass, composeGlass, searchPillGlass, editBarGlass] {
+        for glass in [doneGlass, searchPillGlass, editBarGlass] {
             let effect = UIGlassEffect(style: .regular)
-            effect.tintColor = glassTint
             effect.isInteractive = true
             glass.effect = effect
         }
 
-        profileInitialsLabel.textColor = primary
-        profileInitialsLabel.font = DiguesInterFont.uiFont(size: 13.5, weight: .semibold)
-        profileFallbackIcon.tintColor = primary
         profileUnreadDot.backgroundColor = UIColor(theme.accentFill)
         statusLabel.font = DiguesInterFont.uiFont(size: 17, weight: .semibold)
         statusLabel.textColor = primary
-        composeButton.tintColor = primary
+        updateActionButtons()
 
         var doneConfig = UIButton.Configuration.plain()
         doneConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
@@ -485,15 +481,16 @@ final class ModernHomeViewController: UIViewController {
         var searchConfig = UIButton.Configuration.plain()
         searchConfig.image = UIImage(
             systemName: "magnifyingglass",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
-        searchConfig.imagePadding = 9
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+        searchConfig.imagePadding = 8
         searchConfig.baseForegroundColor = secondary
-        searchConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
+        searchConfig.imageColorTransformer = UIConfigurationColorTransformer { _ in primary }
+        searchConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         searchConfig.attributedTitle = AttributedString(
             String(localized: "Search"),
             attributes: AttributeContainer([
                 .font: DiguesInterFont.uiFont(
-                    size: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
+                    size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
             ]))
         searchPillButton.configuration = searchConfig
 
@@ -596,6 +593,8 @@ final class ModernHomeViewController: UIViewController {
                     _ = model.chatToOpen
                     _ = appearance.settings
                     _ = SyncPause.shared.isOn
+                    _ = HomeButtonsStore.shared.top
+                    _ = HomeButtonsStore.shared.bottom
                 } onChange: {
                     Task { @MainActor in box.resume(true) }
                 }
@@ -616,6 +615,7 @@ final class ModernHomeViewController: UIViewController {
 
     private func refreshData() {
         updateProfileBadge()
+        updateActionButtons()
         updateStatusHeader()
         updateFilterBar()
         updateListControllers()
@@ -625,32 +625,96 @@ final class ModernHomeViewController: UIViewController {
         syncListInsetsFromLayout()
     }
 
+    private func updateActionButtons() {
+        let buttons = HomeButtonsStore.shared
+        let themeKey = lastAppliedThemeKey
+        let themeChanged = themeKey != lastActionButtonsThemeKey
+        if themeChanged || buttons.top != lastAppliedTopAction {
+            configureActionButton(topActionButton, action: buttons.top, pointSize: 18)
+            lastAppliedTopAction = buttons.top
+        }
+        if themeChanged || buttons.bottom != lastAppliedBottomAction {
+            configureActionButton(bottomActionButton, action: buttons.bottom, pointSize: 20)
+            lastAppliedBottomAction = buttons.bottom
+        }
+        lastActionButtonsThemeKey = themeKey
+    }
+
+    private func configureActionButton(_ button: UIButton, action: HomeButtonAction, pointSize: CGFloat) {
+        let primary = UIColor(currentTheme.chatList.titleText)
+        var config = UIButton.Configuration.glass()
+        config.cornerStyle = .capsule
+        config.contentInsets = .zero
+        config.baseForegroundColor = primary
+        if let symbol = action.symbolName {
+            config.image = UIImage(
+                systemName: symbol,
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: .medium))
+        }
+        button.configuration = config
+        button.accessibilityLabel = action.title
+
+        if action == .qrMenu {
+            button.menu = qrMenu()
+            button.showsMenuAsPrimaryAction = true
+        } else {
+            button.showsMenuAsPrimaryAction = false
+            button.menu = nil
+        }
+    }
+
     // MARK: - UI Updates
 
     private func updateProfileBadge() {
         let active = model.profiles.profiles.first { $0.id == store.accountId }
-        if let path = active?.avatarPath, let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
-            profileAvatarView.image = image
-            profileAvatarView.isHidden = false
-            profileInitialsLabel.isHidden = true
-            profileFallbackIcon.isHidden = true
+        let primary = UIColor(currentTheme.chatList.titleText)
+        var config = UIButton.Configuration.glass()
+        config.cornerStyle = .capsule
+        config.contentInsets = .zero
+        config.baseForegroundColor = primary
+
+        if let path = active?.avatarPath, let photo = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
+            config.image = renderCircularPhoto(photo, diameter: 36)
         } else {
-            profileAvatarView.image = nil
-            profileAvatarView.isHidden = true
             let name = active?.name ?? profileBinding.wrappedValue.name
             let initials = DiguesAvatarPalette.initials(for: name)
             if initials.isEmpty {
-                profileInitialsLabel.isHidden = true
-                profileFallbackIcon.isHidden = false
+                config.image = UIImage(
+                    systemName: "person.fill",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
             } else {
-                profileInitialsLabel.text = initials
-                profileInitialsLabel.isHidden = false
-                profileFallbackIcon.isHidden = true
+                config.attributedTitle = AttributedString(
+                    initials,
+                    attributes: AttributeContainer([
+                        .font: DiguesInterFont.uiFont(size: 13.5, weight: .semibold),
+                        .foregroundColor: primary,
+                    ]))
             }
         }
+        profileButton.configuration = config
+
         let otherUnread = model.profiles.unread(outside: store.accountId)
         profileUnreadDot.backgroundColor = UIColor(currentTheme.accentFill)
         profileUnreadDot.isHidden = otherUnread == 0 || isSelecting
+        let hasMultipleProfiles = model.profiles.profiles.count > 1
+        profileButton.accessibilityLabel =
+            hasMultipleProfiles ? String(localized: "Switch Profile") : String(localized: "Profile")
+    }
+
+    private func renderCircularPhoto(_ photo: UIImage, diameter: CGFloat) -> UIImage {
+        let size = CGSize(width: diameter, height: diameter)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(traitCollection.displayScale, 3)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { _ in
+            let rect = CGRect(origin: .zero, size: size)
+            UIBezierPath(ovalIn: rect).addClip()
+            let scale = max(size.width / max(photo.size.width, 1), size.height / max(photo.size.height, 1))
+            let drawSize = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
+            let drawOrigin = CGPoint(x: (size.width - drawSize.width) / 2, y: (size.height - drawSize.height) / 2)
+            photo.draw(in: CGRect(origin: drawOrigin, size: drawSize))
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     private func updateStatusHeader() {
@@ -906,17 +970,28 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func updateEditControls() {
+        let buttons = HomeButtonsStore.shared
         if isSelecting {
-            profileGlass.isHidden = true
+            profileButton.isHidden = true
             profileUnreadDot.isHidden = true
             doneGlass.isHidden = false
-            composeGlass.isHidden = true
         } else {
             doneGlass.isHidden = true
-            profileGlass.isHidden = false
+            profileButton.isHidden = false
             profileUnreadDot.isHidden = model.profiles.unread(outside: store.accountId) == 0
-            composeGlass.isHidden = false
         }
+        topActionButton.isHidden = isSelecting || buttons.top == .none
+        let hidesBottomAction = isSelecting || buttons.bottom == .none
+        bottomActionButton.isHidden = hidesBottomAction
+
+        if buttons.bottom == .none {
+            searchPillTrailingToAction.isActive = false
+            searchPillTrailingToEdge.isActive = true
+        } else {
+            searchPillTrailingToEdge.isActive = false
+            searchPillTrailingToAction.isActive = true
+        }
+
         updateSyncPausedBar()
 
         searchPillGlass.isHidden = isSelecting
@@ -1270,7 +1345,7 @@ final class ModernHomeViewController: UIViewController {
         ])
     }
 
-    private func profileMenu() -> UIMenu {
+    private func profileMenuElements() -> [UIMenuElement] {
         var elements: [UIMenuElement] = []
         let profiles = model.profiles.profiles
         if profiles.count > 1 {
@@ -1280,6 +1355,7 @@ final class ModernHomeViewController: UIViewController {
                 return UIAction(
                     title: profile.name,
                     subtitle: subtitle,
+                    image: renderProfileMenuAvatar(profile),
                     state: isActive ? .on : .off
                 ) { [model] _ in
                     if !isActive { model.selectProfile(profile.id) }
@@ -1291,7 +1367,12 @@ final class ModernHomeViewController: UIViewController {
             UIMenu(
                 options: .displayInline,
                 children: [
-                    UIAction(title: String(localized: "Settings"), image: UIImage(systemName: "gear")) { [weak self] _ in
+                    UIAction(title: String(localized: "New Message"), image: UIImage(systemName: "square.and.pencil")) {
+                        [weak self] _ in
+                        self?.presentNewMessage()
+                    },
+                    UIAction(title: String(localized: "Settings"), image: UIImage(systemName: "gearshape")) {
+                        [weak self] _ in
                         self?.openSettings()
                     },
                     UIAction(title: String(localized: "Contacts"), image: UIImage(systemName: "person.2")) { [weak self] _ in
@@ -1311,7 +1392,84 @@ final class ModernHomeViewController: UIViewController {
                         SyncPause.shared.isOn.toggle()
                     },
                 ]))
-        return UIMenu(children: elements)
+        return elements
+    }
+
+    private func qrMenu() -> UIMenu {
+        UIMenu(children: [
+            UIAction(title: String(localized: "My QR Code"), image: UIImage(systemName: "qrcode")) { [weak self] _ in
+                self?.openAddContact()
+            },
+            UIAction(title: String(localized: "Scan QR Code"), image: UIImage(systemName: "qrcode.viewfinder")) {
+                [weak self] _ in
+                self?.presentQRScanner()
+            },
+            UIAction(title: String(localized: "Paste a Link"), image: UIImage(systemName: "clipboard")) { [weak self] _ in
+                self?.pasteInviteLink()
+            },
+        ])
+    }
+
+    private func performHomeAction(_ action: HomeButtonAction) {
+        switch action {
+        case .newMessage:
+            presentNewMessage()
+        case .settings:
+            DiguesHaptics.tap()
+            openSettings()
+        case .qrMenu, .none:
+            break
+        case .scanQR:
+            DiguesHaptics.tap()
+            presentQRScanner()
+        case .contacts:
+            DiguesHaptics.tap()
+            openContacts()
+        case .savedMessages:
+            DiguesHaptics.tap()
+            openSavedMessages()
+        }
+    }
+
+    private func renderProfileMenuAvatar(_ profile: Profile) -> UIImage {
+        let size = CGSize(width: 28, height: 28)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(traitCollection.displayScale, 3)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { context in
+            let rect = CGRect(origin: .zero, size: size)
+            UIBezierPath(ovalIn: rect).addClip()
+            if let path = profile.avatarPath, let photo = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
+                let scale = max(size.width / max(photo.size.width, 1), size.height / max(photo.size.height, 1))
+                let drawSize = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
+                let drawOrigin = CGPoint(x: (size.width - drawSize.width) / 2, y: (size.height - drawSize.height) / 2)
+                photo.draw(in: CGRect(origin: drawOrigin, size: drawSize))
+            } else {
+                let pair = DiguesAvatarPalette.gradient(for: profile.id, coreColor: profile.color)
+                let colors = [UIColor(pair.top).cgColor, UIColor(pair.bottom).cgColor] as CFArray
+                if let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])
+                {
+                    context.cgContext.drawLinearGradient(
+                        gradient,
+                        start: CGPoint(x: size.width / 2, y: 0),
+                        end: CGPoint(x: size.width / 2, y: size.height),
+                        options: [])
+                }
+                let initials = DiguesAvatarPalette.initials(for: profile.name)
+                if !initials.isEmpty {
+                    let font = DiguesInterFont.uiFont(size: 11.5, weight: .semibold)
+                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
+                    let textSize = (initials as NSString).size(withAttributes: attrs)
+                    let textOrigin = CGPoint(
+                        x: (size.width - textSize.width) / 2,
+                        y: (size.height - textSize.height) / 2)
+                    (initials as NSString).draw(at: textOrigin, withAttributes: attrs)
+                }
+            }
+        }
+        return image.withRenderingMode(.alwaysOriginal)
     }
 
     private func openRoute(_ route: ChatListRoute, clearSelection: (@MainActor () -> Void)? = nil) {
@@ -1354,19 +1512,23 @@ final class ModernHomeViewController: UIViewController {
         }
     }
 
-    private func openPeerChat(_ resolve: @escaping () async throws -> Int?) {
+    private func openPeerChat(
+        rememberInSearch: Bool = true,
+        errorTitle: String = String(localized: "Search"),
+        _ resolve: @escaping () async throws -> Int?
+    ) {
         guard openingSearchTask == nil else { return }
         openingSearchTask = Task {
             defer { openingSearchTask = nil }
             do {
                 guard let id = try await resolve() else { return }
                 guard !Task.isCancelled, case .ready(let active) = model.phase, active == store.accountId else { return }
-                search.remember(id)
+                if rememberInSearch { search.remember(id) }
                 await router.openChat(id, session: session, accountId: store.accountId, seed: store.item(id))
             } catch {
                 guard !Task.isCancelled else { return }
                 let alert = UIAlertController(
-                    title: String(localized: "Search"), message: error.localizedDescription, preferredStyle: .alert)
+                    title: errorTitle, message: error.localizedDescription, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
                 present(alert, animated: true)
             }
@@ -1477,6 +1639,51 @@ final class ModernHomeViewController: UIViewController {
     private func openContacts() {
         resetSwipeActions()
         router.push(ContactsView(session: session, store: contacts, isPushed: true))
+    }
+
+    private func openAddContact() {
+        resetSwipeActions()
+        router.push(AddContactView(client: session.client, accountId: store.accountId))
+    }
+
+    private func presentQRScanner() {
+        resetSwipeActions()
+        let scanner = QRScannerView { [weak self] code in
+            guard let self else { return }
+            let handle = { [weak self] in self?.model.handleScanned(code) }
+            if let coordinator = presentedViewController?.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { _ in handle() }
+            } else if presentedViewController != nil {
+                dismiss(animated: true) { handle() }
+            } else {
+                handle()
+            }
+        }
+        let host = UIHostingController(rootView: scanner.appEnvironment(model, appearance: appearance))
+        host.modalPresentationStyle = .fullScreen
+        present(host, animated: true)
+    }
+
+    private func pasteInviteLink() {
+        switch InviteClipboard.read() {
+        case .text(let text):
+            model.handleScanned(text)
+        case .empty:
+            model.linkPrompt = LinkPrompt(
+                title: String(localized: "Paste a Link"),
+                message: InviteClipboard.emptyMessage)
+        case .denied:
+            model.linkPrompt = LinkPrompt(
+                title: String(localized: "Paste a Link"),
+                message: InviteClipboard.deniedMessage)
+        }
+    }
+
+    private func openSavedMessages() {
+        resetSwipeActions()
+        openPeerChat(rememberInSearch: false, errorTitle: String(localized: "Saved Messages")) { [session, store] in
+            try await session.client.request("create_chat_by_contact_id", [store.accountId, 1], as: Int.self)
+        }
     }
 
     private func presentNewMessage() {
@@ -1592,19 +1799,6 @@ final class ModernHomeViewController: UIViewController {
             guard let continuation else { return }
             self.continuation = nil
             continuation.resume(returning: value)
-        }
-    }
-
-    private final class ProfileMenuBridge: NSObject, UIContextMenuInteractionDelegate {
-        weak var owner: ModernHomeViewController?
-        init(owner: ModernHomeViewController) { self.owner = owner }
-
-        func contextMenuInteraction(
-            _ interaction: UIContextMenuInteraction,
-            configurationForMenuAtLocation location: CGPoint
-        ) -> UIContextMenuConfiguration? {
-            guard let owner else { return nil }
-            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in owner.profileMenu() }
         }
     }
 }
