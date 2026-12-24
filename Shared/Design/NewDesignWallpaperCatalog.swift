@@ -186,8 +186,8 @@ enum NewDesignWallpaperCatalog {
             let intensity: Double
             if preset.isAdaptive {
                 if flavour.isDark {
-                    let top = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.56)
-                    let bottom = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.28)
+                    let top = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.38)
+                    let bottom = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.16)
                     colors = [top, bottom]
                     intensity = 0.085
                 } else {
@@ -206,10 +206,10 @@ enum NewDesignWallpaperCatalog {
                 patternId: grainPatternId)
         case .smoothGradient:
             if flavour.isDark {
-                let c0 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.62)
-                let c1 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.26)
-                let c2 = NewDesignThemeCatalog.mixRGB(p.surface, with: mutedPigment, amount: 0.52)
-                let c3 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.34)
+                let c0 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.44)
+                let c1 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.14)
+                let c2 = NewDesignThemeCatalog.mixRGB(p.surface, with: mutedPigment, amount: 0.36)
+                let c3 = NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.20)
                 return .init(
                     kind: .gradient, baseBackground: Color(hex: c3),
                     meshColors: [c0, c1, c2, c3].map { Color(hex: $0) }, patternIntensity: 0, patternId: "")
@@ -225,7 +225,7 @@ enum NewDesignWallpaperCatalog {
         case .solidTint:
             let hex =
                 flavour.isDark
-                ? NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.46)
+                ? NewDesignThemeCatalog.mixRGB(p.canvas, with: mutedPigment, amount: 0.32)
                 : NewDesignThemeCatalog.mixRGB(p.canvas, with: effectiveAccent, amount: 0.26)
             let color = Color(hex: hex)
             return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
