@@ -24,12 +24,9 @@ final class ChatFolderPagerState {
     }
 
     func syncSelection(tabs: [ChatFolderTabId]) {
-        if let index = tabs.firstIndex(of: selectedTab) {
-            publishProgress(CGFloat(index), isInteractive: false)
-        } else {
-            selectedTab = tabs.first ?? .allChats
-            publishProgress(0, isInteractive: false)
-        }
+        guard !tabs.contains(selectedTab) else { return }
+        selectedTab = tabs.first ?? .allChats
+        publishProgress(0, isInteractive: false)
     }
 }
 

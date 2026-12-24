@@ -68,6 +68,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var settleStartX: CGFloat = 0
     private var settleTargetX: CGFloat = 0
     private var settleInitialVelocity: CGFloat = 0
+    private var settleVelocity: CGFloat = 0
     private var onActiveScrollOffset: (CGFloat, Bool) -> Void = { _, _ in }
     private var isAdjustingLayout = false
     private var lastSwipeResetToken = 0
@@ -278,7 +279,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         let targetX = CGFloat(index) * scrollView.bounds.width
         if abs(scrollView.contentOffset.x - targetX) > 0.5 {
             if animated {
-                startSpringSettle(to: targetX, initialVelocity: 0)
+                startSpringSettle(to: targetX, initialVelocity: settleVelocity)
             } else {
                 stopSpringSettle()
                 scrollView.contentOffset.x = targetX
@@ -451,6 +452,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private func stopSpringSettle() {
         settleLink?.invalidate()
         settleLink = nil
+        settleVelocity = 0
         pager?.isSettling = false
     }
 
@@ -466,6 +468,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         let decay = exp(-omega * elapsed)
         let displacement = (x0 + (v0 + omega * x0) * elapsed) * decay
         let velocity = (v0 - omega * (v0 + omega * x0) * elapsed) * decay
+        settleVelocity = velocity
 
         if abs(displacement) < 0.35 && abs(velocity) < 5 || elapsed > 1.2 {
             stopSpringSettle()

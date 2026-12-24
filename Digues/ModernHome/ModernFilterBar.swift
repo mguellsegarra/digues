@@ -19,12 +19,16 @@ final class ModernFilterBar: UIView {
 
     private let scrollView = UIScrollView()
     private let contentContainer = UIView()
-    private let stackView = UIStackView()
+    private let stackView = PillStackView()
     private let activeLensView = UIView()
 
     private var pills: [Pill] = []
     private var selectedId = ""
     private var orderedButtons: [UIButton] = []
+    /// Selected-style copies inside the lens, which clips them so each glyph matches the pill behind it.
+    private var activeButtons: [UIButton] = []
+    private var widthConstraints: [NSLayoutConstraint] = []
+    private var stripAnchor: (progress: CGFloat, delta: CGFloat) = (0, 0)
     private var inactiveBackings: [UIView] = []
     /// Retained strongly because `UIContextMenuInteraction.delegate` is weak.
     private(set) var menuBridges: [ContextMenuBridge] = []
@@ -41,18 +45,21 @@ final class ModernFilterBar: UIView {
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
         activeLensView.layer.cornerRadius = 17
+        activeLensView.layer.cornerCurve = .continuous
         activeLensView.clipsToBounds = true
         activeLensView.isUserInteractionEnabled = false
+        activeLensView.accessibilityElementsHidden = true
 
         stackView.translatesAutoresizingMaskIntoConstraints = false
         stackView.axis = .horizontal
         stackView.alignment = .center
         stackView.spacing = 8
+        stackView.onLayout = { [weak self] in self?.layoutBackingsAndLens() }
 
         addSubview(scrollView)
         scrollView.addSubview(contentContainer)
-        contentContainer.addSubview(activeLensView)
         contentContainer.addSubview(stackView)
+        contentContainer.addSubview(activeLensView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: topAnchor),
@@ -81,11 +88,6 @@ final class ModernFilterBar: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layoutBackingsAndLens()
-    }
-
     func update(pills: [Pill], selectedId: String) {
         let structureChanged = pills.map(\.id) != self.pills.map(\.id) || pills.map(\.hasMenu) != self.pills.map(\.hasMenu)
         let contentChanged = pills != self.pills
@@ -101,20 +103,27 @@ final class ModernFilterBar: UIView {
             for backing in inactiveBackings {
                 backing.removeFromSuperview()
             }
+            for button in activeButtons {
+                button.removeFromSuperview()
+            }
             orderedButtons.removeAll()
+            activeButtons.removeAll()
+            widthConstraints.removeAll()
             inactiveBackings.removeAll()
             menuBridges.removeAll()
 
             for pill in pills {
                 let backing = UIView()
+                backing.layer.cornerCurve = .continuous
                 backing.clipsToBounds = true
                 backing.isUserInteractionEnabled = false
-                contentContainer.insertSubview(backing, belowSubview: activeLensView)
+                contentContainer.insertSubview(backing, belowSubview: stackView)
                 inactiveBackings.append(backing)
 
-                var config = UIButton.Configuration.plain()
-                config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
-                let button = UIButton(configuration: config)
+                let button = UIButton(configuration: .plain())
+                let width = button.widthAnchor.constraint(equalToConstant: 0)
+                width.isActive = true
+                widthConstraints.append(width)
                 button.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
                 button.addAction(
                     UIAction { [weak self] _ in
@@ -127,75 +136,69 @@ final class ModernFilterBar: UIView {
                 }
                 stackView.addArrangedSubview(button)
                 orderedButtons.append(button)
+
+                let active = UIButton(configuration: .plain())
+                active.isUserInteractionEnabled = false
+                activeLensView.addSubview(active)
+                activeButtons.append(active)
             }
-            if let index = pills.firstIndex(where: { $0.id == selectedId }) {
-                progress = CGFloat(index)
-            } else {
-                progress = 0
-            }
-            applyProgressAppearance(scrollIntoView: false)
-            setNeedsLayout()
+            progress = CGFloat(pills.firstIndex { $0.id == selectedId } ?? 0)
+            applyContent()
+            layoutIfNeeded()
+            scrollLensIntoView(animated: false)
         } else if contentChanged || selectionChanged {
-            let shouldScroll = !tracksPagerProgress && selectionChanged
-            if shouldScroll, let index = pills.firstIndex(where: { $0.id == selectedId }) {
-                progress = CGFloat(index)
+            applyContent()
+            guard !tracksPagerProgress, selectionChanged, let index = pills.firstIndex(where: { $0.id == selectedId }) else {
+                return
             }
-            applyProgressAppearance(
-                scrollIntoView: shouldScroll,
-                animated: shouldScroll && !UIAccessibility.isReduceMotionEnabled)
-            setNeedsLayout()
+            layoutIfNeeded()
+            let animated = !UIAccessibility.isReduceMotionEnabled
+            progress = CGFloat(index)
+            UIView.animate(
+                withDuration: animated ? 0.3 : 0, delay: 0,
+                options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction]
+            ) {
+                self.layoutLens()
+            }
+            scrollLensIntoView(animated: animated)
         }
     }
 
-    /// Drives the sliding active capsule continuously during interactive pager swipes and spring settles.
+    /// Slides the lens during pager swipes and settles. Geometry and opacity only: no text, font or constraint changes.
     func setProgress(_ newProgress: CGFloat) {
         guard !orderedButtons.isEmpty else { return }
         let clamped = min(max(newProgress, 0), CGFloat(orderedButtons.count - 1))
+        guard clamped != progress else { return }
+        if progress == progress.rounded(), scrollView.bounds.width > 0 {
+            stripAnchor = (progress, scrollView.contentOffset.x - centeredOffsetX())
+        }
         progress = clamped
-        applyProgressAppearance(scrollIntoView: true)
+        layoutLens()
+        guard scrollView.bounds.width > 0, !scrollView.isTracking, !scrollView.isDecelerating else { return }
+        // Fades out any manual strip scroll over the first page instead of snapping it back to the lens.
+        let remaining = max(0, 1 - abs(progress - stripAnchor.progress))
+        scrollView.contentOffset.x = centeredOffsetX() + stripAnchor.delta * remaining
     }
 
-    /// Reapplies theme colors and Inter typography immediately when the theme or text size changes.
+    /// Reapplies theme colors and typography immediately when the theme or text size changes.
     func applyTheme(_ theme: DiguesTheme) {
         currentTheme = theme
-        applyProgressAppearance(scrollIntoView: false)
-        setNeedsLayout()
+        applyContent()
     }
 
-    private func applyProgressAppearance(scrollIntoView: Bool, animated: Bool = false) {
-        let activeBackground = UIColor(currentTheme.list.primaryText).resolvedColor(with: traitCollection)
+    private func applyContent() {
+        activeLensView.backgroundColor = UIColor(currentTheme.list.primaryText).resolvedColor(with: traitCollection)
         let activeText = UIColor(currentTheme.chatList.background).resolvedColor(with: traitCollection)
         let inactiveBackground = UIColor(currentTheme.list.blockCardBackground).resolvedColor(with: traitCollection)
         let inactiveText = UIColor(currentTheme.chatList.previewText).resolvedColor(with: traitCollection)
-
-        activeLensView.backgroundColor = activeBackground
-        for backing in inactiveBackings {
-            backing.backgroundColor = inactiveBackground
-        }
-
-        let fontSize = DiguesTypography.scaled(13.5, compatibleWith: traitCollection)
         for (index, pill) in pills.enumerated() where index < orderedButtons.count {
+            inactiveBackings[index].backgroundColor = inactiveBackground
             let button = orderedButtons[index]
-            let weightFactor = max(0, 1 - abs(progress - CGFloat(index)))
-            let color = Self.lerpColor(from: inactiveText, to: activeText, fraction: weightFactor)
-            let font = DiguesSystemFont.uiFont(size: fontSize, weight: weightFactor > 0.5 ? .semibold : .medium)
-            let label = pill.unreadCount > 0 ? "\(pill.title)  \(pill.unreadCount)" : pill.title
-            var config = button.configuration ?? UIButton.Configuration.plain()
-            config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
-            config.baseForegroundColor = color
-            config.attributedTitle = AttributedString(label, attributes: AttributeContainer([.font: font]))
-            if let dotColor = pill.dotColor {
-                let dot = UIImage(
-                    systemName: "circle.fill",
-                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 7, weight: .regular))?
-                    .withTintColor(dotColor, renderingMode: .alwaysOriginal)
-                config.image = dot
-                config.imagePadding = 6
-            } else {
-                config.image = nil
-                config.imagePadding = 0
-            }
-            button.configuration = config
+            let activeButton = activeButtons[index]
+            button.configuration = configuration(for: pill, color: inactiveText, weight: .medium)
+            activeButton.configuration = configuration(for: pill, color: activeText, weight: .semibold)
+            // Reserve each pill's semibold width so selecting it never shifts its neighbours.
+            widthConstraints[index].constant = ceil(activeButton.intrinsicContentSize.width)
             button.accessibilityLabel = pill.title
             button.accessibilityValue = pill.unreadCount > 0 ? String(localized: "\(pill.unreadCount) unread") : nil
             if pill.id == selectedId {
@@ -204,71 +207,99 @@ final class ModernFilterBar: UIView {
                 button.accessibilityTraits.remove(.selected)
             }
         }
+        stackView.setNeedsLayout()
+    }
 
-        layoutBackingsAndLens()
-        if scrollIntoView {
-            scrollLensIntoView(animated: animated)
+    private func configuration(for pill: Pill, color: UIColor, weight: UIFont.Weight) -> UIButton.Configuration {
+        var config = UIButton.Configuration.plain()
+        config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
+        config.baseForegroundColor = color
+        let font = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(13.5, compatibleWith: traitCollection), weight: weight)
+        let label = pill.unreadCount > 0 ? "\(pill.title)  \(pill.unreadCount)" : pill.title
+        config.attributedTitle = AttributedString(label, attributes: AttributeContainer([.font: font]))
+        if let dotColor = pill.dotColor {
+            config.image = UIImage(
+                systemName: "circle.fill",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 7, weight: .regular))?
+                .withTintColor(dotColor, renderingMode: .alwaysOriginal)
+            config.imagePadding = 6
         }
+        return config
     }
 
     private func layoutBackingsAndLens() {
+        for (index, button) in orderedButtons.enumerated() where index < inactiveBackings.count {
+            let frame = stackView.convert(button.frame, to: contentContainer)
+            inactiveBackings[index].frame = frame
+            inactiveBackings[index].layer.cornerRadius = frame.height / 2
+            activeButtons[index].frame = frame
+        }
+        layoutLens()
+    }
+
+    private func layoutLens() {
         guard !orderedButtons.isEmpty else {
             activeLensView.isHidden = true
             return
-        }
-        contentContainer.layoutIfNeeded()
-        for (index, button) in orderedButtons.enumerated() where index < inactiveBackings.count {
-            inactiveBackings[index].frame = button.frame
-            inactiveBackings[index].layer.cornerRadius = button.frame.height / 2
         }
         let maxIndex = orderedButtons.count - 1
         let clamped = min(max(progress, 0), CGFloat(maxIndex))
         let lower = Int(floor(clamped))
         let upper = min(lower + 1, maxIndex)
         let fraction = clamped - CGFloat(lower)
-        let fromFrame = orderedButtons[lower].frame
-        let toFrame = orderedButtons[upper].frame
-        guard fromFrame.width > 0 else { return }
+        let from = inactiveBackings[lower].frame
+        let to = inactiveBackings[upper].frame
+        guard from.width > 0 else { return }
 
-        let x = fromFrame.minX + (toFrame.minX - fromFrame.minX) * fraction
-        let width = fromFrame.width + (toFrame.width - fromFrame.width) * fraction
+        let frame = CGRect(
+            x: from.minX + (to.minX - from.minX) * fraction,
+            y: from.minY,
+            width: from.width + (to.width - from.width) * fraction,
+            height: from.height)
         activeLensView.isHidden = false
-        activeLensView.frame = CGRect(x: x, y: fromFrame.minY, width: width, height: fromFrame.height)
-        activeLensView.layer.cornerRadius = fromFrame.height / 2
-    }
-
-    private func scrollLensIntoView(animated: Bool = false) {
-        let visibleWidth = scrollView.bounds.width
-        let contentWidth = scrollView.contentSize.width
-        let insets = scrollView.adjustedContentInset
-        let maxOffsetX = max(-insets.left, contentWidth - visibleWidth + insets.right)
-        guard maxOffsetX > -insets.left else { return }
-
-        let lens = activeLensView.frame
-        let targetX = min(max(lens.midX - visibleWidth / 2, -insets.left), maxOffsetX)
-        if abs(targetX - scrollView.contentOffset.x) > 0.5 {
-            scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: animated)
+        activeLensView.frame = frame
+        // Keeps the active copies stationary in container coordinates while the lens slides over them.
+        activeLensView.bounds.origin = frame.origin
+        activeLensView.layer.cornerRadius = frame.height / 2
+        for (index, backing) in inactiveBackings.enumerated() {
+            backing.alpha = min(1, abs(clamped - CGFloat(index)))
         }
     }
 
-    private static func lerpColor(from: UIColor, to: UIColor, fraction: CGFloat) -> UIColor {
-        let t = min(max(fraction, 0), 1)
-        var r1: CGFloat = 0
-        var g1: CGFloat = 0
-        var b1: CGFloat = 0
-        var a1: CGFloat = 0
-        var r2: CGFloat = 0
-        var g2: CGFloat = 0
-        var b2: CGFloat = 0
-        var a2: CGFloat = 0
-        from.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        to.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        return UIColor(
-            red: r1 + (r2 - r1) * t,
-            green: g1 + (g2 - g1) * t,
-            blue: b1 + (b2 - b1) * t,
-            alpha: a1 + (a2 - a1) * t
-        )
+    private func centeredOffsetX() -> CGFloat {
+        let visibleWidth = scrollView.bounds.width
+        let insets = scrollView.adjustedContentInset
+        let maxOffsetX = max(-insets.left, scrollView.contentSize.width - visibleWidth + insets.right)
+        return min(max(activeLensView.frame.midX - visibleWidth / 2, -insets.left), maxOffsetX)
+    }
+
+    private func scrollLensIntoView(animated: Bool) {
+        guard scrollView.bounds.width > 0 else { return }
+        scrollView.setContentOffset(CGPoint(x: centeredOffsetX(), y: 0), animated: animated)
+    }
+
+    /// Test hooks for verifying pill geometry and lens alignment without exposing internal views.
+    var pillFramesForTesting: [CGRect] {
+        inactiveBackings.map(\.frame)
+    }
+
+    var activeLensFrameForTesting: CGRect {
+        activeLensView.frame
+    }
+
+    var inactiveBackingAlphasForTesting: [CGFloat] {
+        inactiveBackings.map(\.alpha)
+    }
+
+    /// Reports when Auto Layout has placed the buttons, so the backings and lens never use a stale frame.
+    private final class PillStackView: UIStackView {
+        var onLayout: (() -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
     }
 
     final class ContextMenuBridge: NSObject, UIContextMenuInteractionDelegate {

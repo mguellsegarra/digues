@@ -319,6 +319,62 @@ struct SystemTabsTests {
         #expect(invokedPill == "work")
     }
 
+    @Test func modernFilterBarKeepsStableFramesFadesBackingsAndTracksMidSwipeUpdates() {
+        let bar = ModernFilterBar(frame: CGRect(x: 0, y: 0, width: 390, height: 38))
+        bar.tracksPagerProgress = true
+        let initialPills = [
+            ModernFilterBar.Pill(id: "all", title: "All", hasMenu: false),
+            ModernFilterBar.Pill(id: "family", title: "Família", dotColor: .systemRed, hasMenu: true),
+            ModernFilterBar.Pill(id: "other", title: "Altres", hasMenu: true),
+        ]
+        bar.update(pills: initialPills, selectedId: "all")
+        bar.layoutIfNeeded()
+
+        let baselineFrames = bar.pillFramesForTesting
+        #expect(baselineFrames.count == 3)
+        #expect(baselineFrames[0].width < baselineFrames[1].width)
+        #expect(bar.inactiveBackingAlphasForTesting == [0, 1, 1])
+
+        for progress in [CGFloat(0), 0.49, 0.51, 1.0] {
+            bar.setProgress(progress)
+            bar.layoutIfNeeded()
+            #expect(bar.pillFramesForTesting == baselineFrames)
+        }
+
+        bar.setProgress(0.5)
+        bar.layoutIfNeeded()
+        #expect(abs(bar.inactiveBackingAlphasForTesting[0] - 0.5) < 0.001)
+        #expect(abs(bar.inactiveBackingAlphasForTesting[1] - 0.5) < 0.001)
+        #expect(bar.inactiveBackingAlphasForTesting[2] == 1)
+
+        var updatedPills = initialPills
+        updatedPills[1].unreadCount = 3
+        bar.update(pills: updatedPills, selectedId: "all")
+        bar.layoutIfNeeded()
+
+        let updatedFrames = bar.pillFramesForTesting
+        let expectedMidX = (updatedFrames[0].minX + updatedFrames[1].minX) * 0.5
+        let expectedWidth = (updatedFrames[0].width + updatedFrames[1].width) * 0.5
+        #expect(abs(bar.activeLensFrameForTesting.minX - expectedMidX) < 0.5)
+        #expect(abs(bar.activeLensFrameForTesting.width - expectedWidth) < 0.5)
+    }
+
+    @Test func chatFolderPagerStateSyncSelectionDoesNotSnapValidTab() {
+        let state = ChatFolderPagerState()
+        let folderId = UUID()
+        let tabs: [ChatFolderTabId] = [.allChats, .folder(folderId)]
+        var published: [CGFloat] = []
+        state.onProgress = { value, _ in published.append(value) }
+
+        state.syncSelection(tabs: tabs)
+        #expect(published.isEmpty)
+
+        state.selectedTab = .folder(folderId)
+        state.syncSelection(tabs: [.allChats])
+        #expect(state.selectedTab == .allChats)
+        #expect(published == [0])
+    }
+
     @Test func modernChatRowCellAccessibilityAndGroupAvatarColor() throws {
         let data = Data(
             """

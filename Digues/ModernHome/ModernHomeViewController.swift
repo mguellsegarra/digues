@@ -251,7 +251,7 @@ final class ModernHomeViewController: UIViewController {
                 } else {
                     .allChats
                 }
-            guard pagerState.selectedTab != target else { return }
+            guard pagerState.selectedTab != target || pagerState.isSettling else { return }
             DiguesHaptics.tap()
             pagerState.select(target, tabs: tabs)
             refreshData()
