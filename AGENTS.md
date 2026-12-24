@@ -9,9 +9,11 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 
 - `Shared/`: stores, models and helpers compiled into **both** apps (module `Digues` on both). A shared file must
   build for iOS and macOS: no UIKit or AppKit in it, `PlatformColor` for colours, a few lines of device API under
-  `#if os(iOS)` at most, never a whole type.
-- `Digues/`: the iPhone app. `DiguesMac/`: the Mac app, AppKit only (no SwiftUI views; shared files may still use
-  SwiftUI value types such as `Color` or `ScenePhase`).
+  `#if os(iOS)` at most, never a whole type. While macOS development is frozen, changes to `Shared/` only need to
+  build and pass tests on iOS (keep `Shared/` free of UIKit where practical so Mac can be unfrozen later, without
+  modifying `DiguesMac/`).
+- `Digues/`: the iPhone app. `DiguesMac/`: the Mac app, AppKit only (frozen — do not edit unless Marc explicitly asks;
+  no SwiftUI views; shared files may still use SwiftUI value types such as `Color` or `ScenePhase`).
 - A type both apps call but implement differently (`SystemActions`, `DiguesHaptics`, `CallManager`) is declared once
   in each app folder with the same name.
 - Move a file into `Shared/` with `git mv` only when the Mac needs it.
@@ -24,6 +26,9 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
+- **macOS development is frozen.** `DiguesMac/`, `DiguesMacTests/`, and the `Digues Mac` scheme are out of scope unless
+  Marc explicitly asks to work on Mac or unfreeze it. Do not edit Mac files, do not port iOS changes to Mac, and do not
+  build, test, or block work on `Digues Mac`.
 - For copying or adapting upstream code, follow "Licensing: what may be copied" below.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 - **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
@@ -116,12 +121,8 @@ than "like Telegram", which uses `TelegramMessenger/Telegram-iOS` above), consul
 xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/dd build-for-testing -quiet
 
-# Build the Mac app
-xcodebuild -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64' \
-  -derivedDataPath build/dd-mac build -quiet
-
 # Lint: must report nothing
-xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac DiguesMacTests
+xcrun swift-format lint --recursive Digues DiguesTests Shared
 
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
@@ -129,18 +130,17 @@ xcrun swift-format format --in-place <files>
 # Tests (Swift Testing, hosted in the app) on a simulator
 xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
 
-# Mac tests use an offscreen host with a temporary account store.
-xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64'
-
 # Strings: after the build, sync the catalog and fail on any untranslated string
 python3 scripts/check-strings.py
 ```
 
-- A change is done when both apps build with no new warnings, lint is empty, the tests pass and `check-strings.py`
-  passes. A change to `Shared/` always builds both.
-- Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
-  version (27.2)". Don't silence it.
-- Look at the Mac app off screen by running its Debug binary with `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.
+- A change is done when the iOS app builds with no new warnings, lint is empty, the iOS tests pass and `check-strings.py`
+  passes. Mac development is frozen: do not build or test `Digues Mac`; `scripts/check-strings.py` reads only `build/dd`
+  by default (preserving existing Mac keys) and only checks `build/dd-mac` when passed `--include-mac`.
+- (Mac — frozen; only when Marc asks to work on Mac) Known Mac warning until `chatmail-swift` rebuilds its macOS
+  slice: `blake3_neon.o` "built for newer 'macOS' version (27.2)". Don't silence it.
+- (Mac — frozen; only when Marc asks to work on Mac) Look at the Mac app off screen by running its Debug binary with
+  `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.
   Set `png` to an absolute, sandbox-writable path such as `$HOME/Library/Containers/dev.ondori.Digues/Data/tmp/chat.png`.
   Once the content is ready, the app prints its window number and writes the full window at backing scale. It quits after
   four seconds. Add `-DiguesSnapshotSize 2506x1409` for a content size larger than the screen. Add `-DiguesSnapshotInteractive` to keep it running and `kill -USR1 "$pid"` to refresh the PNG after

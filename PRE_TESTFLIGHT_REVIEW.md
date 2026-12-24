@@ -30,7 +30,7 @@ Run this workflow before uploading an iOS TestFlight build to external testers, 
 - **Feature-by-feature verdict**: review every feature and commit in `<last-tf>..origin/main` for logic bugs, edge cases, UI flicker/layout shift, retain cycles, and cell-reuse glitches.
 - **Clean-checkout buildability**: verify committed code compiles from a clean clone (no references to untracked files or deleted symbols).
 - **`AGENTS.md` compliance**: licensing headers and root `NOTICE` provenance (including vendored binaries), no other messenger names in app code/comments/strings, `Shared/Localizable.xcstrings` coverage in all 16 languages, `DiguesTypography` / Dynamic Type, `internal` access in app target, and `Shared/` cross-platform safety.
-- **Code health & security cross-check**: dead code, unused state/helpers, duplicated parsers or logic across `Digues/`, `Shared/`, and `DiguesMac/`, plus an independent security pass over the critical surfaces above.
+- **Code health & security cross-check**: dead code, unused state/helpers, duplicated parsers or logic across `Digues/` and `Shared/` (`DiguesMac/` is frozen), plus an independent security pass over the critical surfaces above.
 
 ### Required report format from each reviewer
 
@@ -50,12 +50,11 @@ Run this workflow before uploading an iOS TestFlight build to external testers, 
 
 1. Create a clean worktree branched off `origin/main` (under `/Volumes/development/worktrees/`) so other active sessions are untouched.
 2. Apply the approved fixes and add focused Swift Testing regression tests.
-3. Run full validation in the worktree:
+3. Run full iOS validation in the worktree (`Digues Mac` is frozen):
    - iOS `build-for-testing` (`Digues`, iOS Simulator)
-   - Mac `build` (`Digues Mac`, arm64)
-   - `xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac DiguesMacTests`
-   - `python3 scripts/check-strings.py` (only after the build)
-   - Mac tests and targeted/full iOS tests
+   - `xcrun swift-format lint --recursive Digues DiguesTests Shared`
+   - `python3 scripts/check-strings.py` (only after the iOS build; reads `build/dd` and preserves Mac keys)
+   - targeted/full iOS tests
 4. Launch **two fresh, independent read-only re-reviewers** (using the `neon` and `fable` routes from `models`) on the fix diff and validation results, without sharing earlier reviewers' conclusions. Verify and fix any remaining catches, then re-run validation.
 
 ## 5. Phase 4: Release notes, version bump and merge
