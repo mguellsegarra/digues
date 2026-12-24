@@ -113,6 +113,13 @@ struct SettingsSearchTests {
         #expect(SettingsSearchEngine.search(items: items, query: "shortcut").contains { $0.id == "chat-list-buttons" })
     }
 
+    @Test func catalogIncludesChatHeader() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "chat-header" && $0.action == .chatHeader })
+        #expect(SettingsSearchEngine.search(items: items, query: "capsule").contains { $0.id == "chat-header" })
+        #expect(SettingsSearchEngine.search(items: items, query: "title bar").contains { $0.id == "chat-header" })
+    }
+
     @Test func catalogIncludesMessageBar() {
         let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
         #expect(items.contains { $0.id == "message-bar" && $0.action == .messageBar })

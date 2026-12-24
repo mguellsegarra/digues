@@ -272,16 +272,12 @@ struct AddContactView: View {
                 in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
             )
             ZStack(alignment: .topLeading) {
-                Text(Self.clipboardDenied).hidden()  // the longest paste error
+                Text(InviteClipboard.deniedMessage).hidden()  // the longest paste error
                 if let pasteError { Text(pasteError).foregroundStyle(theme.list.destructive) }
             }
             .font(DiguesTypography.listSectionFooter)
             .padding(.horizontal, 16)
         }
-    }
-
-    private static var clipboardDenied: String {
-        String(localized: "Digues can’t read the clipboard. Allow pasting for Digues in Settings.")
     }
 
     private func actionRow(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -301,24 +297,40 @@ struct AddContactView: View {
     }
 
     private func paste() {
+        switch InviteClipboard.read() {
+        case .text(let text):
+            pasteError = nil
+            model.handleScanned(text)
+        case .empty:
+            pasteError = InviteClipboard.emptyMessage
+        case .denied:
+            pasteError = InviteClipboard.deniedMessage
+        }
+    }
+}
+
+/// Safe clipboard read for invite links; checks `hasStrings`/`hasURLs` first so empty pasteboards don't trigger a prompt.
+@MainActor enum InviteClipboard {
+    enum ReadResult {
+        case text(String)
+        case empty
+        case denied
+    }
+
+    static var emptyMessage: String {
+        String(localized: "No link copied.")
+    }
+
+    static var deniedMessage: String {
+        String(localized: "Digues can’t read the clipboard. Allow pasting for Digues in Settings.")
+    }
+
+    static func read() -> ReadResult {
         let pasteboard = UIPasteboard.general
-        // `hasStrings` and `hasURLs` don't ask for permission, so an empty clipboard never shows the paste prompt.
-        guard pasteboard.hasStrings || pasteboard.hasURLs else {
-            pasteError = String(localized: "No link copied.")
-            return
-        }
-        // Nil after a denied prompt or with pasting turned off in Settings: say so instead of doing nothing.
+        guard pasteboard.hasStrings || pasteboard.hasURLs else { return .empty }
         guard let text = (pasteboard.string ?? pasteboard.url?.absoluteString)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        else {
-            pasteError = Self.clipboardDenied
-            return
-        }
-        guard !text.isEmpty else {
-            pasteError = String(localized: "No link copied.")
-            return
-        }
-        pasteError = nil
-        model.handleScanned(text)
+        else { return .denied }
+        return text.isEmpty ? .empty : .text(text)
     }
 }
 

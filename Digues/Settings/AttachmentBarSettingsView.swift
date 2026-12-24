@@ -2,7 +2,7 @@ import Chatmail
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings → General → Attachment Bar: the apps beside Gallery and File in the attachment sheet.
+/// Settings → Personalization → Attachment Bar: the apps beside Gallery and File in the attachment sheet.
 struct AttachmentBarSettingsView: View {
     let client: RPCClient
     let accountId: Int

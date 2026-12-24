@@ -381,6 +381,11 @@ struct SettingsView: View {
                 SettingsRow(title: "Chat List Buttons", icon: "square.grid.2x2.fill", color: .purple)
             }
             TabNavigationLink {
+                ChatHeaderSettingsView()
+            } label: {
+                SettingsRow(title: "Chat Header", icon: "rectangle.topthird.inset.filled", color: .blue)
+            }
+            TabNavigationLink {
                 ComposerSettingsView()
             } label: {
                 SettingsRow(title: "Message Bar", icon: "ellipsis.message.fill", color: .green)
@@ -661,6 +666,8 @@ struct SettingsView: View {
             router?.push(AttachmentBarSettingsView(client: client, accountId: accountId))
         case .chatListButtons:
             router?.push(HomeButtonsSettingsView())
+        case .chatHeader:
+            router?.push(ChatHeaderSettingsView())
         case .messageBar:
             router?.push(ComposerSettingsView())
         case .appCatalog:

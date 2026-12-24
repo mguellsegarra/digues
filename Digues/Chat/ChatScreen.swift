@@ -116,7 +116,12 @@ private struct ChatScreenContent: View {
 
     private var canCall: Bool { CallCoordinator.canCall(store.chat, peer: store.peer) }
     private var isDeviceChat: Bool { store.chat?.isDeviceChat ?? seed?.isDeviceTalk ?? false }
+    private var isSelfChat: Bool { store.chat?.isSelfTalk ?? seed?.isSelfTalk ?? false }
+    private var isContactRequest: Bool { store.chat?.isContactRequest ?? seed?.isContactRequest ?? false }
     private var chatMessageAppearance: MessageAppearance { MessageAppearanceStore.shared.appearance }
+    /// Kept active in selection mode so entering/exiting selection never shifts the chat history.
+    private var showsCenteredHeader: Bool { ChatHeaderSettings.shared.style == .centered && search == nil }
+    private var centeredHeaderExtraInset: CGFloat { showsCenteredHeader ? ChatCenteredHeaderView.extraHeight : 0 }
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem?, initialMessageId: Int?) {
         self.session = session
@@ -140,9 +145,10 @@ private struct ChatScreenContent: View {
 
     private var chatContent: some View {
         GeometryReader { geometry in
+            let extraTop = centeredHeaderExtraInset
             ChatHistoryView(
                 items: store.historyItems,
-                topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
+                topInset: geometry.safeAreaInsets.top + extraTop, bottomInset: geometry.safeAreaInsets.bottom,
                 leadingInset: geometry.safeAreaInsets.leading, trailingInset: geometry.safeAreaInsets.trailing,
                 actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, hasOlder: store.hasOlder,
                 unreadBoundary: store.unreadBoundaryId,
@@ -174,7 +180,7 @@ private struct ChatScreenContent: View {
                     selectedMessageIds = selected
                 }
             )
-            .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
+            .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets, extraTop: extraTop) }
             // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
             // transparent history drops out as the bar's scroll view, and the bar puts its opaque background in.
             .fadedForPanel(panelLift > 0, pull: panelPull, to: 0.02, animation: panelFade)
@@ -189,6 +195,7 @@ private struct ChatScreenContent: View {
                     store: store,
                     actions: actions,
                     geometry: geometry,
+                    extraTopInset: extraTop,
                     search: search,
                     departingSearch: departingSearch,
                     listPhase: listPhase,
@@ -196,10 +203,20 @@ private struct ChatScreenContent: View {
                     emojiSuggestionQuery: emojiSuggestionQuery,
                     isDark: theme.isDark,
                     panelLift: panelLift,
+                    panelPull: panelPull,
+                    panelFade: panelFade,
+                    showsCenteredHeader: showsCenteredHeader,
+                    isSelecting: selectedMessageIds != nil,
+                    seed: seed,
+                    subtitle: subtitle,
+                    isDeviceChat: isDeviceChat,
+                    tabRouter: tabRouter,
                     forwardToast: forwardToast,
                     stickerToast: stickerToast,
                     searchSideInset: searchSideInset,
                     reduceMotion: reduceMotion,
+                    onOpenInfo: { openInfo(fromAvatar: $0) },
+                    onOpenSearch: { openSearch() },
                     onChooseMatch: chooseMatch,
                     onSendSuggestedSticker: sendSuggestedSticker,
                     onOpenForwardToast: { toast in
@@ -225,6 +242,7 @@ private struct ChatScreenContent: View {
                     jumpTarget: $jumpTarget,
                     pinnedShown: $pinnedShown
                 )
+                .offset(y: centeredHeaderExtraInset)
                 .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
             }
         }
@@ -320,51 +338,30 @@ private struct ChatScreenContent: View {
                         .foregroundStyle(theme.chrome.navBarPrimaryText)
                 }
             } else if search == nil {
-                headerToolbar
+                ChatHeaderToolbar(
+                    chat: store.chat,
+                    seed: seed,
+                    subtitle: subtitle,
+                    isDeviceChat: isDeviceChat,
+                    isSelfChat: isSelfChat,
+                    isContactRequest: isContactRequest,
+                    canCall: canCall,
+                    callActive: model.calls.call != nil,
+                    panelLift: panelLift,
+                    panelPull: panelPull,
+                    panelFade: panelFade,
+                    tabRouter: tabRouter,
+                    onOpenInfo: { openInfo(fromAvatar: $0) },
+                    onOpenSearch: { openSearch() },
+                    onStartCall: { video in
+                        guard let chat = store.chat else { return }
+                        model.calls.start(accountId: store.accountId, chat: chat, video: video)
+                    },
+                    onSetMuted: { setChatMuted(seconds: $0) }
+                )
             }
         }
         .environment(\.chatActions, actions)
-    }
-
-    @ToolbarContentBuilder private var headerToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-        }
-        .sharedBackgroundVisibility(.hidden)
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if canCall {
-                Button {
-                    guard let chat = store.chat else { return }
-                    DiguesHaptics.tap()
-                    model.calls.start(accountId: store.accountId, chat: chat, video: false)
-                } label: {
-                    Image(systemName: "phone").foregroundStyle(theme.chrome.navBarPrimaryText)
-                }
-                .disabled(model.calls.call != nil || store.chat == nil)
-                .accessibilityLabel("Call")
-                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-
-                Button {
-                    guard let chat = store.chat else { return }
-                    DiguesHaptics.tap()
-                    model.calls.start(accountId: store.accountId, chat: chat, video: true)
-                } label: {
-                    Image(systemName: "video").foregroundStyle(theme.chrome.navBarPrimaryText)
-                }
-                .disabled(model.calls.call != nil || store.chat == nil)
-                .accessibilityLabel("Video Call")
-                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-            } else if !isDeviceChat {
-                Button {
-                    DiguesHaptics.tap()
-                    openSearch()
-                } label: {
-                    Image(systemName: "magnifyingglass").foregroundStyle(theme.chrome.navBarPrimaryText)
-                }
-                .accessibilityLabel("Search")
-                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-            }
-        }
     }
 
     var body: some View {
@@ -769,6 +766,7 @@ private struct ChatScreenContent: View {
         let store: ChatStore
         let actions: ChatActions
         let geometry: GeometryProxy
+        let extraTopInset: CGFloat
         let search: ChatSearch?
         let departingSearch: ChatSearch?
         let listPhase: ResultListPhase
@@ -776,10 +774,20 @@ private struct ChatScreenContent: View {
         let emojiSuggestionQuery: String?
         let isDark: Bool
         let panelLift: CGFloat
+        let panelPull: PanelPull
+        let panelFade: Animation?
+        let showsCenteredHeader: Bool
+        let isSelecting: Bool
+        let seed: ChatListItem?
+        let subtitle: String?
+        let isDeviceChat: Bool
+        let tabRouter: TabRouter?
         let forwardToast: ForwardToast?
         let stickerToast: StickerPackToast?
         let searchSideInset: CGFloat
         let reduceMotion: Bool
+        let onOpenInfo: (Bool) -> Void
+        let onOpenSearch: () -> Void
         let onChooseMatch: (Int) -> Void
         let onSendSuggestedSticker: (Sticker) -> Void
         let onOpenForwardToast: (ForwardToast) -> Void
@@ -816,7 +824,7 @@ private struct ChatScreenContent: View {
                     stickerFlight: actions.stickerFlight,
                     onSelect: onSendSuggestedSticker
                 )
-                .padding(.top, geometry.safeAreaInsets.top)
+                .padding(.top, geometry.safeAreaInsets.top + extraTopInset)
                 .ignoresSafeArea()
                 .allowsHitTesting(!suggestedEmojiStickers.isEmpty)
             }
@@ -846,6 +854,23 @@ private struct ChatScreenContent: View {
                 if let search {
                     let top = (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) + SearchPill.activeTopInset
                     searchField(search).offset(y: top - geometry.frame(in: .global).minY)
+                } else if showsCenteredHeader {
+                    let windowTop = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0
+                    let top = max(0, windowTop - 4)
+                    ChatCenteredHeaderView(
+                        chat: store.chat,
+                        seed: seed,
+                        subtitle: subtitle,
+                        isDeviceChat: isDeviceChat,
+                        isHiddenForSelection: isSelecting,
+                        panelLift: panelLift,
+                        panelPull: panelPull,
+                        panelFade: panelFade,
+                        tabRouter: tabRouter,
+                        onOpenInfo: onOpenInfo,
+                        onOpenSearch: onOpenSearch
+                    )
+                    .offset(y: top - geometry.frame(in: .global).minY)
                 }
             }
         }
@@ -1568,7 +1593,7 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private func historyEdgeEffects(insets: EdgeInsets) -> some View {
+    private func historyEdgeEffects(insets: EdgeInsets, extraTop: CGFloat) -> some View {
         let palette = theme.wallpaper
         return Group {
             switch palette.kind {
@@ -1584,7 +1609,7 @@ private struct ChatScreenContent: View {
         }
         .mask {
             ZStack {
-                edgeMask(extent: insets.top + 34, ramp: 80, top: true)
+                edgeMask(extent: insets.top + extraTop + 34, ramp: 80, top: true)
                 edgeMask(extent: insets.bottom + 20, ramp: 60, top: false)
             }
         }
@@ -1617,21 +1642,13 @@ private struct ChatScreenContent: View {
         .frame(maxHeight: .infinity, alignment: top ? .top : .bottom)
     }
 
-    /// The title and status sit in their own glass capsule between the back and avatar buttons.
-    private var header: some View {
-        headerLabel
-            .gesture(
-                LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
-                    switch value {
-                    case .first: openSearch()
-                    case .second: openInfo(fromAvatar: false)
-                    }
-                }
-            )
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { openInfo(fromAvatar: false) }
-            .accessibilityAction(named: "Search") { openSearch() }
-            .accessibilityHint("Opens the profile")
+    /// User write: runs uncancelled even if the user immediately pops back from the chat.
+    private func setChatMuted(seconds: Int64?) {
+        let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        Task {
+            await info.setMuted(seconds: seconds)
+            store.reload()
+        }
     }
 
     /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
@@ -1779,40 +1796,6 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private var headerLabel: some View {
-        HStack(spacing: 8) {
-            avatar(size: 32)
-                .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
-                .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(store.chat?.name ?? seed?.name ?? "")
-                        .font(DiguesTypography.navTitle)
-                        .foregroundStyle(theme.chrome.navBarPrimaryText)
-                        .lineLimit(1)
-                    if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
-                        VerifiedBadgeView(kind: .deviceSystem, size: 15)
-                    }
-                }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(DiguesTypography.navSubtitle)
-                        .foregroundStyle(theme.chrome.navBarSecondaryText)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: canCall ? 156 : 190, alignment: .leading)
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .frame(height: 44)
-        .fixedSize()
-        .contentShape(Capsule())
-        .diguesGlassPill(.panel, interactive: true)
-        .background { ProfileZoomSource(router: tabRouter, kind: .title) }
-        .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
-    }
-
     private var subtitle: String? {
         store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer, compact: true) }
     }
@@ -1821,34 +1804,6 @@ private struct ChatScreenContent: View {
     private var showsLiveBar: Bool {
         LocationSharing.shared.until(accountId: store.accountId, chatId: store.chatId) != nil
             || !locations.live(sharing: false).isEmpty
-    }
-
-    @ViewBuilder private func avatar(size: CGFloat) -> some View {
-        if let chat = store.chat {
-            avatar(
-                id: chat.id, name: chat.name, coreColor: chat.avatarContactColor, image: chat.profileImage,
-                device: chat.isDeviceChat, saved: chat.isSelfTalk, size: size)
-        } else if let seed {
-            avatar(
-                id: seed.id, name: seed.name, coreColor: seed.avatarContactColor, image: seed.avatarPath,
-                device: seed.isDeviceTalk, saved: seed.isSelfTalk, size: size)
-        }
-    }
-
-    @ViewBuilder private func avatar(
-        id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool, size: CGFloat
-    )
-        -> some View
-    {
-        if device {
-            AvatarView(style: .deviceMessages, size: size)
-        } else if saved {
-            AvatarView(style: .savedMessages, size: size)
-        } else {
-            AvatarView(
-                id: id, name: name, coreColor: coreColor,
-                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
-        }
     }
 
     /// Device chat is read-only: a glass pill shows where the composer would be.
@@ -2308,12 +2263,12 @@ private struct PastedMedia: Identifiable {
 }
 
 /// How far a drag on the sticker panel has expanded it, from 0 to 1, while the finger is down.
-@MainActor @Observable private final class PanelPull {
+@MainActor @Observable final class PanelPull {
     var progress: CGFloat?
 }
 
 /// Reads the drag in its own body, so a moving finger updates only the faded views and not the whole chat.
-private struct PanelFade: ViewModifier {
+struct PanelFade: ViewModifier {
     let hidden: Bool
     let pull: PanelPull
     let opacity: Double
@@ -2327,9 +2282,7 @@ private struct PanelFade: ViewModifier {
 
 extension View {
     /// Fades the view out while the expanded sticker panel covers the chat, and with the finger while a drag moves it.
-    fileprivate func fadedForPanel(_ hidden: Bool, pull: PanelPull, to opacity: Double = 0, animation: Animation?)
-        -> some View
-    {
+    func fadedForPanel(_ hidden: Bool, pull: PanelPull, to opacity: Double = 0, animation: Animation?) -> some View {
         modifier(PanelFade(hidden: hidden, pull: pull, opacity: opacity, animation: animation))
     }
 }

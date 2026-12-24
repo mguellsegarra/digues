@@ -1,7 +1,7 @@
 import Chatmail
 import SwiftUI
 
-/// Settings → General → App Catalog: where the App tab's catalogue comes from.
+/// Settings → Personalization → Attachment Bar → App Catalog: where the App tab's catalogue comes from.
 struct AppCatalogSettingsView: View {
     let client: RPCClient
     let accountId: Int

@@ -22,6 +22,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case stickers
     case attachmentBar
     case chatListButtons
+    case chatHeader
     case messageBar
     case haptics
     case powerSaving
@@ -51,6 +52,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
         case .chatListButtons: "square.grid.2x2.fill"
+        case .chatHeader: "rectangle.topthird.inset.filled"
         case .messageBar: "ellipsis.message.fill"
         case .haptics: "hand.tap.fill"
         case .powerSaving: "bolt.fill"
@@ -82,6 +84,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .stickers: .indigo
         case .attachmentBar: .orange
         case .chatListButtons: .purple
+        case .chatHeader: .blue
         case .messageBar: .green
         case .haptics: .custom(Color(hex: 0xFF2D55))
         case .powerSaving: .red
@@ -176,6 +179,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case attachmentBar
     case appCatalog
     case chatListButtons
+    case chatHeader
     case messageBar
     case haptics
     case powerSaving
@@ -620,6 +624,17 @@ nonisolated enum SettingsSearchEngine {
                 alternate: ["buttons", "toolbar", "compose", "new message", "qr", "shortcut", "search bar", "settings"],
                 icon: .chatListButtons,
                 action: .chatListButtons
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "chat-header",
+                title: String(localized: "Chat Header"),
+                alternate: [
+                    "header", "title bar", "avatar", "centered", "classic", "capsule", "call", "video", "mute", "search",
+                ],
+                icon: .chatHeader,
+                action: .chatHeader
             )
         )
         items.append(
