@@ -639,12 +639,14 @@ final class HistoryMessageMenu: UIViewController {
         alert.addAction(
             UIAlertAction(title: String(localized: "Delete for Me"), style: .destructive) { [weak self] _ in
                 guard let self else { return }
+                DiguesHaptics.warning()
                 close { [actions, message] in actions.deleteForMe(message) }
             })
         if message.isOutgoing {
             alert.addAction(
                 UIAlertAction(title: String(localized: "Delete for Everyone"), style: .destructive) { [weak self] _ in
                     guard let self else { return }
+                    DiguesHaptics.warning()
                     close { [actions, message] in actions.deleteForAll(message) }
                 })
         }

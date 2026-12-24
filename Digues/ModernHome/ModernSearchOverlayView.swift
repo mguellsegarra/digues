@@ -591,9 +591,15 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         }
     }
 
+    func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
+        guard dataSource.itemIdentifier(for: indexPath) != nil else { return }
+        DiguesHaptics.prepareImpact(.light)
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
         guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
+        DiguesHaptics.impact(.light)
         textField.resignFirstResponder()
         switch item {
         case .newAddress(let address):

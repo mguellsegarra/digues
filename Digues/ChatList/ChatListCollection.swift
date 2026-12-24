@@ -7,6 +7,7 @@ struct RowSwipeAction {
     let title: String
     let systemImage: String
     let tint: Color
+    var isDestructive = false
     let run: () -> Void
 }
 
@@ -499,6 +500,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         guard !collectionView.isEditing, let row = row(at: indexPath) else { return nil }
         let actions = (leading ? self.actions.leading : self.actions.trailing)(row).map { action in
             let contextual = UIContextualAction(style: .normal, title: action.title) { _, _, done in
+                DiguesHaptics.impact(action.isDestructive ? .medium : .light)
                 action.run()
                 done(true)
             }
@@ -524,7 +526,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
-        guard !collectionView.isEditing, let id = rowId(indexPath) else { return }
+        guard !collectionView.isEditing, let row = row(at: indexPath) else { return }
+        if row.chat != nil { DiguesHaptics.prepareImpact(.light) }
+        let id = row.id
         pendingHighlightTask?.cancel()
         confirmedHighlightRowId = nil
         // Delay the press highlight briefly (80 ms, matching upstream ListView) so swiping or scrolling never flashes a row.
@@ -550,11 +554,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let row = row(at: indexPath) else { return }
         if collectionView.isEditing {
+            DiguesHaptics.tap()
             reportSelection()
         } else {
             pendingHighlightTask?.cancel()
             pendingHighlightTask = nil
             confirmedHighlightRowId = nil
+            if row.chat != nil { DiguesHaptics.impact(.light) }
             // Keep the row highlighted immediately on tap until the list reappears (or open fails / stays in split view).
             UIView.performWithoutAnimation {
                 collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
@@ -570,7 +576,10 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
-        if collectionView.isEditing { reportSelection() }
+        if collectionView.isEditing {
+            DiguesHaptics.tap()
+            reportSelection()
+        }
     }
 
     private func reportSelection() {

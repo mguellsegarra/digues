@@ -162,12 +162,15 @@ private struct ChatScreenContent: View {
                 selectedIds: selectedMessageIds,
                 onToggleSelection: { ids in
                     guard var selected = selectedMessageIds else { return }
+                    DiguesHaptics.tap()
                     MessageSelection.toggle(ids, in: &selected)
                     selectedMessageIds = selected
                 },
                 onSetSelection: { ids, isSelected in
                     guard var selected = selectedMessageIds else { return }
+                    let before = selected
                     MessageSelection.set(ids, selected: isSelected, in: &selected)
+                    if selected != before { DiguesHaptics.tap() }
                     selectedMessageIds = selected
                 }
             )
@@ -1857,6 +1860,7 @@ private struct ChatScreenContent: View {
 
     private func deleteSelected(forAll: Bool) {
         guard let selected = selectedMessageIds, !selected.isEmpty else { return }
+        DiguesHaptics.warning()
         let ids = Array(selected)
         exitSelection()
         Task { await store.delete(ids, forAll: forAll) }
@@ -1906,6 +1910,7 @@ private struct ChatTopBarsView: View {
             if let index = PinnedCycle.shown(pinnedShown, in: pins.map(\.id)) {
                 let message = pins[index]
                 ChatPinnedBar(message: message, number: index + 1, count: pins.count) {
+                    DiguesHaptics.tap()
                     jumpTarget = message.id
                     pinnedShown = PinnedCycle.previous(index).map { pins[$0].id }
                 }
@@ -1991,7 +1996,10 @@ private struct ChatBottomBarView: View {
             case .request:
                 ChatRequestBar(
                     name: store.chat?.name ?? "", aboveMinimizedApp: aboveMinimizedApp,
-                    accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
+                    accept: {
+                        DiguesHaptics.success()
+                        Task { await store.acceptRequest() }
+                    }, block: { confirmsBlock = true })
             case .composer:
                 ChatComposerContainerView(
                     store: store,

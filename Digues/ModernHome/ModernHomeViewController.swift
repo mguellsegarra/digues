@@ -1026,7 +1026,8 @@ final class ModernHomeViewController: UIViewController {
                         RowSwipeAction(
                             title: String(localized: "Delete"),
                             systemImage: "trash.fill",
-                            tint: theme.chatList.swipeDelete
+                            tint: theme.chatList.swipeDelete,
+                            isDestructive: true
                         ) { [weak self] in self?.confirmDelete([item.id]) },
                         RowSwipeAction(
                             title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
@@ -1110,6 +1111,7 @@ final class ModernHomeViewController: UIViewController {
             item.isContactRequest
             ? [
                 UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { [store] _ in
+                    DiguesHaptics.success()
                     store.acceptContactRequest(item.id)
                 },
                 UIAction(
@@ -1435,6 +1437,7 @@ final class ModernHomeViewController: UIViewController {
 
     private func openSearch() {
         guard !isSearchActive else { return }
+        DiguesHaptics.tap()
         resetSwipeActions()
         isSearchActive = true
         searchOverlay.isHidden = false
@@ -1477,6 +1480,7 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func presentNewMessage() {
+        DiguesHaptics.impact(.light)
         resetSwipeActions()
         let newMessage = NewMessageView(
             session: session,
@@ -1555,6 +1559,7 @@ final class ModernHomeViewController: UIViewController {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(
             UIAlertAction(title: actionTitle, style: .destructive) { [weak self] _ in
+                DiguesHaptics.warning()
                 self?.store.delete(ids)
                 self?.setSelecting(false)
             })

@@ -832,6 +832,7 @@ struct ComposerBar: View {
             reduceMotion: reduceMotion
         ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
+            DiguesHaptics.impact(.light)
             if keyboard == .text { holdKeyboardRoom(true, true) }
             keyboard = keyboard == .text ? .panel : .text
             focused = true
@@ -914,6 +915,7 @@ struct ComposerBar: View {
     private func sendText() {
         // Sent text waiting for its bubble must not send twice.
         guard !sendingText, clearOnArrival == nil, !trimmed.isEmpty else { return }
+        DiguesHaptics.impact(.light)
         let (draft, message, context) = (text, trimmed, mode)
         let hidesLinkPreview = typedURL != nil && typedURL == dismissedLinkURL
         let isEdit = if case .edit = context { true } else { false }

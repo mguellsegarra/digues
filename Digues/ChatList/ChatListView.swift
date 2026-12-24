@@ -229,6 +229,7 @@ struct ChatListContent: View {
                 set: { if !$0 { pendingDelete = [] } })
         ) {
             Button(pendingDelete.count > 1 ? "Delete \(pendingDelete.count) Chats" : "Delete Chat", role: .destructive) {
+                DiguesHaptics.warning()
                 store.delete(pendingDelete)
                 selection = []
                 pendingDelete = []
@@ -320,7 +321,10 @@ struct ChatListContent: View {
                 title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                 systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill", tint: theme.chatList.swipeArchive
             ) { store.setArchived(item.id, !store.archived) },
-            RowSwipeAction(title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete) {
+            RowSwipeAction(
+                title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete,
+                isDestructive: true
+            ) {
                 pendingDelete = [item.id]
             },
             RowSwipeAction(
@@ -377,6 +381,7 @@ struct ChatListContent: View {
             item.isContactRequest
             ? [
                 UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { _ in
+                    DiguesHaptics.success()
                     store.acceptContactRequest(item.id)
                 },
                 UIAction(title: String(localized: "Block"), image: UIImage(systemName: "hand.raised"), attributes: .destructive) {
