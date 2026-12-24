@@ -40,6 +40,19 @@ struct PeerInfoTests {
         #expect(seen(minutesAgo: 25 * 60) == "last seen 28/11/2026")
     }
 
+    @Test func compactLastSeenWording() {
+        func compact(_ secondsAgo: TimeInterval) -> String {
+            PeerStatus.compactLastSeen(
+                Int64(now.timeIntervalSince1970 - secondsAgo), now: now, calendar: calendar, locale: locale)
+        }
+        #expect(PeerStatus.compactLastSeen(0, now: now, calendar: calendar, locale: locale) == "Long ago")
+        #expect(compact(20) == "Just now")
+        #expect(compact(5 * 60) == "5m ago")
+        #expect(compact(3 * 3600) == "Today, 9:00")
+        #expect(compact(20 * 3600) == "Yesterday, 16:00")
+        #expect(compact(5 * 86400).hasPrefix("25/11/2026"))
+    }
+
     @Test func linksKeepOnlyWebURLs() {
         let urls = MessageLinks.webURLs(in: "see https://example.com/a and mailto:x@y.z or www.delta.chat")
         #expect(urls.map(\.host) == ["example.com", "www.delta.chat"])

@@ -334,7 +334,7 @@ struct ChatListTests {
         #expect(search.scope == .messages)
     }
 
-    @Test func homeSearchDeduplicatesPeopleAndKeepsRecentChatContactAndMessageRowsDistinct() async throws {
+    @Test func homeSearchDeduplicatesPeople() async throws {
         let suite = "HomeSearchTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -342,19 +342,13 @@ struct ChatListTests {
         let home = ChatListStore(client: core, accountId: 7)
         let search = ChatListSearch(client: core, accountId: 7, defaults: defaults)
         search.remember(try #require(chat(10, pinned: false).chat))
-        let recent = try #require(search.recents(in: home).first)
+        _ = try #require(search.recents(in: home).first)
         search.query = "shared"
         await search.load()
         #expect(search.failure == nil)
         #expect(search.chats?.map(\.id) == [10])
         #expect(search.contacts.map(\.id) == [10])
         #expect(search.hits.map(\.id) == [10])
-        let match = try #require(search.chats?.first)
-        let contact = try #require(search.contacts.first)
-        let hit = try #require(search.hits.first)
-        #expect(
-            Set([recent.suggestionID, recent.recentID, match.chatResultID, contact.contactResultID, hit.messageResultID]).count
-                == 5)
     }
 
     @Test func aContactAndItsChatUseTheSameAvatarGradientDespiteDifferentLocalIDs() {

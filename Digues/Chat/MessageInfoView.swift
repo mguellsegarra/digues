@@ -92,74 +92,77 @@ struct MessageInfoView: View {
 
     var body: some View {
         List {
-            Section {
-                if !message.isOutgoing || message.state >= 26 {
-                    SettingsValueRow(title: "Sent", value: Self.date(message.timestamp))
-                }
-                if let readAt {
-                    SettingsValueRow(title: "delivery.read", value: Self.date(readAt))
-                }
-                if readers.isEmpty, let readCount, readCount > 0 {
-                    SettingsValueRow(
-                        title: LocalizedStringKey("Reads"),
-                        value: readCount.formatted())
-                }
-                if !message.isOutgoing, message.receivedTimestamp > 0 {
-                    SettingsValueRow(title: "Received", value: Self.date(message.receivedTimestamp))
-                }
-                if let disappearsAt {
-                    SettingsValueRow(title: "Disappears", value: Self.date(disappearsAt))
-                }
-            }
-            if !readers.isEmpty {
+            Group {
                 Section {
-                    ForEach(readers) { reader in
-                        HStack(spacing: 12) {
-                            AvatarView(
-                                id: reader.contact.id, name: reader.contact.displayName, coreColor: reader.contact.color,
-                                image: reader.contact.profileImage.flatMap {
-                                    UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120)
-                                },
-                                size: 32)
-                            Text(reader.contact.displayName)
-                                .font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(Self.date(reader.timestamp))
-                                .font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+                    if !message.isOutgoing || message.state >= 26 {
+                        SettingsValueRow(title: "Sent", value: Self.date(message.timestamp))
+                    }
+                    if let readAt {
+                        SettingsValueRow(title: "delivery.read", value: Self.date(readAt))
+                    }
+                    if readers.isEmpty, let readCount, readCount > 0 {
+                        SettingsValueRow(
+                            title: LocalizedStringKey("Reads"),
+                            value: readCount.formatted())
+                    }
+                    if !message.isOutgoing, message.receivedTimestamp > 0 {
+                        SettingsValueRow(title: "Received", value: Self.date(message.receivedTimestamp))
+                    }
+                    if let disappearsAt {
+                        SettingsValueRow(title: "Disappears", value: Self.date(disappearsAt))
+                    }
+                }
+                if !readers.isEmpty {
+                    Section {
+                        ForEach(readers) { reader in
+                            HStack(spacing: 12) {
+                                AvatarView(
+                                    id: reader.contact.id, name: reader.contact.displayName, coreColor: reader.contact.color,
+                                    image: reader.contact.profileImage.flatMap {
+                                        UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120)
+                                    },
+                                    size: 32)
+                                Text(reader.contact.displayName)
+                                    .font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(Self.date(reader.timestamp))
+                                    .font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
-                    }
-                } header: {
-                    if let readCount, readCount > 0 {
-                        Text("Read by \(readCount)")
-                    } else {
-                        Text("Read By")
+                    } header: {
+                        if let readCount, readCount > 0 {
+                            Text("Read by \(readCount)")
+                        } else {
+                            Text("Read By")
+                        }
                     }
                 }
-            }
-            if message.isFailed {
+                if message.isFailed {
+                    Section {
+                        if let error = message.error, !error.isEmpty {
+                            Text(error).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                        }
+                        Button("Resend") {
+                            actions.resend(message)
+                            router?.pop()
+                        }
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.accent)
+                    } header: {
+                        Text("Not Sent")
+                    }
+                }
                 Section {
-                    if let error = message.error, !error.isEmpty {
-                        Text(error).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                    }
-                    Button("Resend") {
-                        actions.resend(message)
-                        router?.pop()
-                    }
-                    .font(DiguesTypography.listRowTitle)
-                    .foregroundStyle(theme.accent)
+                    Text(details)
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(theme.list.primaryText)
+                        .textSelection(.enabled)
                 } header: {
-                    Text("Not Sent")
+                    Text("Technical Details")
                 }
             }
-            Section {
-                Text(details)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(theme.list.primaryText)
-                    .textSelection(.enabled)
-            } header: {
-                Text("Technical Details")
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

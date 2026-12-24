@@ -55,6 +55,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
     private var theme = DiguesTheme.classic
     private var showsSearchBand = false
+    var topContentInset: CGFloat = 0
+    var bottomContentInset: CGFloat = 0
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
@@ -71,6 +73,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var lastSwipeResetToken = 0
 
     private static let springOmega: CGFloat = 2 * .pi / 0.34
+
+    var activeScrollOffset: CGFloat {
+        pages[pager?.selectedTab ?? currentTab]?.currentScrollOffset ?? 0
+    }
 
     func resetSwipeActions() {
         for page in pages.values {
@@ -142,6 +148,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder],
         mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
         swipeResetToken: Int = 0,
+        silentRevision: Int = 0,
         selection: Set<String>,
         onSelectionChange: @escaping (Set<String>) -> Void,
         pager: ChatFolderPagerState,
@@ -197,6 +204,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
             }
             child.actions = tabActions
             child.environment = environment
+            child.topContentInset = topContentInset
+            child.bottomContentInset = bottomContentInset
             child.onSelectionChange = onSelectionChange
             child.update(
                 rows: rowsForTab(tab),
@@ -206,7 +215,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
                 showsEmptyFolderState: tab != .allChats,
                 theme: environment.diguesTheme,
                 tagsProvider: tagsProvider,
-                mediaPreviewProvider: mediaPreviewProvider
+                mediaPreviewProvider: mediaPreviewProvider,
+                silentRevision: silentRevision
             )
             child.setEditing(isEditing, selection: selection)
         }
@@ -284,37 +294,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     }
 
     private func updateHeaderBackground() {
-        guard isViewLoaded, !tabs.isEmpty else {
-            headerBackgroundView.frame = .zero
-            edgeEffectView.frame = .zero
-            return
-        }
-        let progress: CGFloat =
-            if scrollView.bounds.width > 0 {
-                min(max(scrollView.contentOffset.x / scrollView.bounds.width, 0), CGFloat(tabs.count - 1))
-            } else {
-                CGFloat(tabs.firstIndex(of: pager?.selectedTab ?? currentTab) ?? 0)
-            }
-        let fractions = tabs.map { pages[$0]?.pinnedHeaderFraction ?? 0 }
-        let bottoms = tabs.map { pages[$0]?.topBandBottom ?? 0 }
-        let header = Self.interpolatedHeader(progress: progress, fractions: fractions, bottoms: bottoms)
-        let color = Self.blendColor(
-            UIColor(theme.chatList.background),
-            with: UIColor(theme.chatList.pinnedBackground),
-            fraction: header.pinnedFraction,
-            traitCollection: traitCollection
-        )
-        headerBackgroundView.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: header.height)
-        headerBackgroundView.backgroundColor = color
-        // Rows passing under the bar and the folder tabs fade into the header colour, down to just below the tabs.
-        let activeOffset = pages[pager?.selectedTab ?? currentTab]?.currentScrollOffset ?? 0
-        let tabsBottom =
-            view.safeAreaInsets.top + ChatFolderTabBar.top(scrollOffset: activeOffset) + ChatFolderTabBar.capsuleHeight
-        let searchShown = HeaderEdgeEffectView.searchShown(scrollOffset: activeOffset, showsSearchBand: showsSearchBand)
-        edgeEffectView.frame = CGRect(
-            x: 0, y: 0, width: view.bounds.width,
-            height: HeaderEdgeEffectView.height(controlsBottom: tabsBottom, searchShown: searchShown))
-        edgeEffectView.backgroundColor = color
+        headerBackgroundView.isHidden = true
+        edgeEffectView.isHidden = true
+        headerBackgroundView.frame = .zero
+        edgeEffectView.frame = .zero
     }
 
     static func interpolatedHeader(

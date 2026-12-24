@@ -16,6 +16,8 @@ struct SettingsView: View {
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
+    /// Set when pushed from New Design Home so Back stays uncluttered.
+    var isPushed = false
     @State private var editing = false
     @State private var searching = false
     @State private var highlightedRowId: String?
@@ -53,7 +55,10 @@ struct SettingsView: View {
             ScrollViewReader { scrollProxy in
                 List {
                     header
-                    if editing { editSections } else { rows }
+                    Group {
+                        if editing { editSections } else { rows }
+                    }
+                    .listRowBackground(theme.list.blockCardBackground)
                 }
                 .contentMargins(
                     .top, max(0, proxy.safeAreaInsets.top + DiguesMetrics.Settings.listTopMargin), for: .scrollContent
@@ -84,8 +89,9 @@ struct SettingsView: View {
         } action: {
             scrolled = $1
         }
-        .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
+        .navigationTitle(headerScrolledAway && !editing ? profile.name : "")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isPushed && editing)
         .toolbar { toolbar }
         .rootTabBarHidden(editing || searching)
         .background {
@@ -300,7 +306,8 @@ struct SettingsView: View {
                 }
             }
             .id("settings.bccSelf")
-            .listRowBackground(highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
         } header: {
             Text("Account")
         }
@@ -314,7 +321,8 @@ struct SettingsView: View {
             }
             .tint(theme.list.switchOn)
             .id("settings.offlineMode")
-            .listRowBackground(highlightedRowId == "settings.offlineMode" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.offlineMode" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId, events: events)
             } label: {
@@ -367,9 +375,29 @@ struct SettingsView: View {
         }
         Section {
             TabNavigationLink {
-                AppearanceSettingsView(profile: profile)
+                appearanceDestination
             } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+            }
+            TabNavigationLink {
+                HomeButtonsSettingsView()
+            } label: {
+                SettingsRow(title: "Chat List Buttons", icon: "square.grid.2x2.fill", color: .purple)
+            }
+            TabNavigationLink {
+                ChatHeaderSettingsView()
+            } label: {
+                SettingsRow(title: "Chat Header", icon: "rectangle.topthird.inset.filled", color: .blue)
+            }
+            TabNavigationLink {
+                ComposerSettingsView()
+            } label: {
+                SettingsRow(title: "Message Bar", icon: "ellipsis.message.fill", color: .green)
+            }
+            TabNavigationLink {
+                AttachmentBarSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
             }
             TabNavigationLink {
                 StickerSettingsView()
@@ -378,11 +406,6 @@ struct SettingsView: View {
             }
             // Scanned before the screen opens, so its first frame has the packs.
             .onAppear { StickerLibrary.shared.reload() }
-            TabNavigationLink {
-                AttachmentBarSettingsView(client: client, accountId: accountId)
-            } label: {
-                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
-            }
         } header: {
             Text("Personalization")
         }
@@ -396,7 +419,8 @@ struct SettingsView: View {
             }
             .tint(theme.list.switchOn)
             .id("settings.haptics")
-            .listRowBackground(highlightedRowId == "settings.haptics" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.haptics" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
             TabNavigationLink {
                 PowerSavingView()
             } label: {
@@ -519,11 +543,6 @@ struct SettingsView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Text(profile.name)
-                .font(DiguesTypography.navigationTitle)
-                .opacity(headerScrolledAway && !editing ? 1 : 0)
-        }
         if editing {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }
@@ -535,9 +554,11 @@ struct SettingsView: View {
                     .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Add Contact", systemImage: "qrcode") {
-                    router?.push(AddContactView(client: client, accountId: accountId))
+            if !isPushed {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Add Contact", systemImage: "qrcode") {
+                        router?.push(AddContactView(client: client, accountId: accountId))
+                    }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -562,6 +583,10 @@ struct SettingsView: View {
         (draftName, draftBio) = original
         saveError = nil
         withAnimation(DiguesMotion.settingsEdit) { editing = true }
+    }
+
+    private var appearanceDestination: some View {
+        AppearanceSettingsView(profile: profile)
     }
 
     private var searchItems: [SettingsSearchItem] {
@@ -627,26 +652,24 @@ struct SettingsView: View {
         case .chatFolders:
             router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
         case .appearance:
-            router?.push(AppearanceSettingsView(profile: profile))
-        case .chatThemes:
-            router?.push(ChatThemesView())
-        case .editCurrentTheme:
-            router?.push(ChatThemesView(initialEditor: .edit))
-        case .createNewTheme:
-            router?.push(ChatThemesView(initialEditor: .create))
+            router?.push(appearanceDestination)
+        case .accentColor:
+            router?.push(AccentColorPickerView(author: profile.name))
         case .chatWallpaper:
-            router?.push(ChatBackgroundView())
-        case .autoNightMode:
-            router?.push(AutoNightModeView())
+            router?.push(WallpaperPickerView(author: profile.name))
         case .textSize:
-            router?.push(MessageAppearanceEditor(kind: .textSize))
-        case .messageCorners:
-            router?.push(MessageAppearanceEditor(kind: .corners))
+            router?.push(MessageAppearanceEditor())
         case .stickers:
             StickerLibrary.shared.reload()
             router?.push(StickerSettingsView())
         case .attachmentBar:
             router?.push(AttachmentBarSettingsView(client: client, accountId: accountId))
+        case .chatListButtons:
+            router?.push(HomeButtonsSettingsView())
+        case .chatHeader:
+            router?.push(ChatHeaderSettingsView())
+        case .messageBar:
+            router?.push(ComposerSettingsView())
         case .appCatalog:
             router?.push(AppCatalogSettingsView(client: client, accountId: accountId))
         case .powerSaving:

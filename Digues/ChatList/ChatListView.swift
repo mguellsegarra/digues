@@ -9,374 +9,6 @@ enum ChatListRoute {
     case archive
 }
 
-struct ChatListView: View {
-    let session: CoreSession
-    let store: ChatListStore
-    let contacts: ContactsStore
-    let folderStore: ChatFolderStore
-    @Environment(AppModel.self) private var model
-    @Environment(\.tabRouter) private var router
-    @State private var editMode = EditMode.inactive
-    @State private var selection = Set<String>()
-    @State private var showsNewMessage = false
-    @State private var searchActive = false
-    @State private var search: ChatListSearch
-    @State private var openingSearchResult: Task<Void, Never>?
-    @State private var openError: String?
-    @State private var pendingDelete: [Int] = []
-    @State private var openingArchive = false
-    @State private var swipeResetToken = 0
-    /// The profile menu's pictures: a menu shows images, not views.
-    @State private var menuAvatars: [Int: UIImage] = [:]
-    @Environment(\.diguesTheme) private var theme
-
-    init(session: CoreSession, store: ChatListStore, contacts: ContactsStore, folderStore: ChatFolderStore) {
-        self.session = session
-        self.store = store
-        self.contacts = contacts
-        self.folderStore = folderStore
-        _search = State(initialValue: ChatListSearch(client: store.client, accountId: store.accountId))
-    }
-
-    private var isEditing: Bool { editMode.isEditing }
-
-    var body: some View {
-        ChatListContent(
-            store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-            searchActive: $searchActive, search: search, folderStore: folderStore,
-            selfName: model.profiles.name(of: store.accountId), swipeResetToken: swipeResetToken, open: open
-        )
-        .environment(\.editMode, $editMode)
-        .navigationTitle("Chats")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
-        .background { NavigationBarPassthrough(isActive: searchActive) }
-        .rootTabBarHidden(isEditing || searchActive)
-        .safeAreaBar(edge: .bottom, spacing: 0) {
-            if isEditing {
-                editBar.transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if SyncPause.shared.isOn, !searchActive {
-                SyncPausedBar()
-            }
-        }
-        .onChange(of: search.term) { openingSearchResult?.cancel() }
-        .onChange(of: searchActive) { _, active in
-            if active {
-                swipeResetToken += 1
-            } else {
-                openingSearchResult?.cancel()
-                search.scope = .all
-            }
-        }
-        .onChange(of: showsNewMessage) { _, presented in
-            if presented { swipeResetToken += 1 }
-        }
-        .onChange(of: model.addProfile != nil) { _, presented in
-            if presented { swipeResetToken += 1 }
-        }
-        .task(id: search.revision) {
-            if search.term.isEmpty { await search.loadRecentItems() }
-        }
-        .onDisappear { openingSearchResult?.cancel() }
-        .alert("Search", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
-            Button("OK") { openError = nil }
-        } message: {
-            Text(openError ?? "")
-        }
-        .sheet(isPresented: $showsNewMessage) {
-            NewMessageView(
-                session: session, accountId: store.accountId,
-                addContact: {
-                    showsNewMessage = false
-                    router?.push(AddContactView(client: session.client, accountId: store.accountId))
-                }
-            ) { chatId in
-                showsNewMessage = false
-                open(.chat(chatId))
-            }
-        }
-        .task(id: model.profiles.profiles) { renderMenuAvatars() }
-        .onChange(of: model.chatToOpen) { _, chat in
-            guard chat != nil else { return }
-            swipeResetToken += 1
-            showsNewMessage = false
-            if isEditing { setEditing(false) }
-        }
-    }
-
-    private func titleLayer(visible: Bool, @ViewBuilder content: () -> some View) -> some View {
-        content().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
-    }
-
-    private var title: some View {
-        // Every state stays laid out and swaps in place, so the title keeps one width and the bar never re-centres it;
-        // no crossfade, which would overlap "Chats" and the status mid-way.
-        let paused = SyncPause.shared.isOn
-        return ZStack {
-            titleLayer(visible: !paused && store.connection == nil) { Text("Chats") }
-            ForEach(ChatListStore.Connection.allCases, id: \.self) { connection in
-                titleLayer(visible: !paused && store.connection == connection) {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
-                        Text(connection.title)
-                    }
-                }
-            }
-            titleLayer(visible: paused) { Text("Offline") }
-        }
-        .font(DiguesTypography.navTitle)
-        .lineLimit(1)
-    }
-
-    /// The profiles in core's order: a checkmark on the one shown, and the unread count of another.
-    @ViewBuilder private func profileMenu(_ profiles: [Profile]) -> some View {
-        // Toggles reserve the checkmark column on every row, so the names line up.
-        ForEach(profiles) { profile in
-            let isActive = profile.id == store.accountId
-            Toggle(isOn: Binding(get: { isActive }, set: { if $0 { model.selectProfile(profile.id) } })) {
-                Label {
-                    Text(profile.name)
-                } icon: {
-                    if let image = menuAvatars[profile.id] { Image(uiImage: image) }
-                }
-                // No address: menus ignore line limits, and a long one wraps.
-                if !isActive, profile.unread > 0 { Text("\(profile.unread) unread messages") }
-            }
-        }
-        Divider()
-        Button("Select Chats", systemImage: "checkmark.circle") { setEditing(true) }
-            .disabled(store.rows.isEmpty)
-        if SyncPause.shared.isOn {
-            Button("Go Online", systemImage: "airplane") { SyncPause.shared.isOn = false }
-        } else {
-            Button("Go Offline", systemImage: "airplane") { SyncPause.shared.isOn = true }
-        }
-    }
-
-    private func renderMenuAvatars() {
-        var images: [Int: UIImage] = [:]
-        for profile in model.profiles.profiles {
-            let renderer = ImageRenderer(
-                content: AvatarView(
-                    id: profile.id, name: profile.name, coreColor: profile.color,
-                    image: profile.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120) }, size: 28
-                )
-                .environment(\.diguesTheme, theme))
-            renderer.scale = 3
-            images[profile.id] = renderer.uiImage?.withRenderingMode(.alwaysOriginal)
-        }
-        menuAvatars = images
-    }
-
-    /// The active profile's picture in the leading slot; it opens the profiles, Select Chats and the sync pause.
-    private func profileButton(_ profiles: [Profile]) -> some View {
-        let active = profiles.first { $0.id == store.accountId }
-        let otherUnread = model.profiles.unread(outside: store.accountId)
-        return Menu {
-            profileMenu(profiles)
-        } label: {
-            AvatarView(
-                id: store.accountId, name: active?.name ?? "", coreColor: active?.color,
-                image: active?.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120) }, size: 36
-            )
-            .frame(width: 44, height: 44)
-            .diguesGlassCircle(.panel, interactive: true)
-            // On the rim, as an overlay, so the slot keeps its size.
-            .overlay(alignment: .topTrailing) {
-                if otherUnread > 0 {
-                    Circle().fill(theme.chatList.unreadBadgeActiveBackground)
-                        .frame(width: 10, height: 10)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .animation(.spring(duration: 0.3, bounce: 0), value: otherUnread > 0)
-        }
-        .accessibilityLabel(Text("Switch Profile"))
-        .accessibilityValue(otherUnread > 0 ? Text("\(otherUnread) unread messages") : Text(verbatim: ""))
-    }
-
-    /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
-    /// safe area without animation and the rows jump. The items draw their own glass so they leave without an empty
-    /// capsule fading behind.
-    /// The bar's items sit 2pt lower than the system puts them, as in the reference.
-    private static let barDrop: CGFloat = 2
-
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            title
-                .foregroundStyle(theme.chrome.navBarPrimaryText)
-                .accessibilityAddTraits(.isHeader)
-                .offset(y: Self.barDrop)
-                .opacity(searchActive ? 0 : 1)
-                .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
-                .accessibilityHidden(searchActive)
-        }
-        if !searchActive {
-            ToolbarItem(placement: .topBarLeading) {
-                let profiles = model.profiles.profiles
-                // Profiles load before the first screen, so this never flips after it appears.
-                Group {
-                    if profiles.count > 1, !isEditing {
-                        profileButton(profiles)
-                    } else {
-                        editButton
-                    }
-                }
-                .offset(y: Self.barDrop)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        if !isEditing, !searchActive {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showsNewMessage = true
-                } label: {
-                    Image("ChatListCompose")
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .diguesGlassCircle(.tinted(theme.accent), interactive: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("New Message")
-                .offset(y: Self.barDrop)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-    }
-
-    private var editButton: some View {
-        Button {
-            setEditing(!isEditing)
-        } label: {
-            Group { if isEditing { Text("Done") } else { Text("Edit") } }
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(theme.chrome.navBarPrimaryText)
-                .fixedSize()
-                .padding(.horizontal, 12.5)
-                .frame(height: 44)
-                .diguesGlassPill(.panel, interactive: true)
-        }
-        .buttonStyle(.plain)
-        .disabled(store.rows.isEmpty && !isEditing)
-    }
-
-    private func open(_ route: ChatListRoute, clearSelection: (@MainActor () -> Void)? = nil) {
-        switch route {
-        case .chat(let id):
-            Task {
-                let pushed =
-                    await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) ?? false
-                if !pushed { clearSelection?() }
-            }
-        case .search(let item, let messageId):
-            guard openingSearchResult == nil else {
-                clearSelection?()
-                return
-            }
-            if let messageId, !search.hits.contains(where: { $0.id == messageId && $0.chat.id == item.id }) {
-                clearSelection?()
-                return
-            }
-            search.remember(item)
-            openingSearchResult = Task {
-                defer { openingSearchResult = nil }
-                let pushed =
-                    await router?.openChat(
-                        item.id, session: session, accountId: store.accountId, seed: item, messageId: messageId)
-                    ?? false
-                if !pushed { clearSelection?() }
-            }
-        case .contact(let contact):
-            guard openingSearchResult == nil, search.contacts.contains(where: { $0.id == contact.id }) else {
-                clearSelection?()
-                return
-            }
-            openPeerChat { try await contacts.chatId(for: contact) }
-        case .address(let address):
-            guard openingSearchResult == nil, search.newAddress == address else {
-                clearSelection?()
-                return
-            }
-            openPeerChat { try await contacts.chatId(forAddress: address) }
-        case .archive:
-            guard !openingArchive else {
-                clearSelection?()
-                return
-            }
-            openingArchive = true
-            Task {
-                let archive = ChatListStore(client: session.client, accountId: store.accountId, archived: true)
-                await archive.load()
-                openingArchive = false
-                let pushed = router?.push(ArchivedChatsView(session: session, store: archive)) ?? false
-                if !pushed { clearSelection?() }
-            }
-        }
-    }
-
-    private func openPeerChat(_ chatId: @escaping () async throws -> Int?) {
-        openingSearchResult = Task {
-            defer { openingSearchResult = nil }
-            do {
-                guard let id = try await chatId() else { return }
-                guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == store.accountId else {
-                    return
-                }
-                search.remember(id)
-                await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id))
-            } catch {
-                if !Task.isCancelled { openError = error.localizedDescription }
-            }
-        }
-    }
-
-    private func setEditing(_ editing: Bool) {
-        // Checkmarks leave with the selection circles instead of clearing before they slide out.
-        withAnimation(DiguesMotion.standardSpring) {
-            editMode = editing ? .active : .inactive
-        } completion: {
-            if !isEditing { selection = [] }
-        }
-    }
-
-    private var selectedChatIds: [Int] {
-        store.rows.compactMap { row in row.chat.flatMap { selection.contains(row.id) ? $0.id : nil } }
-    }
-
-    /// Edit toolbar: three separate glass capsules where the tab bar was.
-    private var editBar: some View {
-        HStack {
-            Button {
-                if selection.isEmpty { store.markAllRead() } else { store.markRead(selectedChatIds) }
-                setEditing(false)
-            } label: {
-                StableTitle(
-                    selection.isEmpty ? String(localized: "Read All") : String(localized: "Read"),
-                    among: [String(localized: "Read All"), String(localized: "Read")])
-            }
-            .disabled(
-                !selection.isEmpty
-                    && !store.rows.contains { selection.contains($0.id) && ($0.chat?.freshMessageCounter ?? 0) > 0 })
-            Spacer()
-            Button("Archive") {
-                store.setArchived(selectedChatIds, true)
-                setEditing(false)
-            }
-            .disabled(selection.isEmpty)
-            Spacer()
-            Button("Delete") { pendingDelete = selectedChatIds }
-                .foregroundStyle(selection.isEmpty ? Color.secondary : theme.list.destructive)
-                .disabled(selection.isEmpty)
-        }
-        .font(.system(size: 17))
-        .buttonStyle(.glass)
-        .controlSize(.extraLarge)
-        .padding(.horizontal, DiguesMetrics.TabBar.sideMargin)
-        .padding(.bottom, -17)
-        .onChange(of: pendingDelete) { if pendingDelete.isEmpty, isEditing, selectedChatIds.isEmpty { setEditing(false) } }
-    }
-}
-
 /// The list shared by Chats and Archived Chats: rows, swipe actions, long-press preview and menu.
 struct ChatListContent: View {
     let store: ChatListStore
@@ -419,26 +51,7 @@ struct ChatListContent: View {
 
     var body: some View {
         ZStack {
-            if searchActive?.wrappedValue == true, let search {
-                ChatListSearchResults(search: search, home: store, open: { open($0, nil) })
-                    .coreEvents(session.events) { [search] in search.handle($0) }
-                    .onAppear { if search.finished { search.restart() } }
-                    // The field crosses the first row as it rises; let it clear the avatars before they appear.
-                    .transition(
-                        reduceMotion
-                            ? .identity
-                            : .asymmetric(
-                                insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.12)),
-                                removal: .opacity.animation(.easeOut(duration: 0.12))))
-            } else {
-                list
-                    .transition(
-                        reduceMotion
-                            ? .identity
-                            : .asymmetric(
-                                insertion: .opacity,
-                                removal: .opacity.animation(.easeOut(duration: 0.16))))
-            }
+            list
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.top
@@ -616,6 +229,7 @@ struct ChatListContent: View {
                 set: { if !$0 { pendingDelete = [] } })
         ) {
             Button(pendingDelete.count > 1 ? "Delete \(pendingDelete.count) Chats" : "Delete Chat", role: .destructive) {
+                DiguesHaptics.warning()
                 store.delete(pendingDelete)
                 selection = []
                 pendingDelete = []
@@ -707,7 +321,10 @@ struct ChatListContent: View {
                 title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                 systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill", tint: theme.chatList.swipeArchive
             ) { store.setArchived(item.id, !store.archived) },
-            RowSwipeAction(title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete) {
+            RowSwipeAction(
+                title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete,
+                isDestructive: true
+            ) {
                 pendingDelete = [item.id]
             },
             RowSwipeAction(
@@ -764,6 +381,7 @@ struct ChatListContent: View {
             item.isContactRequest
             ? [
                 UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { _ in
+                    DiguesHaptics.success()
                     store.acceptContactRequest(item.id)
                 },
                 UIAction(title: String(localized: "Block"), image: UIImage(systemName: "hand.raised"), attributes: .destructive) {
@@ -1244,7 +862,7 @@ private struct ChatListPreviewLine: View {
                     isDark: theme.isDark,
                     placeholder: UIColor(theme.chatList.previewText).withAlphaComponent(0.12)
                 )
-                let capHeight = UIFont.systemFont(ofSize: fontSize).capHeight
+                let capHeight = DiguesSystemFont.uiFont(size: fontSize).capHeight
                 // Shift down by half the excess over cap height so the square sits centered in the line box.
                 let baselineShift = -((side - capHeight) / 2)
                 let thumbText = Text(Image(uiImage: thumb)).baselineOffset(baselineShift)
@@ -1422,55 +1040,6 @@ struct ChatListAvatar: View {
     }
 }
 
-/// Shows `title` in the size of the largest of `titles`, so swapping them never resizes the control.
-struct StableTitle: View {
-    let title: String
-    let titles: [String]
-
-    init(_ title: String, among titles: [String]) {
-        self.title = title
-        self.titles = titles
-    }
-
-    var body: some View {
-        ZStack {
-            ForEach(titles, id: \.self) { Text($0).hidden() }
-            Text(title)
-        }
-    }
-}
-
-/// "Archived Chats" row: archive avatar, names of the newest archived chats, muted-style unread counter.
-struct ArchivedChatsRow: View {
-    let unread: Int
-    let names: [String]
-    /// A hidden archive (shown by pulling down) gets the grey avatar; a pinned one the blue.
-    var isHidden = false
-    @Environment(\.diguesTheme) private var theme
-
-    var body: some View {
-        ChatListRowLayout(
-            avatar: {
-                AvatarView(style: .archived(isActive: !isHidden), size: DiguesMetrics.ChatList.avatarSize)
-            },
-            title: {
-                Text("Archived Chats")
-                    .font(DiguesTypography.chatListTitle)
-                    .foregroundStyle(theme.chatList.titleText)
-                    .lineLimit(1)
-            }, accessory: { EmptyView() },
-            preview: {
-                Text(names.joined(separator: ", "))
-                    .font(DiguesTypography.chatListPreview)
-                    .foregroundStyle(theme.chatList.previewText)
-                    .lineLimit(2)
-            },
-            badge: {
-                if unread > 0 { UnreadBadgeView(count: unread, isMuted: true) }
-            })
-    }
-}
-
 /// ChatListItem geometry: 76pt row, 60pt avatar at 16pt, text column at 86pt, 8pt top inset, 16pt trailing.
 struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: View, Badge: View>: View {
     @ViewBuilder let avatar: Avatar
@@ -1519,7 +1088,7 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
 }
 
 /// Above the tab bar while offline mode is on, so the pause isn't forgotten and ends with one tap.
-private struct SyncPausedBar: View {
+struct SyncPausedBar: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {

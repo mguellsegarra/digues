@@ -7,14 +7,17 @@ struct LanguageSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                row(nil, name: String(localized: "System", comment: "Language choice: follow the iPhone's language"))
-                ForEach(AppLanguage.all, id: \.code) { row($0.code, name: $0.name) }
-            } header: {
-                Text("App Language")
-            } footer: {
-                Text("Changes apply after you close and reopen Digues")
+            Group {
+                Section {
+                    row(nil, name: String(localized: "System", comment: "Language choice: follow the iPhone's language"))
+                    ForEach(AppLanguage.all, id: \.code) { row($0.code, name: $0.name) }
+                } header: {
+                    Text("App Language")
+                } footer: {
+                    Text("Changes apply after you close and reopen Digues")
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

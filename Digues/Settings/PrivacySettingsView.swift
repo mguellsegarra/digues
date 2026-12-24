@@ -24,85 +24,89 @@ struct PrivacySettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                TabNavigationLink {
-                    BlockedContactsView(client: client, accountId: accountId)
-                } label: {
-                    Text("Blocked Contacts").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                }
-                ProfileConfigToggle(client: client, accountId: accountId, key: PrivacyPreferences.readReceiptsConfigKey) {
-                    SettingsRowText("Read Receipts", detail: "Show others when you read messages, and see when they read yours")
-                }
-            }
-            Section {
-                Toggle(isOn: $hidesInAppSwitcher) {
-                    SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
-                }
-                .tint(theme.list.switchOn)
-                Toggle(isOn: $relayCalls) {
-                    SettingsRowText(
-                        "Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
-                }
-                .tint(theme.list.switchOn)
-            }
-            Section {
-                Toggle(isOn: $sendsLinkPreviews) {
-                    SettingsRowText("Send Link Previews", detail: "Attach a preview to links you send")
-                }
-                .tint(theme.list.switchOn)
-                Toggle(isOn: $linkPreviewsEnabled) {
-                    SettingsRowText("Load Missing Previews", detail: "For links that arrive without one")
-                }
-                .tint(theme.list.switchOn)
-            } header: {
-                Text("Link Previews")
-            } footer: {
-                Text(
-                    "Both settings load the page from its website, which can see your IP address. Previews the sender included never contact the website"
-                )
-            }
-            // Turning either off stops what is loading; the composer and the chats start again on their own.
-            .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
-            .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
-            Section {
-                Toggle(isOn: $cleanPastedLinks.animation()) {
-                    SettingsRowText("Pasted Links", detail: "Cleans links when you paste them")
-                }
-                .tint(theme.list.switchOn)
-                Toggle(isOn: $cleanReceivedLinks.animation()) {
-                    SettingsRowText("Received Links", detail: "Cleans links in messages you receive")
-                }
-                .tint(theme.list.switchOn)
-                if cleanPastedLinks || cleanReceivedLinks {
-                    Button {
-                        filterURL = TrackingFilterStore.shared.address
-                        editingFilter = true
+            Group {
+                Section {
+                    TabNavigationLink {
+                        BlockedContactsView(client: client, accountId: accountId)
                     } label: {
-                        filterListRow
+                        Text("Blocked Contacts").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                     }
-                    .disabled(download != nil)
-                    if let filterError { Text(filterError).foregroundStyle(.secondary) }
+                    ProfileConfigToggle(client: client, accountId: accountId, key: PrivacyPreferences.readReceiptsConfigKey) {
+                        SettingsRowText(
+                            "Read Receipts", detail: "Show others when you read messages, and see when they read yours")
+                    }
                 }
-            } header: {
-                Text("Remove Tracking")
-            } footer: {
-                Text("Received messages are cleaned on this device only. The original stays in the message menu")
-            }
-            Section {
-                Toggle(isOn: $opensLinksInApp.animation()) {
-                    SettingsRowText("In-App Browser", detail: "Turn off to use your default browser")
-                }
-                .tint(theme.list.switchOn)
-                // The default browser hands links to their apps itself, so the choice only applies inside Digues.
-                if opensLinksInApp {
-                    Toggle(isOn: $opensLinksInApps) {
-                        SettingsRowText("Open in Apps", detail: "Use the site's app")
+                Section {
+                    Toggle(isOn: $hidesInAppSwitcher) {
+                        SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
+                    }
+                    .tint(theme.list.switchOn)
+                    Toggle(isOn: $relayCalls) {
+                        SettingsRowText(
+                            "Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
                     }
                     .tint(theme.list.switchOn)
                 }
-            } header: {
-                Text("Opening Links")
+                Section {
+                    Toggle(isOn: $sendsLinkPreviews) {
+                        SettingsRowText("Send Link Previews", detail: "Attach a preview to links you send")
+                    }
+                    .tint(theme.list.switchOn)
+                    Toggle(isOn: $linkPreviewsEnabled) {
+                        SettingsRowText("Load Missing Previews", detail: "For links that arrive without one")
+                    }
+                    .tint(theme.list.switchOn)
+                } header: {
+                    Text("Link Previews")
+                } footer: {
+                    Text(
+                        "Both settings load the page from its website, which can see your IP address. Previews the sender included never contact the website"
+                    )
+                }
+                // Turning either off stops what is loading; the composer and the chats start again on their own.
+                .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
+                .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
+                Section {
+                    Toggle(isOn: $cleanPastedLinks.animation()) {
+                        SettingsRowText("Pasted Links", detail: "Cleans links when you paste them")
+                    }
+                    .tint(theme.list.switchOn)
+                    Toggle(isOn: $cleanReceivedLinks.animation()) {
+                        SettingsRowText("Received Links", detail: "Cleans links in messages you receive")
+                    }
+                    .tint(theme.list.switchOn)
+                    if cleanPastedLinks || cleanReceivedLinks {
+                        Button {
+                            filterURL = TrackingFilterStore.shared.address
+                            editingFilter = true
+                        } label: {
+                            filterListRow
+                        }
+                        .disabled(download != nil)
+                        if let filterError { Text(filterError).foregroundStyle(.secondary) }
+                    }
+                } header: {
+                    Text("Remove Tracking")
+                } footer: {
+                    Text("Received messages are cleaned on this device only. The original stays in the message menu")
+                }
+                Section {
+                    Toggle(isOn: $opensLinksInApp.animation()) {
+                        SettingsRowText("In-App Browser", detail: "Turn off to use your default browser")
+                    }
+                    .tint(theme.list.switchOn)
+                    // The default browser hands links to their apps itself, so the choice only applies inside Digues.
+                    if opensLinksInApp {
+                        Toggle(isOn: $opensLinksInApps) {
+                            SettingsRowText("Open in Apps", detail: "Use the site's app")
+                        }
+                        .tint(theme.list.switchOn)
+                    }
+                } header: {
+                    Text("Opening Links")
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .alert("Custom Filter List", isPresented: $editingFilter) {
             TextField("URL", text: $filterURL)

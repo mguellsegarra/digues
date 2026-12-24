@@ -168,9 +168,10 @@ private struct WelcomeAvatar: View {
             if let photoPath, let image = UIImage.downsampled(contentsOfFile: photoPath, maxPixelSize: 300) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                theme.accent
+                theme.accentFill
                 if let initial = name.trimmingCharacters(in: .whitespaces).first {
-                    Text(String(initial).uppercased()).font(.system(size: glyphSize, weight: .semibold)).foregroundStyle(.white)
+                    Text(String(initial).uppercased()).font(DiguesSystemFont.font(size: glyphSize, weight: .semibold))
+                        .foregroundStyle(.white)
                 } else {
                     Image(systemName: "person.fill").font(.system(size: glyphSize)).foregroundStyle(.white)
                 }
@@ -444,7 +445,7 @@ private struct WelcomeRestoreView: View {
                 .font(DiguesTypography.listRowTitle)
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(theme.accent, in: Circle())
+                .background(theme.accentFill, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: profile.name.isEmpty ? profile.address : profile.name)
                     .font(DiguesTypography.listRowTitle)

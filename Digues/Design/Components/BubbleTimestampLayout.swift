@@ -49,6 +49,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
     public let baselineOffset: CGFloat
     /// A photo or a wider sibling can establish the width before the footer is placed.
     public let fillsWidth: Bool
+    /// Expands to the column width during placement without inflating unconstrained measurement.
+    public let stretchesWhenPlaced: Bool
 
     public init(
         text: String? = nil,
@@ -57,7 +59,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
         wrappedSpacing: CGFloat = 0,
         baselineOffset: CGFloat = 1,
-        fillsWidth: Bool = false
+        fillsWidth: Bool = false,
+        stretchesWhenPlaced: Bool = false
     ) {
         self.text = text
         self.measure = measure
@@ -66,6 +69,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         self.wrappedSpacing = wrappedSpacing
         self.baselineOffset = baselineOffset
         self.fillsWidth = fillsWidth
+        self.stretchesWhenPlaced = stretchesWhenPlaced
     }
 
     public struct Cache {
@@ -91,7 +95,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache.descriptor = nil
             cache.blocksAbove = measure.blocksAbove
             cache.endsWithBlock = measure.last == nil
-            cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
+            let measuredFont =
+                measure.last.flatMap { last in
+                    last.length > 0 ? last.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
+                }
+            cache.singleLineHeight = (measuredFont ?? DiguesSystemFont.uiFont(size: fontSize)).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
             cache.text = measure.last
             return
@@ -114,7 +122,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
         if let descriptor = resolvedDescriptor, !descriptor.text.isEmpty {
             let trimmed = descriptor.text.replacingOccurrences(of: "\r\n", with: "\n")
-            let uiFont = UIFont.systemFont(ofSize: descriptor.fontSize, weight: .regular)
+            let uiFont = DiguesSystemFont.uiFont(size: descriptor.fontSize, weight: .regular)
             cache.endsWithNewline = trimmed.hasSuffix("\n")
             cache.singleLineHeight = uiFont.lineHeight
             cache.text = NSAttributedString(string: trimmed, attributes: [.font: uiFont])
@@ -145,7 +153,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache: cache
         )
 
-        let columnWidth = fillsWidth && maxWidth.isFinite ? proposal.width : nil
+        let columnWidth =
+            (fillsWidth || (stretchesWhenPlaced && proposal.height != nil)) && maxWidth.isFinite ? proposal.width : nil
         if decision.fitsInline {
             let width: CGFloat
             if decision.isMultiLine {
@@ -309,7 +318,7 @@ public struct BubbleTimestampView: View {
     }
 
     public var body: some View {
-        HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
+        HStack(spacing: 4) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -318,7 +327,7 @@ public struct BubbleTimestampView: View {
             }
 
             if isEdited {
-                Text("edited")
+                Text("Edited")
                     .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
                     .foregroundStyle(secondaryColor)
             }
@@ -406,7 +415,7 @@ public struct MediaTimestampPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
+        HStack(spacing: 4) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -414,7 +423,7 @@ public struct MediaTimestampPill: View {
             }
 
             if isEdited {
-                Text("edited")
+                Text("Edited")
                     .font(DiguesTypography.bubbleTimestamp())
                     .foregroundStyle(theme.bubbles.mediaOverlayPillText)
             }

@@ -33,18 +33,12 @@ struct TypographyTests {
         #expect(max(DiguesMetrics.Composer.rowHeight, ceil(measured.height)) == ComposerTextView.singleLineHeight(font))
     }
 
-    @MainActor @Test(arguments: [(17, 40), (23, 46), (26, 50)])
-    func composerSendButtonFitsOneLine(points: Int, expectedHeight: Int) {
-        let font = UIFont.systemFont(ofSize: CGFloat(points))
-        let height = ComposerTextView.singleLineHeight(font)
-        #expect(height == CGFloat(expectedHeight))
-        let button = ComposerSendButton.Control(frame: CGRect(x: 0, y: 0, width: 46, height: 40))
-        button.icon.image = UIImage(systemName: "paperplane.fill")
-        button.bounds.size.height = height
+    @MainActor @Test func composerSendButtonIsCircularGlass() {
+        let button = ComposerSendButton.Control(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        button.icon.image = UIImage(systemName: "arrow.up")
         button.setNeedsLayout()
         button.layoutIfNeeded()
-        #expect(button.capsule.frame == button.bounds.insetBy(dx: 3, dy: 3))
-        #expect(button.capsule.layer.cornerRadius == min(20, (height - 6) / 2))
-        #expect(abs(button.icon.center.y - height / 2) <= 0.5)
+        #expect(button.glass.frame == button.bounds)
+        #expect(abs(button.icon.center.y - 20) <= 0.5)
     }
 }

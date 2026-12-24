@@ -13,7 +13,6 @@ struct SearchPill: View {
     var placeholder: LocalizedStringKey = "Search"
     var token: String?
     var removeToken: (() -> Void)?
-    var focusReady = true
     var clearTint: Color?
     @State private var activatingFromList = false
     @State private var requestedFocus = false
@@ -73,8 +72,7 @@ struct SearchPill: View {
                             .autocorrectionDisabled()
                             .foregroundStyle(theme.chrome.navBarPrimaryText)
                             .frame(minWidth: 48)
-                            .task(id: focusReady) {
-                                guard focusReady else { return }
+                            .task {
                                 if activatingFromList, !reduceMotion {
                                     do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
                                 } else {

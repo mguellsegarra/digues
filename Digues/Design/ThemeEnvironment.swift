@@ -8,7 +8,10 @@ private enum DiguesThemeConfiguration: Sendable, Hashable {
 }
 
 private extension EnvironmentValues {
-    @Entry var diguesThemeConfiguration: DiguesThemeConfiguration = .adaptive(light: .classic, dark: .night)
+    @Entry var diguesThemeConfiguration: DiguesThemeConfiguration = .adaptive(
+        light: NewDesignThemeFlavour.light.theme(),
+        dark: NewDesignThemeFlavour.dark.theme()
+    )
 }
 
 public extension EnvironmentValues {

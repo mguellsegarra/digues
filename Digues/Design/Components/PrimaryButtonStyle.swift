@@ -11,7 +11,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
             .background(
-                theme.accent,
+                theme.accentFill,
                 in: RoundedRectangle(
                     cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius,
                     style: .continuous)

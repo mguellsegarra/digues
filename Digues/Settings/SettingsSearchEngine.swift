@@ -21,6 +21,9 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case appearance
     case stickers
     case attachmentBar
+    case chatListButtons
+    case chatHeader
+    case messageBar
     case haptics
     case powerSaving
     case language
@@ -48,6 +51,9 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .appearance: "paintbrush.fill"
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
+        case .chatListButtons: "square.grid.2x2.fill"
+        case .chatHeader: "rectangle.topthird.inset.filled"
+        case .messageBar: "ellipsis.message.fill"
         case .haptics: "hand.tap.fill"
         case .powerSaving: "bolt.fill"
         case .language: "globe"
@@ -77,6 +83,9 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .appearance: .cyan
         case .stickers: .indigo
         case .attachmentBar: .orange
+        case .chatListButtons: .purple
+        case .chatHeader: .blue
+        case .messageBar: .green
         case .haptics: .custom(Color(hex: 0xFF2D55))
         case .powerSaving: .red
         case .language: .purple
@@ -163,16 +172,15 @@ enum SettingsSearchAction: Hashable, Sendable {
     case storageUsage
     case chatFolders
     case appearance
-    case chatThemes
-    case editCurrentTheme
-    case createNewTheme
+    case accentColor
     case chatWallpaper
-    case autoNightMode
     case textSize
-    case messageCorners
     case stickers
     case attachmentBar
     case appCatalog
+    case chatListButtons
+    case chatHeader
+    case messageBar
     case haptics
     case powerSaving
     case language
@@ -548,64 +556,33 @@ nonisolated enum SettingsSearchEngine {
 
         // Appearance
         let appearanceTitle = String(localized: "Appearance")
-        let chatThemesTitle = String(localized: "Chat Themes")
         items.append(
             SettingsSearchItem(
                 id: "appearance",
                 title: appearanceTitle,
-                alternate: ["colors", "dark mode", "light mode", "style"],
+                alternate: ["colors", "dark mode", "light mode", "style", "themes"],
                 icon: .appearance,
                 action: .appearance
             )
         )
         items.append(
             SettingsSearchItem(
-                id: "appearance/themes",
-                title: chatThemesTitle,
-                alternate: ["color", "accent", "classic", "day", "night"],
+                id: "appearance/accent",
+                title: String(localized: "Accent Color"),
+                alternate: ["color", "accent", "bubble", "theme", "custom"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
-                action: .chatThemes
-            )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/edit",
-                title: String(localized: "Edit Current Theme"),
-                alternate: ["edit colors", "customize", "accent"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .editCurrentTheme
-            )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/create",
-                title: String(localized: "Create a New Theme"),
-                alternate: ["new theme", "custom theme"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .createNewTheme
+                action: .accentColor
             )
         )
         items.append(
             SettingsSearchItem(
                 id: "appearance/wallpaper",
                 title: String(localized: "Chat Wallpaper"),
-                alternate: ["background", "pattern", "photo"],
+                alternate: ["background", "pattern", "photo", "gradient"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .chatWallpaper
-            )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/auto-night",
-                title: String(localized: "Auto-Night Mode"),
-                alternate: ["dark mode", "automatic", "scheduled", "sunset", "sunrise"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .autoNightMode
             )
         )
         items.append(
@@ -616,16 +593,6 @@ nonisolated enum SettingsSearchEngine {
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .textSize
-            )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/message-corners",
-                title: String(localized: "Message Corners"),
-                alternate: ["bubbles", "radius", "rounded"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .messageCorners
             )
         )
         items.append(
@@ -649,14 +616,34 @@ nonisolated enum SettingsSearchEngine {
             )
         )
 
-        // Stickers & Attachment Bar
+        // Personalization
         items.append(
             SettingsSearchItem(
-                id: "stickers",
-                title: String(localized: "Stickers and GIFs"),
-                alternate: ["emoji", "animated", "packs", "giphy"],
-                icon: .stickers,
-                action: .stickers
+                id: "chat-list-buttons",
+                title: String(localized: "Chat List Buttons"),
+                alternate: ["buttons", "toolbar", "compose", "new message", "qr", "shortcut", "search bar", "settings"],
+                icon: .chatListButtons,
+                action: .chatListButtons
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "chat-header",
+                title: String(localized: "Chat Header"),
+                alternate: [
+                    "header", "title bar", "avatar", "centered", "classic", "capsule", "call", "video", "mute", "search",
+                ],
+                icon: .chatHeader,
+                action: .chatHeader
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "message-bar",
+                title: String(localized: "Message Bar"),
+                alternate: ["composer", "stickers", "camera", "microphone", "voice message", "dictation", "buttons"],
+                icon: .messageBar,
+                action: .messageBar
             )
         )
         let attachmentBarTitle = String(localized: "Attachment Bar")
@@ -677,6 +664,15 @@ nonisolated enum SettingsSearchEngine {
                 icon: .attachmentBar,
                 breadcrumbs: [attachmentBarTitle],
                 action: .appCatalog
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "stickers",
+                title: String(localized: "Stickers and GIFs"),
+                alternate: ["emoji", "animated", "packs", "giphy"],
+                icon: .stickers,
+                action: .stickers
             )
         )
 

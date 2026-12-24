@@ -250,71 +250,74 @@ struct VCardContactsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(entries) { entry in
-                        let index = entry.index
-                        let contact = entry.contact
-                        let rowHeader = HStack(spacing: 12) {
-                            AvatarView(
-                                id: contact.addr.hashValue & Int.max, name: contact.shownName, coreColor: contact.color,
-                                image: avatars[index]
-                                    ?? VCardAvatarCache.image(
-                                        accountId: accountId, messageId: messageId, file: vcard.file, index: index),
-                                size: DiguesMetrics.List.contactAvatarSize
-                            )
-                            .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(contact.shownName)
-                                    .font(DiguesTypography.contactName)
-                                    .foregroundStyle(theme.list.primaryText)
-                                    .lineLimit(1)
-                                if let sub = contact.subtitle {
-                                    Text(sub)
-                                        .font(DiguesTypography.contactSubtitle)
-                                        .foregroundStyle(theme.list.secondaryText)
+                Group {
+                    Section {
+                        ForEach(entries) { entry in
+                            let index = entry.index
+                            let contact = entry.contact
+                            let rowHeader = HStack(spacing: 12) {
+                                AvatarView(
+                                    id: contact.addr.hashValue & Int.max, name: contact.shownName, coreColor: contact.color,
+                                    image: avatars[index]
+                                        ?? VCardAvatarCache.image(
+                                            accountId: accountId, messageId: messageId, file: vcard.file, index: index),
+                                    size: DiguesMetrics.List.contactAvatarSize
+                                )
+                                .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(contact.shownName)
+                                        .font(DiguesTypography.contactName)
+                                        .foregroundStyle(theme.list.primaryText)
                                         .lineLimit(1)
+                                    if let sub = contact.subtitle {
+                                        Text(sub)
+                                            .font(DiguesTypography.contactSubtitle)
+                                            .foregroundStyle(theme.list.secondaryText)
+                                            .lineLimit(1)
+                                    }
                                 }
+                                Spacer(minLength: 8)
                             }
-                            Spacer(minLength: 8)
-                        }
-                        .contentShape(Rectangle())
+                            .contentShape(Rectangle())
 
-                        HStack(spacing: 0) {
-                            if !blockedIndices.contains(index), let contactId = contactIds[index], contactId > 9 {
-                                Button {
-                                    dismiss()
-                                    onOpenProfile(contactId)
-                                } label: {
+                            HStack(spacing: 0) {
+                                if !blockedIndices.contains(index), let contactId = contactIds[index], contactId > 9 {
+                                    Button {
+                                        dismiss()
+                                        onOpenProfile(contactId)
+                                    } label: {
+                                        rowHeader
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
                                     rowHeader
                                 }
-                                .buttonStyle(.plain)
-                            } else {
-                                rowHeader
-                            }
-                            if blockedIndices.contains(index) {
-                                Text("Blocked contact")
-                                    .font(DiguesTypography.contactSubtitle)
-                                    .foregroundStyle(theme.list.secondaryText)
-                            } else if let contactId = contactIds[index], contactId > 9 {
-                                Button("Message") {
-                                    dismiss()
-                                    onOpenContact(contactId)
+                                if blockedIndices.contains(index) {
+                                    Text("Blocked contact")
+                                        .font(DiguesTypography.contactSubtitle)
+                                        .foregroundStyle(theme.list.secondaryText)
+                                } else if let contactId = contactIds[index], contactId > 9 {
+                                    Button("Message") {
+                                        dismiss()
+                                        onOpenContact(contactId)
+                                    }
+                                    .font(DiguesFont(size: 14, weight: .semibold))
+                                    .foregroundStyle(theme.accent)
+                                    .buttonStyle(.plain)
                                 }
-                                .font(DiguesFont(size: 14, weight: .semibold))
-                                .foregroundStyle(theme.accent)
-                                .buttonStyle(.plain)
                             }
-                        }
-                        .task(id: "\(vcard.file)|\(index)") {
-                            guard let base64 = contact.profileImage, !base64.isEmpty else { return }
-                            if let img = await VCardAvatarCache.load(
-                                base64: base64, accountId: accountId, messageId: messageId, file: vcard.file, index: index)
-                            {
-                                avatars[index] = img
+                            .task(id: "\(vcard.file)|\(index)") {
+                                guard let base64 = contact.profileImage, !base64.isEmpty else { return }
+                                if let img = await VCardAvatarCache.load(
+                                    base64: base64, accountId: accountId, messageId: messageId, file: vcard.file, index: index)
+                                {
+                                    avatars[index] = img
+                                }
                             }
                         }
                     }
                 }
+                .listRowBackground(theme.list.blockCardBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)

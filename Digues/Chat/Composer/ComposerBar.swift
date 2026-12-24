@@ -5,6 +5,7 @@ struct ComposerBar: View {
     @Binding var mode: ComposerMode?
     let isSearching: Bool
     let keyboardPresented: Bool
+    let keyboardHold: KeyboardHold?
     /// The text, the reply or edit, and whether the user removed the link preview.
     /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
     let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
@@ -38,6 +39,7 @@ struct ComposerBar: View {
     let botCommands: [BotCommand]
     /// Orders `@` suggestions by usage frequency.
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
+    let onCamera: ((String) -> Void)?
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -77,6 +79,7 @@ struct ComposerBar: View {
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
+        keyboardHold: KeyboardHold? = nil,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping (String) -> Void, onSendVoice: @escaping (URL) async -> Bool,
         stickerFlight: StickerFlight? = nil,
@@ -94,11 +97,13 @@ struct ComposerBar: View {
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
         recording: VoiceRecording = VoiceRecording(),
         dictation: VoiceDictation = VoiceDictation(),
+        onCamera: ((String) -> Void)? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.aboveMinimizedApp = aboveMinimizedApp
         self.isSearching = isSearching
         self.keyboardPresented = keyboardPresented
+        self.keyboardHold = keyboardHold
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
@@ -122,8 +127,10 @@ struct ComposerBar: View {
         self.mentions = mentions
         self.botCommands = botCommands
         self.rankSuggestions = rankSuggestions
+        self.onCamera = onCamera
     }
 
+    private var isKeyboardPresented: Bool { keyboardHold?.isPresented ?? keyboardPresented }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
@@ -135,10 +142,32 @@ struct ComposerBar: View {
     private var showSend: Bool { !dictationActive && typedSend }
     /// While the panel is up, the expand button takes the microphone's place.
     private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
-    private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
+    private var reservesVoiceSlot: Bool { ComposerSettings.shared.showVoiceMessage || recording.phase != .idle }
+    private var hideOuterMic: Bool { !reservesVoiceSlot || showSend || dictationActive || panelShown }
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
         TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
+    }
+    private var showEmojiToggle: Bool {
+        panelShown || (ComposerSettings.shared.showStickers && !typedSend)
+    }
+    private var showCameraButton: Bool {
+        ComposerSettings.shared.showCamera && onCamera != nil && !showSend && !panelActive
+    }
+    private var showsExternalSend: Bool { showSend && inlineQuery == nil }
+    private var externalTrailingButton: Bool {
+        showsExternalSend || dictationActive || panelShown
+    }
+    private var innerTrailingPadding: CGFloat {
+        if showSend && inlineQuery != nil {
+            return Self.sendSlotWidth
+        }
+        return ComposerSettings.innerTrailingPadding(
+            showVoiceMessage: !externalTrailingButton && reservesVoiceSlot,
+            showDictation: showDictationButton,
+            showCamera: showCameraButton,
+            showStickers: showEmojiToggle
+        )
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
@@ -179,17 +208,22 @@ struct ComposerBar: View {
     }
 
     private var controls: some View {
+        let keyboardPresented = isKeyboardPresented
         let insets = DiguesMetrics.Composer.insets(
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !panelActive {
                 ComposerAttachButton(
-                    enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
-                    discardedAt: discardedAt, reduceMotion: reduceMotion
+                    enabled: true, isEditing: isEditing, color: theme.composer.inputText,
+                    glassTint: theme.chrome.glassPanelTint, discardedAt: discardedAt, reduceMotion: reduceMotion
                 ) {
                     DiguesHaptics.impact(.light)
-                    onAttach(isEditing ? "" : text)
+                    if isEditing {
+                        self.mode = nil
+                    } else {
+                        onAttach(text)
+                    }
                 }
             }
             VStack(spacing: 0) {
@@ -215,35 +249,35 @@ struct ComposerBar: View {
                     HStack(alignment: .bottom, spacing: 0) {
                         field
                         Group {
+                            if showEmojiToggle { emojiToggle }
+                            if showCameraButton { cameraButton }
                             if showDictationButton { dictationToggle }
-                            emojiToggle
                         }
                         .padding(.bottom, rowLift)
                         .allowsHitTesting(!panelActive)
                     }
                     // The card takes the attach button's slot while recording or dictating; the hidden field keeps its width.
                     .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
+                    .padding(.trailing, innerTrailingPadding)
                     .opacity(panelActive ? 0 : 1)
                     .accessibilityHidden(panelActive)
 
                     if recordingVisible {
                         RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
                             .frame(minHeight: fieldRow)
+                            .padding(.trailing, externalTrailingButton ? 0 : 40)
                             .disabled(recording.phase == .sending)
                     } else if dictationActive {
                         DictationPanel(
                             dictation: dictation, onCancel: dictation.cancel, onInsert: { finishDictation(.insert) }
                         )
                         .frame(minHeight: fieldRow)
+                        .padding(.trailing, externalTrailingButton ? 0 : 40)
                     }
                 }
-                // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
-                .padding(.trailing, showSend ? Self.sendSlotWidth : 0)
                 .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)
-                    } else if showSend {
-                        sendButton.transition(ComposerSendEntrance(reduceMotion: reduceMotion))
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
@@ -265,26 +299,26 @@ struct ComposerBar: View {
                     focused = false
                 }
             )
-            .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
+            .padding(.trailing, externalTrailingButton ? 40 + DiguesMetrics.Composer.elementGap : 0)
         }
-        .overlay(alignment: .bottomTrailing) {
-            RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
-                .opacity(hideOuterMic ? 0 : 1)
-                .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
-                .offset(x: showSend ? 56 : 0)
-                .scaleEffect(dictationActive ? 0.6 : 1)
-                .allowsHitTesting(!hideOuterMic)
-                .accessibilityHidden(hideOuterMic)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if dictationActive {
-                DictationSendButton(dictation: dictation) { finishDictation(.send) }
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if panelShown, !showSend, !panelActive { expandButton.transition(.opacity) }
-        }
+        .modifier(
+            ComposerTrailingButtonsModifier(
+                recording: recording,
+                dictation: dictation,
+                keyboardPresented: keyboardPresented,
+                showSend: showSend,
+                hideOuterMic: hideOuterMic,
+                dictationActive: dictationActive,
+                panelShown: panelShown,
+                panelActive: panelActive,
+                showsExternalSend: showsExternalSend,
+                reduceMotion: reduceMotion,
+                sendVoice: sendVoice,
+                finishDictation: finishDictation,
+                expandButton: { expandButton },
+                sendButton: { sendButton }
+            )
+        )
         .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: showSend)
         .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: panelShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: panelActive)
@@ -305,194 +339,426 @@ struct ComposerBar: View {
             value: suggestions
         )
         .padding(.bottom, insets.bottom)
+        .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: keyboardPresented)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if !isSearching { controls }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .global).minY
-        } action: {
-            // The rest position: while expanded, the composer sits under the status bar.
-            if panelLift == 0 { top = $0 }
+        .modifier(geometryModifier)
+        .modifier(draftObserversModifier)
+        .modifier(lifecycleModifier)
+        .modifier(interruptionAndAlertsModifier)
+    }
+
+    private var geometryModifier: ComposerGeometryModifier {
+        ComposerGeometryModifier(
+            panelLift: $panelLift,
+            top: $top,
+            height: $height,
+            discardedAt: $discardedAt,
+            mention: $mention,
+            focused: $focused,
+            keyboard: $keyboard,
+            recordingPhase: recording.phase,
+            isSearching: isSearching,
+            onExpandPanel: expandPanel,
+            onInterruptRecording: interruptRecording,
+            onCancelDictation: dictation.cancel
+        )
+    }
+
+    private var draftObserversModifier: ComposerDraftObserversModifier {
+        ComposerDraftObserversModifier(
+            mode: $mode,
+            text: $text,
+            beforeEdit: $beforeEdit,
+            mention: $mention,
+            clearingSentReply: $clearingSentReply,
+            captionSent: $captionSent,
+            emojiSuggestionQuery: $emojiSuggestionQuery,
+            focused: $focused,
+            linkPreviewURL: linkPreviewURL,
+            typedURL: typedURL,
+            newestMessageId: newestMessageId,
+            activeEmojiQuery: activeEmojiQuery,
+            reduceMotion: reduceMotion,
+            dock: dock,
+            onDiscardRecording: recording.discard,
+            onCancelDictation: dictation.cancel,
+            onAnimateAccessoryHeight: animateAccessoryHeight,
+            onLoadLinkPreview: loadLinkPreview,
+            onClearSentText: clearSentText
+        )
+    }
+
+    private var lifecycleModifier: ComposerLifecycleModifier {
+        ComposerLifecycleModifier(
+            text: $text,
+            mention: $mention,
+            focused: $focused,
+            keyboard: $keyboard,
+            panelLift: $panelLift,
+            appeared: $appeared,
+            emojiStickerEvent: $emojiStickerEvent,
+            insertedCommand: $insertedCommand,
+            showsStickerSettings: $showsStickerSettings,
+            chatStickers: $chatStickers,
+            panelShown: panelShown,
+            dock: dock,
+            isEditing: { isEditing },
+            onExpandPanel: expandPanel,
+            onHoldKeyboardRoom: holdKeyboardRoom,
+            onLoadChatStickers: loadChatStickers
+        )
+    }
+
+    private var interruptionAndAlertsModifier: ComposerInterruptionAndAlertsModifier {
+        ComposerInterruptionAndAlertsModifier(
+            text: $text,
+            mode: $mode,
+            panelLift: $panelLift,
+            scenePhase: scenePhase,
+            recording: recording,
+            dictation: dictation,
+            isEditing: { isEditing },
+            beforeEdit: { beforeEdit },
+            clearOnArrival: { clearOnArrival },
+            onHoldKeyboardRoom: holdKeyboardRoom,
+            onInterruptRecording: interruptRecording,
+            onInterruptDictation: interruptDictation,
+            onApplyDictation: applyDictation,
+            onLeave: onLeave,
+            onClearEmojiSuggestion: { emojiSuggestionQuery = nil }
+        )
+    }
+
+    private struct ComposerTrailingButtonsModifier<Expand: View, Send: View>: ViewModifier {
+        let recording: VoiceRecording
+        let dictation: VoiceDictation
+        let keyboardPresented: Bool
+        let showSend: Bool
+        let hideOuterMic: Bool
+        let dictationActive: Bool
+        let panelShown: Bool
+        let panelActive: Bool
+        let showsExternalSend: Bool
+        let reduceMotion: Bool
+        let sendVoice: () -> Void
+        let finishDictation: (VoiceDictation.Destination) -> Void
+        @ViewBuilder let expandButton: () -> Expand
+        @ViewBuilder let sendButton: () -> Send
+
+        func body(content: Content) -> some View {
+            content
+                .overlay(alignment: .bottomTrailing) {
+                    RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
+                        .opacity(hideOuterMic ? 0 : 1)
+                        .animation(
+                            reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic
+                        )
+                        .scaleEffect(dictationActive || showSend ? 0.6 : 1)
+                        .allowsHitTesting(!hideOuterMic)
+                        .accessibilityHidden(hideOuterMic)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if dictationActive {
+                        DictationSendButton(dictation: dictation) { finishDictation(.send) }
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if panelShown, !showSend, !panelActive { expandButton().transition(.opacity) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if showsExternalSend {
+                        sendButton().transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: { _ in
-            // A rotation changes the room above the composer; the panel collapses instead of keeping a stale lift.
-            if panelLift > 0 { expandPanel(false) }
+    }
+
+    private struct ComposerGeometryModifier: ViewModifier {
+        @Binding var panelLift: CGFloat
+        @Binding var top: CGFloat
+        @Binding var height: CGFloat
+        @Binding var discardedAt: Date?
+        @Binding var mention: MentionRoster.Query?
+        @Binding var focused: Bool
+        @Binding var keyboard: ComposerKeyboard
+        let recordingPhase: VoiceRecording.Phase
+        let isSearching: Bool
+        let onExpandPanel: (Bool) -> Void
+        let onInterruptRecording: () -> Void
+        let onCancelDictation: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                // The rest position: while expanded, the composer sits under the status bar.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minY
+                } action: {
+                    if panelLift == 0 { top = $0 }
+                }
+                // A rotation changes the room above the composer; the panel collapses instead of keeping a stale lift.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: { _ in
+                    if panelLift > 0 { onExpandPanel(false) }
+                }
+                // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
+                // composer stays under the status bar.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { new in
+                    let grown = new - height
+                    height = new
+                    guard panelLift > 0, grown != 0 else { return }
+                    panelLift = max(0, panelLift - grown)
+                }
+                .onChange(of: recordingPhase) { old, new in
+                    if (old == .locked || old == .holding) && new == .idle {
+                        discardedAt = .now
+                    } else if new == .arming {
+                        discardedAt = nil
+                    }
+                }
+                .task(id: discardedAt) {
+                    guard discardedAt != nil else { return }
+                    do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
+                    discardedAt = nil
+                }
+                .onChange(of: isSearching) {
+                    if isSearching {
+                        focused = false
+                        keyboard = .text
+                        mention = nil
+                        onInterruptRecording()
+                        onCancelDictation()
+                    }
+                }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: { new in
-            let grown = new - height
-            height = new
-            guard panelLift > 0, grown != 0 else { return }
-            // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
-            // composer stays under the status bar.
-            panelLift = max(0, panelLift - grown)
-        }
-        .onChange(of: recording.phase) { old, new in
-            if (old == .locked || old == .holding) && new == .idle {
-                discardedAt = .now
-            } else if new == .arming {
-                discardedAt = nil
-            }
-        }
-        .task(id: discardedAt) {
-            guard discardedAt != nil else { return }
-            do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
-            discardedAt = nil
-        }
-        .onChange(of: isSearching) {
-            if isSearching {
-                focused = false
-                keyboard = .text
-                mention = nil
-                interruptRecording()
-                dictation.cancel()
-            }
-        }
-        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
-        .onChange(of: mode, initial: true) { old, new in
-            if clearingSentReply {
-                clearingSentReply = false
-            } else {
-                animateAccessoryHeight()
-            }
-            mention = nil
-            if case .edit = old, case .edit = new {
-                text = new?.message.text ?? ""
-            } else if case .edit(let message) = new {
-                beforeEdit = text
-                text = message.text
-            } else if case .edit = old {
-                text = beforeEdit
-            }
-            if new != nil {
-                recording.discard()
-                dictation.cancel()
-                focused = true
-            }
-        }
-        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
-        .onChange(of: linkPreviewURL) { _, _ in animateAccessoryHeight() }
-        .task(id: typedURL) { await loadLinkPreview() }
-        .onChange(of: newestMessageId) { _, _ in clearSentText() }
-        .onChange(of: captionSent) { _, sent in
-            guard let sent else { return }
-            captionSent = nil
-            if text == sent, !sent.isEmpty {
-                mention = nil
-                dock?.clearNextHeightAnimation()
-                withTransaction(Transaction(animation: nil)) { text = "" }
-            }
-        }
-        .onChange(of: activeEmojiQuery, initial: true) { _, query in
-            emojiSuggestionQuery = query
-        }
-        .onChange(of: emojiStickerEvent) { _, event in
-            guard let event else { return }
-            emojiStickerEvent = nil
-            switch event {
-            case .clear(let sent):
-                if EmojiStickerQuery.extract(from: text) == sent {
+    }
+
+    private struct ComposerDraftObserversModifier: ViewModifier {
+        @Binding var mode: ComposerMode?
+        @Binding var text: String
+        @Binding var beforeEdit: String
+        @Binding var mention: MentionRoster.Query?
+        @Binding var clearingSentReply: Bool
+        @Binding var captionSent: String?
+        @Binding var emojiSuggestionQuery: String?
+        @Binding var focused: Bool
+        let linkPreviewURL: URL?
+        let typedURL: URL?
+        let newestMessageId: Int?
+        let activeEmojiQuery: String?
+        let reduceMotion: Bool
+        let dock: ComposerPanelDock?
+        let onDiscardRecording: () -> Void
+        let onCancelDictation: () -> Void
+        let onAnimateAccessoryHeight: () -> Void
+        let onLoadLinkPreview: () async -> Void
+        let onClearSentText: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
+                .onChange(of: mode, initial: true) { old, new in
+                    if clearingSentReply {
+                        clearingSentReply = false
+                    } else {
+                        onAnimateAccessoryHeight()
+                    }
                     mention = nil
-                    dock?.clearNextHeightAnimation()
-                    withTransaction(Transaction(animation: nil)) { text = "" }
+                    if case .edit = old, case .edit = new {
+                        text = new?.message.text ?? ""
+                    } else if case .edit(let message) = new {
+                        beforeEdit = text
+                        text = message.text
+                    } else if case .edit = old {
+                        text = beforeEdit
+                    }
+                    if new != nil {
+                        onDiscardRecording()
+                        onCancelDictation()
+                        focused = true
+                    }
                 }
-            case .restore(let draft):
-                if text.isEmpty {
-                    dock?.clearNextHeightAnimation()
-                    withTransaction(Transaction(animation: nil)) { text = draft }
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
+                .onChange(of: linkPreviewURL) { _, _ in onAnimateAccessoryHeight() }
+                .task(id: typedURL) { await onLoadLinkPreview() }
+                .onChange(of: newestMessageId) { _, _ in onClearSentText() }
+                .onChange(of: captionSent) { _, sent in
+                    guard let sent else { return }
+                    captionSent = nil
+                    if text == sent, !sent.isEmpty {
+                        mention = nil
+                        dock?.clearNextHeightAnimation()
+                        withTransaction(Transaction(animation: nil)) { text = "" }
+                    }
                 }
-            }
+                .onChange(of: activeEmojiQuery, initial: true) { _, query in
+                    emojiSuggestionQuery = query
+                }
         }
-        .onChange(of: insertedCommand) { _, command in
-            guard let command else { return }
-            insertedCommand = nil
-            if case .edit = mode { return }
-            mention = nil
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                text = command + " "
-            } else if text.last?.isWhitespace == true {
-                text += command + " "
-            } else {
-                text += " " + command + " "
-            }
-            keyboard = .text
-            focused = true
+    }
+
+    private struct ComposerLifecycleModifier: ViewModifier {
+        @Binding var text: String
+        @Binding var mention: MentionRoster.Query?
+        @Binding var focused: Bool
+        @Binding var keyboard: ComposerKeyboard
+        @Binding var panelLift: CGFloat
+        @Binding var appeared: Bool
+        @Binding var emojiStickerEvent: EmojiStickerSendEvent?
+        @Binding var insertedCommand: String?
+        @Binding var showsStickerSettings: Bool
+        @Binding var chatStickers: [String]
+        let panelShown: Bool
+        let dock: ComposerPanelDock?
+        let isEditing: () -> Bool
+        let onExpandPanel: (Bool) -> Void
+        let onHoldKeyboardRoom: (Bool, Bool) -> Void
+        let onLoadChatStickers: () async -> [String]
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: emojiStickerEvent) { _, event in
+                    guard let event else { return }
+                    emojiStickerEvent = nil
+                    switch event {
+                    case .clear(let sent):
+                        if EmojiStickerQuery.extract(from: text) == sent {
+                            mention = nil
+                            dock?.clearNextHeightAnimation()
+                            withTransaction(Transaction(animation: nil)) { text = "" }
+                        }
+                    case .restore(let draft):
+                        if text.isEmpty {
+                            dock?.clearNextHeightAnimation()
+                            withTransaction(Transaction(animation: nil)) { text = draft }
+                        }
+                    }
+                }
+                .onChange(of: insertedCommand) { _, command in
+                    guard let command else { return }
+                    insertedCommand = nil
+                    if isEditing() { return }
+                    mention = nil
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        text = command + " "
+                    } else if text.last?.isWhitespace == true {
+                        text += command + " "
+                    } else {
+                        text += " " + command + " "
+                    }
+                    keyboard = .text
+                    focused = true
+                }
+                .onChange(of: panelShown) {
+                    guard !panelShown, panelLift > 0 else { return }
+                    onExpandPanel(false)
+                }
+                // On the same slide as the collapse button: the room slides away under it.
+                .onChange(of: focused && keyboard == .panel) { _, open in if !open { onHoldKeyboardRoom(false, focused) } }
+                .onAppear { appeared = true }
+                // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
+                .task {
+                    await StickerLibrary.shared.reload().value
+                    await StickerLibrary.shared.warmPanel()
+                }
+                // Loaded with the chat, so the panel has them in its first frame.
+                .task { chatStickers = await onLoadChatStickers() }
+                .sheet(isPresented: $showsStickerSettings) {
+                    NavigationStack { StickerSettingsView(isSheet: true) }
+                }
         }
-        .onChange(of: panelShown) {
-            guard !panelShown, panelLift > 0 else { return }
-            // On the same slide as the collapse button: the room slides away under it.
-            expandPanel(false)
-        }
-        .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
-        .onAppear { appeared = true }
-        // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
-        .task {
-            await StickerLibrary.shared.reload().value
-            await StickerLibrary.shared.warmPanel()
-        }
-        // Loaded with the chat, so the panel has them in its first frame.
-        .task { chatStickers = await loadChatStickers() }
-        .sheet(isPresented: $showsStickerSettings) {
-            NavigationStack { StickerSettingsView(isSheet: true) }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                interruptRecording()
-                interruptDictation()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
-            if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
-                interruptRecording()
-                interruptDictation()
-            }
-        }
-        .onDisappear {
-            emojiSuggestionQuery = nil
-            recording.discard()
-            dictation.cancel()
-            dictation.discardFailed()
-            holdKeyboardRoom(false, false)
-            panelLift = 0
-            // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
-            onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
-        }
-        .alert(
-            "Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
-        ) {
-            Button("OK") { recording.error = nil }
-        } message: {
-            Text(recording.error ?? "")
-        }
-        .alert(
-            "Voice Dictation", isPresented: Binding(get: { dictation.error != nil }, set: { if !$0 { dictation.error = nil } })
-        ) {
-            if dictation.canRetry {
-                Button("Discard", role: .cancel) { dictation.discardFailed() }
-                Button("Try Again") { dictation.retry(onResult: applyDictation) }
-            } else {
-                Button("OK") { dictation.error = nil }
-            }
-        } message: {
-            Text(dictation.error ?? "")
+    }
+
+    private struct ComposerInterruptionAndAlertsModifier: ViewModifier {
+        @Binding var text: String
+        @Binding var mode: ComposerMode?
+        @Binding var panelLift: CGFloat
+        let scenePhase: ScenePhase
+        let recording: VoiceRecording
+        let dictation: VoiceDictation
+        let isEditing: () -> Bool
+        let beforeEdit: () -> String
+        let clearOnArrival: () -> String?
+        let onHoldKeyboardRoom: (Bool, Bool) -> Void
+        let onInterruptRecording: () -> Void
+        let onInterruptDictation: () -> Void
+        let onApplyDictation: @MainActor @Sendable (String, VoiceDictation.Destination) -> Void
+        let onLeave: (String, ComposerMode?) -> Void
+        let onClearEmojiSuggestion: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        onInterruptRecording()
+                        onInterruptDictation()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+                    if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                        == AVAudioSession.InterruptionType.began.rawValue
+                    {
+                        onInterruptRecording()
+                        onInterruptDictation()
+                    }
+                }
+                .onDisappear {
+                    onClearEmojiSuggestion()
+                    recording.discard()
+                    dictation.cancel()
+                    dictation.discardFailed()
+                    onHoldKeyboardRoom(false, false)
+                    panelLift = 0
+                    // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
+                    let editing = isEditing()
+                    onLeave(editing ? beforeEdit() : (text == clearOnArrival() ? "" : text), editing ? nil : mode)
+                }
+                .alert(
+                    "Voice message",
+                    isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
+                ) {
+                    Button("OK") { recording.error = nil }
+                } message: {
+                    Text(recording.error ?? "")
+                }
+                .alert(
+                    "Voice Dictation",
+                    isPresented: Binding(get: { dictation.error != nil }, set: { if !$0 { dictation.error = nil } })
+                ) {
+                    if dictation.canRetry {
+                        Button("Discard", role: .cancel) { dictation.discardFailed() }
+                        Button("Try Again") { dictation.retry(onResult: onApplyDictation) }
+                    } else {
+                        Button("OK") { dictation.error = nil }
+                    }
+                } message: {
+                    Text(dictation.error ?? "")
+                }
         }
     }
 
     /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
-    private var fieldRow: CGFloat { ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize)) }
+    private var fieldRow: CGFloat {
+        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize))
+    }
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
     /// The send or clear button's slot inside the card (40 + 2 × 3).
-    static let sendSlotWidth: CGFloat = 46
-    /// Overlap for the sticker toggle (32 + 4), optional dictation toggle (32), plus the send slot (46) so text never reflows.
-    private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + Self.sendSlotWidth }
+    static let sendSlotWidth: CGFloat = DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
+    /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
+    private var trailingButtonsWidth: CGFloat {
+        let inlineWidth: CGFloat = (showEmojiToggle ? 36 : 0) + (showDictationButton ? 36 : 0) + (showCameraButton ? 36 : 0)
+        return inlineWidth + innerTrailingPadding
+    }
 
     private var field: some View {
         ComposerTextView(
@@ -516,7 +782,7 @@ struct ComposerBar: View {
                 .font(DiguesTypography.composerInput())
                 .foregroundStyle(theme.composer.placeholderText)
                 .padding(.leading, ComposerTextView.insets.left)
-                .padding(.top, ComposerTextView.insets.top + hairline)
+                .padding(.top, ComposerTextView.insets.top)
                 .opacity(text.isEmpty ? 1 : 0)
                 .animation(nil, value: text.isEmpty)
                 .allowsHitTesting(false)
@@ -532,7 +798,7 @@ struct ComposerBar: View {
                 .lineLimit(1)
                 .padding(.leading, ComposerTextView.insets.left)
                 .padding(.trailing, ComposerTextView.insets.right)
-                .padding(.top, ComposerTextView.insets.top + hairline)
+                .padding(.top, ComposerTextView.insets.top)
                 .opacity(hint == nil ? 0 : 1)
                 .animation(nil, value: hint)
                 .allowsHitTesting(false)
@@ -541,7 +807,7 @@ struct ComposerBar: View {
     }
 
     private var dictationToggle: some View {
-        ComposerDictationToggle(color: theme.accent) { dictation.start() }
+        ComposerDictationToggle(color: theme.composer.inputText) { dictation.start() }
     }
 
     private func finishDictation(_ destination: VoiceDictation.Destination) {
@@ -568,12 +834,22 @@ struct ComposerBar: View {
         }
     }
 
+    private var cameraButton: some View {
+        ComposerCameraButton(enabled: !isEditing, color: theme.composer.inputText) {
+            DiguesHaptics.impact(.light)
+            onCamera?(isEditing ? "" : text)
+        }
+    }
+
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         ComposerStickerToggle(
-            showsKeyboard: keyboard == .panel, color: theme.composer.placeholderText, reduceMotion: reduceMotion
+            showsKeyboard: keyboard == .panel,
+            color: theme.composer.inputText,
+            reduceMotion: reduceMotion
         ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
+            DiguesHaptics.impact(.light)
             if keyboard == .text { holdKeyboardRoom(true, true) }
             keyboard = keyboard == .text ? .panel : .text
             focused = true
@@ -605,8 +881,8 @@ struct ComposerBar: View {
             label: voicePreview
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
-            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow,
-            animateEntrance: appeared && !reduceMotion
+            color: theme.composer.sendButtonIcon,
+            background: theme.accentFill
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }
@@ -654,6 +930,7 @@ struct ComposerBar: View {
     private func sendText() {
         // Sent text waiting for its bubble must not send twice.
         guard !sendingText, clearOnArrival == nil, !trimmed.isEmpty else { return }
+        DiguesHaptics.impact(.light)
         let (draft, message, context) = (text, trimmed, mode)
         let hidesLinkPreview = typedURL != nil && typedURL == dismissedLinkURL
         let isEdit = if case .edit = context { true } else { false }

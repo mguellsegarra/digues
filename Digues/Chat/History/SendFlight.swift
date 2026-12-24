@@ -41,11 +41,10 @@ import UIKit
         size: CGSize, radius: CGFloat
     ) -> (renderSize: CGSize, capInsets: UIEdgeInsets) {
         let cap = radius + 1
-        let tail = DiguesMetrics.Bubble.tailProtrusion
         let renderSize = CGSize(
-            width: max(size.width, 2 * cap + tail + 2),
+            width: max(size.width, 2 * cap + 2),
             height: max(size.height, 2 * cap + 2))
-        let insets = UIEdgeInsets(top: cap, left: cap, bottom: cap, right: cap + tail)
+        let insets = UIEdgeInsets(top: cap, left: cap, bottom: cap, right: cap)
         return (renderSize, insets)
     }
 
@@ -137,7 +136,8 @@ import UIKit
     /// False without a picture from this composer's send (a text sent elsewhere) or without the bubble; the row then
     /// flies on its own. `host` is the history's view, under the composer.
     static func fly(
-        cell: HistoryMessageCell, position: BubbleMergePosition, theme: DiguesTheme, cornerRadius: CGFloat, under host: UIView
+        cell: HistoryMessageCell, position: BubbleMergePosition, theme: DiguesTheme, cornerRadius: CGFloat = 18,
+        under host: UIView
     ) -> Bool {
         let prepared = source.flatMap { CACurrentMediaTime() - $0.taken < 2 ? $0 : nil }
         source = nil
@@ -152,7 +152,8 @@ import UIKit
             return false
         }
         let fill = background(
-            size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius, scale: window.screen.scale)
+            size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius,
+            scale: window.screen.scale)
         // Over the composer but under the navigation bar, which a tall bubble would otherwise cross.
         let top = host.convert(CGPoint(x: 0, y: host.safeAreaInsets.top), to: window).y
         let clip = Clip(frame: CGRect(x: 0, y: top, width: window.bounds.width, height: window.bounds.height - top))
@@ -213,7 +214,10 @@ import UIKit
 
         if withSource {
             let fieldCopy = UIView(
-                frame: CGRect(x: 0, y: 0, width: bubble.width - DiguesMetrics.Bubble.tailProtrusion, height: bubble.height))
+                frame: CGRect(
+                    x: 0, y: 0,
+                    width: bubble.width,
+                    height: bubble.height))
             fieldCopy.backgroundColor =
                 theme.chrome.glassPanelTint.map(UIColor.init)
                 ?? (theme.isDark ? UIColor.white.withAlphaComponent(0.08) : UIColor.white.withAlphaComponent(0.75))
@@ -401,7 +405,9 @@ import UIKit
                 .frame(width: slice.renderSize.width, height: slice.renderSize.height)
                 .environment(\.diguesTheme, theme)
                 .environment(\.colorScheme, theme.isDark ? .dark : .light)
-                .environment(\.bubbleCornerRadius, radius))
+                .environment(\.bubbleCornerRadius, radius)
+                .environment(\.bubbleAuxiliaryRadius, 4)
+                .environment(\.bubbleTailGutter, 0))
         renderer.scale = max(1, scale)
         return renderer.uiImage?.resizableImage(withCapInsets: slice.capInsets, resizingMode: .stretch)
     }

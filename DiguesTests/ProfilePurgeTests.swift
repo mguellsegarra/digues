@@ -18,23 +18,21 @@ import UIKit
         let jpeg = try #require(
             UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }.jpegData(compressionQuality: 1))
         for file in ["own.jpg", "shared.jpg"] { try jpeg.write(to: directory.appending(path: file)) }
-        let own = ChatBackground.photo(file: "own.jpg", blurred: false, dimmed: false)
-        let shared = ChatBackground.photo(file: "shared.jpg", blurred: false, dimmed: false)
+        let own = NewDesignWallpaperChoice.photo(file: "own.jpg", blurred: false, dimmed: false)
+        let shared = NewDesignWallpaperChoice.photo(file: "shared.jpg", blurred: false, dimmed: false)
         var settings = AppearanceSettings()
-        settings.setBackground(own, .classic, chat: "1:10")
-        settings.setSavedWallpapers([own, shared], .classic, chat: "1:10")
-        settings.setChatAccent("blue", chat: "1:11")
-        settings.setBackground(shared, .classic, chat: "11:10")  // "1:" must not match profile 11
-        settings.setSavedWallpapers([shared], .classic, chat: nil)
+        settings.chatStyles["1:10"] = NewDesignChatStyle(wallpaper: own)
+        settings.chatStyles["1:11"] = NewDesignChatStyle(accentId: "blue")
+        settings.chatStyles["11:10"] = NewDesignChatStyle(wallpaper: shared)  // "1:" must not match profile 11
+        settings.wallpaper = shared
         defaults.set(try JSONEncoder().encode(settings), forKey: AppearanceStore.defaultsKey)
         let store = AppearanceStore(defaults: defaults, photoDirectory: directory)
         await store.prepareWallpapers()
 
         store.settings.forget(accountId: 1)
 
-        #expect(store.settings.chats.keys.sorted() == ["11:10"])
-        #expect(store.settings.savedWallpapers(.classic, chat: "1:10").isEmpty)
-        #expect(store.settings.savedWallpapers(.classic, chat: nil) == [shared])
+        #expect(store.settings.chatStyles.keys.sorted() == ["11:10"])
+        #expect(store.settings.wallpaper == shared)
         #expect(store.photo(named: "own.jpg") == nil)
         #expect(store.photo(named: "shared.jpg") != nil)
     }

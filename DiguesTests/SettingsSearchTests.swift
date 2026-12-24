@@ -7,19 +7,19 @@ struct SettingsSearchTests {
     @Test func prefixAndDiacriticInsensitiveSearchMatchesTitlesAlternatesAndBreadcrumbs() {
         let items = [
             SettingsSearchItem(
-                id: "appearance/themes",
-                title: "Chat Themes",
+                id: "appearance/accent",
+                title: "Accent Color",
                 alternate: ["colors"],
                 icon: .appearance,
                 breadcrumbs: ["Appearance"],
-                action: .chatThemes
+                action: .appearance
             ),
             SettingsSearchItem(
-                id: "appearance/themes/edit",
-                title: "Edit Current Theme",
+                id: "appearance/wallpaper",
+                title: "Chat Wallpaper",
                 icon: .appearance,
-                breadcrumbs: ["Appearance", "Chat Themes"],
-                action: .editCurrentTheme
+                breadcrumbs: ["Appearance"],
+                action: .chatWallpaper
             ),
             SettingsSearchItem(
                 id: "language/ca",
@@ -31,11 +31,11 @@ struct SettingsSearchTests {
             ),
         ]
 
-        let themeMatches = SettingsSearchEngine.search(items: items, query: "th")
-        #expect(themeMatches.map(\.id) == ["appearance/themes", "appearance/themes/edit"])
+        let colorMatches = SettingsSearchEngine.search(items: items, query: "ac")
+        #expect(colorMatches.map(\.id) == ["appearance/accent"])
 
-        let multiToken = SettingsSearchEngine.search(items: items, query: "edit th")
-        #expect(multiToken.map(\.id) == ["appearance/themes/edit"])
+        let multiToken = SettingsSearchEngine.search(items: items, query: "chat wall")
+        #expect(multiToken.map(\.id) == ["appearance/wallpaper"])
 
         let diacriticMatches = SettingsSearchEngine.search(items: items, query: "catala")
         #expect(diacriticMatches.map(\.id) == ["language/ca"])
@@ -87,13 +87,42 @@ struct SettingsSearchTests {
 
     @Test func formattedBreadcrumbsRespectsLayoutDirection() {
         let item = SettingsSearchItem(
-            id: "appearance/themes/edit",
-            title: "Edit Current Theme",
+            id: "appearance/accent",
+            title: "Accent Color",
             icon: .appearance,
-            breadcrumbs: ["Appearance", "Chat Themes"],
-            action: .editCurrentTheme
+            breadcrumbs: ["Appearance", "Chat Wallpaper"],
+            action: .appearance
         )
-        #expect(item.formattedBreadcrumbs(isRTL: false) == "Appearance → Chat Themes")
-        #expect(item.formattedBreadcrumbs(isRTL: true) == "Appearance ← Chat Themes")
+        #expect(item.formattedBreadcrumbs(isRTL: false) == "Appearance → Chat Wallpaper")
+        #expect(item.formattedBreadcrumbs(isRTL: true) == "Appearance ← Chat Wallpaper")
+    }
+
+    @Test func catalogIncludesAccentColorWithoutDesignToggle() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
+        #expect(SettingsSearchEngine.search(items: items, query: "accent").first?.id == "appearance/accent")
+        #expect(!items.contains { $0.id == "settings/new-design" })
+    }
+
+    @Test func catalogIncludesChatListButtons() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "chat-list-buttons" && $0.action == .chatListButtons })
+        #expect(SettingsSearchEngine.search(items: items, query: "compose").contains { $0.id == "chat-list-buttons" })
+        #expect(SettingsSearchEngine.search(items: items, query: "shortcut").contains { $0.id == "chat-list-buttons" })
+    }
+
+    @Test func catalogIncludesChatHeader() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "chat-header" && $0.action == .chatHeader })
+        #expect(SettingsSearchEngine.search(items: items, query: "capsule").contains { $0.id == "chat-header" })
+        #expect(SettingsSearchEngine.search(items: items, query: "title bar").contains { $0.id == "chat-header" })
+    }
+
+    @Test func catalogIncludesMessageBar() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "message-bar" && $0.action == .messageBar })
+        #expect(SettingsSearchEngine.search(items: items, query: "composer").contains { $0.id == "message-bar" })
+        #expect(SettingsSearchEngine.search(items: items, query: "camera").contains { $0.id == "message-bar" })
+        #expect(SettingsSearchEngine.search(items: items, query: "microphone").contains { $0.id == "message-bar" })
     }
 }

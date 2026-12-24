@@ -150,8 +150,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         headerFadeView.backgroundColor = plainBackground
         searchBarView.apply(theme: theme)
 
-        emptyLabel.font = .systemFont(
-            ofSize: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
+        emptyLabel.font = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
         emptyLabel.textColor = UIColor(theme.list.secondaryText)
         emptyLabel.text = String(localized: "No Results")
     }
@@ -202,10 +202,9 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
 
     // MARK: Presentation
 
-    func animatePresentation(alongside barAnimation: (() -> Void)? = nil) {
+    func animatePresentation() {
         view.layoutIfNeeded()
         if UIAccessibility.isReduceMotionEnabled {
-            barAnimation?()
             backdropView.alpha = 1
             recentTableView.alpha = 1
             headerFadeView.alpha = HeaderEdgeEffectView.tintAlpha
@@ -221,7 +220,6 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         searchBarView.focusField()
 
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-            barAnimation?()
             self.backdropView.alpha = 1
             self.recentTableView.alpha = 1
             self.headerFadeView.alpha = HeaderEdgeEffectView.tintAlpha
@@ -236,18 +234,16 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         }
     }
 
-    func animateDismissal(alongside barAnimation: (() -> Void)? = nil, completion: @escaping () -> Void) {
+    func animateDismissal(completion: @escaping () -> Void) {
         guard !isDismissing else { return }
         isDismissing = true
         searchBarView.dismissKeyboard()
         if UIAccessibility.isReduceMotionEnabled {
-            barAnimation?()
             completion()
             UIAccessibility.post(notification: .screenChanged, argument: nil)
             return
         }
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut]) {
-            barAnimation?()
             self.backdropView.alpha = 0
             self.recentTableView.alpha = 0
             self.resultsTableView.alpha = 0
@@ -381,8 +377,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
             : SettingsSearchResultCell.contentInset + 16 + safe.left + safe.right
         let textWidth = max(40, tableView.bounds.width - horizontal)
 
-        let titleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
+        let titleFont = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
         let maxTitleHeight = ceil(titleFont.lineHeight * 2)
         let titleRect = (item.title as NSString).boundingRect(
             with: CGSize(width: textWidth, height: maxTitleHeight),
@@ -395,8 +391,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         if subtitle.isEmpty {
             return ceil(30 + titleHeight)
         }
-        let subtitleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
+        let subtitleFont = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
         let extra = max(9, ceil(subtitleFont.lineHeight) - 6)
         return ceil(30 + titleHeight + extra)
     }
@@ -506,9 +502,7 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
             controller.didMove(toParent: navigation)
             navigation.view.layoutIfNeeded()
             overlay = controller
-            controller.animatePresentation {
-                navigation.navigationBar.alpha = 0
-            }
+            controller.animatePresentation()
         }
 
         func dismiss(animated: Bool) {
@@ -524,10 +518,6 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
             if animated {
                 dismissingOverlay = controller
                 controller.animateDismissal(
-                    alongside: { [weak self] in
-                        guard let self, self.overlay == nil else { return }
-                        self.navigation?.navigationBar.alpha = 1
-                    },
                     completion: { [weak self] in
                         guard let self else { return }
                         if self.dismissingOverlay === controller {
@@ -552,7 +542,6 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
         }
 
         private func restoreNavigationBar() {
-            navigation?.navigationBar.alpha = 1
             navigation?.navigationBar.isUserInteractionEnabled = true
         }
     }

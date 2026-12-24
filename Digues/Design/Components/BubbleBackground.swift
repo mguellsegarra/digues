@@ -7,6 +7,8 @@ public struct BubbleBackground: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.bubbleCornerRadius) private var cornerRadius
+    @Environment(\.bubbleAuxiliaryRadius) private var auxiliaryRadius
+    @Environment(\.bubbleTailGutter) private var tailGutter
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     private let direction: BubbleDirection
@@ -27,11 +29,14 @@ public struct BubbleBackground: View {
     }
 
     public var body: some View {
+        let effectiveTailGutter = reservesTailGutter && tailGutter > 0
         let shape = BubbleShape(
             direction: direction,
             position: position,
             mainRadius: cornerRadius,
-            reservesTailGutter: reservesTailGutter
+            auxiliaryRadius: auxiliaryRadius,
+            tailWidth: effectiveTailGutter ? tailGutter : 0,
+            reservesTailGutter: effectiveTailGutter
         )
 
         ZStack {
@@ -64,18 +69,7 @@ public struct BubbleBackground: View {
             case .incoming:
                 shape.fill(theme.bubbles.incomingFill)
             case .outgoing:
-                let colors = theme.bubbles.outgoingFillColors
-                if colors.count > 1 {
-                    shape.fill(
-                        LinearGradient(
-                            colors: colors,
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                } else {
-                    shape.fill(theme.bubbles.outgoingFill)
-                }
+                shape.fill(theme.bubbles.outgoingFill)
             }
         }
     }

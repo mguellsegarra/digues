@@ -7,13 +7,13 @@ import UIKit
 
 @MainActor
 struct HistoryScrollTests {
-    private func makeMessage(id: Int, outgoing: Bool, spacing: Int = 60) throws -> ChatMessage {
+    private func makeMessage(id: Int, outgoing: Bool, spacing: Int = 60, state: Int? = nil) throws -> ChatMessage {
         let fromId = outgoing ? 1 : 12
-        let state = outgoing ? 26 : 10
+        let resolvedState = state ?? (outgoing ? 26 : 10)
         let data = Data(
             #"""
             {"id":\#(id),"chatId":10,"fromId":\#(fromId),"text":"Message \#(id) with enough text to occupy vertical space",
-             "state":\#(state),"timestamp":\#(1_700_000_000 + id * spacing),
+             "state":\#(resolvedState),"timestamp":\#(1_700_000_000 + id * spacing),
              "sortTimestamp":\#(1_700_000_000 + id * spacing),"receivedTimestamp":\#(1_700_000_000 + id * spacing),
              "sender":{"id":\#(fromId),"displayName":"User","address":"u@example.org","color":"#876492"},
              "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
@@ -21,8 +21,12 @@ struct HistoryScrollTests {
         return try JSONDecoder().decode(ChatMessage.self, from: data)
     }
 
-    private func makeItems(ids: [Int], outgoing: Set<Int> = [], spacing: Int = 60) throws -> [HistoryItem] {
-        let messages = try ids.map { try makeMessage(id: $0, outgoing: outgoing.contains($0), spacing: spacing) }
+    private func makeItems(ids: [Int], outgoing: Set<Int> = [], spacing: Int = 60, states: [Int: Int] = [:]) throws
+        -> [HistoryItem]
+    {
+        let messages = try ids.map {
+            try makeMessage(id: $0, outgoing: outgoing.contains($0), spacing: spacing, state: states[$0])
+        }
         return HistoryItem.build(messages, isGroup: false)
     }
 
@@ -354,7 +358,54 @@ struct HistoryScrollTests {
         for cell in dayCells {
             #expect(cell.contentView.alpha == 1)
         }
-        let floatingOverlay = controller.view.subviews.first { $0 !== list && !$0.isHidden }
+        let floatingOverlay = controller.view.subviews.first {
+            $0 !== list && !$0.isHidden && $0.accessibilityIdentifier != "history.topEdgeBackdrop"
+        }
         #expect(floatingOverlay == nil)
+    }
+
+    @Test func stateOnlyUpdateDuringOverscrollDoesNotSnapOffset() throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        let ids = Array(1...20)
+        let outgoing = Set(ids)
+        let initial = try makeItems(ids: ids, outgoing: outgoing)
+        controller.apply(initial, jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        try #require(list.numberOfItems(inSection: 0) == initial.count)
+        controller.isUserInteractingOverride = { true }
+
+        // Overscrolling past the newest end (rubber-band) while a delivery tick changes state 26 -> 28.
+        let newestOverscroll = -list.contentInset.top - 40
+        list.contentOffset.y = newestOverscroll
+        let readUpdate = try makeItems(ids: ids, outgoing: outgoing, states: [20: 28])
+        controller.apply(readUpdate, jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        #expect(abs(list.contentOffset.y - newestOverscroll) <= 1)
+
+        // Overscrolling past the older end (rubber-band) while another state-only update changes state 26 -> 28.
+        let maxOffset = max(-list.contentInset.top, list.contentSize.height - list.bounds.height + list.contentInset.bottom)
+        let olderOverscroll = maxOffset + 40
+        list.contentOffset.y = olderOverscroll
+        let olderUpdate = try makeItems(ids: ids, outgoing: outgoing, states: [20: 28, 1: 28])
+        controller.apply(olderUpdate, jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        #expect(abs(list.contentOffset.y - olderOverscroll) <= 1)
+    }
+
+    @Test func insertionWhileTouchingAtNewestEndStillFollowsNewest() throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.apply(try makeItems(ids: Array(1...30)), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        controller.isUserInteractingOverride = { true }
+
+        // A new message arrives while a finger is resting at the newest end: offset stays at newest, showing the new row.
+        let beforeOffset = list.contentOffset.y
+        controller.apply(try makeItems(ids: Array(1...31)), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        #expect(abs(list.contentOffset.y - beforeOffset) <= 2)
+        let visibleIds = list.visibleCells.compactMap { ($0 as? HistoryMessageCell)?.item?.messageIds }.joined()
+        #expect(visibleIds.contains(31))
     }
 }

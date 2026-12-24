@@ -1,7 +1,7 @@
 import Chatmail
 import SwiftUI
 
-/// Settings → General → App Catalog: where the App tab's catalogue comes from.
+/// Settings → Personalization → Attachment Bar → App Catalog: where the App tab's catalogue comes from.
 struct AppCatalogSettingsView: View {
     let client: RPCClient
     let accountId: Int
@@ -16,40 +16,43 @@ struct AppCatalogSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                row(.digues, title: "Digues", detail: Text("Default catalog at apps.digues.me"))
-                row(.store, title: "xdc store", detail: Text("Community catalog at experintellia.github.io"))
-                row(
-                    .custom, title: "Custom",
-                    detail: catalogue.customAddress?.host().map { Text(verbatim: $0) } ?? Text("Use your own web address"))
-            } footer: {
-                Text("Used in the App tab when attaching a chat app")
-            }
-            if editingCustom || catalogue.source == .custom {
+            Group {
                 Section {
-                    HStack {
-                        TextField("Address", text: $address, prompt: Text(verbatim: "https://apps.example.org"))
-                            .font(DiguesTypography.listRowTitle)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .submitLabel(.done)
-                            .onSubmit(apply)
-                            .disabled(checking != nil)
-                        if checking != nil {
-                            ProgressView()
-                        } else {
-                            Button("Apply", action: apply)
-                                .font(DiguesTypography.listRowTitle)
-                                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-                        }
-                    }
-                } header: {
-                    Text("Address")
+                    row(.digues, title: "Digues", detail: Text("Default catalog at apps.digues.me"))
+                    row(.store, title: "xdc store", detail: Text("Community catalog at experintellia.github.io"))
+                    row(
+                        .custom, title: "Custom",
+                        detail: catalogue.customAddress?.host().map { Text(verbatim: $0) } ?? Text("Use your own web address"))
                 } footer: {
-                    if let error { Text(error).foregroundStyle(theme.list.destructive) }
+                    Text("Used in the App tab when attaching a chat app")
+                }
+                if editingCustom || catalogue.source == .custom {
+                    Section {
+                        HStack {
+                            TextField("Address", text: $address, prompt: Text(verbatim: "https://apps.example.org"))
+                                .font(DiguesTypography.listRowTitle)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .submitLabel(.done)
+                                .onSubmit(apply)
+                                .disabled(checking != nil)
+                            if checking != nil {
+                                ProgressView()
+                            } else {
+                                Button("Apply", action: apply)
+                                    .font(DiguesTypography.listRowTitle)
+                                    .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                        }
+                    } header: {
+                        Text("Address")
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(theme.list.destructive) }
+                    }
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

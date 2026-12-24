@@ -50,7 +50,6 @@ struct RootView: View {
             AddProfileSheet(request: request)
         }
         .preferredColorScheme(appearance.settings.colorScheme)
-        .modifier(AutoNightUpdates())
         .appEnvironment(model, appearance: appearance)
         .onOpenURL { url in
             if let file = WebxdcDocument(url) {
@@ -155,6 +154,7 @@ extension View {
     /// Each UIKit host starts a new SwiftUI tree. Give it the same live settings and link handler as the window.
     func appEnvironment(_ model: AppModel, appearance: AppearanceStore) -> some View {
         appearanceTheme()
+            .font(DiguesTypography.listRowTitle)
             .environment(appearance)
             .environment(model)
             .environment(
@@ -170,18 +170,25 @@ extension View {
     }
 
     func appearanceTheme(chat: String? = nil) -> some View {
-        modifier(ActiveAppearance(chat: chat))
+        modifier(ActiveAppearance(chat: chat, forcesChatTheme: false))
+    }
+
+    func chatPreviewTheme(chat: String? = nil) -> some View {
+        modifier(ActiveAppearance(chat: chat, forcesChatTheme: true))
     }
 }
 
 private struct ActiveAppearance: ViewModifier {
     let chat: String?
+    let forcesChatTheme: Bool
     @Environment(AppearanceStore.self) private var appearance
 
     func body(content: Content) -> some View {
-        content.diguesTheme(
-            light: appearance.theme(isDark: false, chat: chat),
-            dark: appearance.theme(isDark: true, chat: chat))
+        let light =
+            forcesChatTheme ? appearance.chatTheme(isDark: false, chat: chat) : appearance.theme(isDark: false, chat: chat)
+        let dark = forcesChatTheme ? appearance.chatTheme(isDark: true, chat: chat) : appearance.theme(isDark: true, chat: chat)
+        content
+            .diguesTheme(light: light, dark: dark)
     }
 }
 

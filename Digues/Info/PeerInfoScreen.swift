@@ -535,9 +535,9 @@ struct PeerInfoScreen: View {
             if let chat {
                 Menu {
                     if !chat.isDeviceChat {
-                        Button("Chat Wallpaper", systemImage: "photo") {
+                        Button("Chat Theme", systemImage: "paintbrush") {
                             let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                            router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                            router?.push(ChatThemeView(chat: key))
                         }
                     }
                     if isGroup {
@@ -1350,15 +1350,16 @@ struct PeerInfoScreen: View {
     ) -> some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accent)
+                RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accentFill)
                 if let icon { Image(systemName: icon).font(.system(size: 18, weight: .medium)) }
-                if let letter { Text(letter).font(.system(size: 20, weight: .medium)) }
+                if let letter { Text(letter).font(DiguesSystemFont.font(size: 20, weight: .medium)) }
             }
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText).lineLimit(1)
-                Text(detail).font(.system(size: 14))
+                Text(title).font(DiguesSystemFont.font(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText)
+                    .lineLimit(1)
+                Text(detail).font(DiguesSystemFont.font(size: 14))
                     .foregroundStyle(detailAccent ? theme.accent : theme.list.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -1522,7 +1523,7 @@ private struct PeerInfoMediaCell: View {
             .overlay(alignment: .bottomTrailing) {
                 if message.viewType == "Video", let seconds = entry?.durationSeconds {
                     Text(BubbleFormat.duration(seconds: seconds))
-                        .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                        .font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.5), radius: 2)
                         .padding(4)

@@ -3,30 +3,27 @@ import SwiftUI
 /// Centered translucent chat service/system notice pill (`13pt` regular white, 7pt sides, 22pt per line).
 public struct ServicePillView: View {
     @Environment(\.diguesTheme) private var theme
-
     @Environment(\.historySearchQuery) private var searchQuery
 
     private let text: String
     private let systemImage: String?
     private let leadingIcon: UIImage?
     private let reservesLeadingIcon: Bool
-    private let useBlur: Bool
 
     public init(
         _ text: String,
         systemImage: String? = nil,
         leadingIcon: UIImage? = nil,
-        reservesLeadingIcon: Bool = false,
-        useBlur: Bool = false
+        reservesLeadingIcon: Bool = false
     ) {
         self.text = text
         self.systemImage = systemImage
         self.leadingIcon = leadingIcon
         self.reservesLeadingIcon = reservesLeadingIcon
-        self.useBlur = useBlur
     }
 
     public var body: some View {
+        let textColor = theme.list.secondaryText
         HStack(spacing: 5) {
             if reservesLeadingIcon || leadingIcon != nil {
                 Group {
@@ -37,7 +34,7 @@ public struct ServicePillView: View {
                     } else {
                         Image(systemName: "app.fill")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(theme.bubbles.pillText.opacity(0.85))
+                            .foregroundStyle(textColor.opacity(0.85))
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -45,30 +42,17 @@ public struct ServicePillView: View {
             } else if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.bubbles.pillText)
+                    .foregroundStyle(textColor)
             }
 
             AttributedString(text).markingSearch(searchQuery)
                 .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                 .font(DiguesTypography.servicePill)
-                .foregroundStyle(theme.bubbles.pillText)
+                .foregroundStyle(textColor)
                 .multilineTextAlignment(.center)
         }
         .padding(.horizontal, DiguesMetrics.Pills.servicePillHorizontalPadding)
         .padding(.vertical, DiguesMetrics.Pills.servicePillVerticalPadding)
-        .background {
-            let shape = RoundedRectangle(
-                cornerRadius: DiguesMetrics.Pills.datePillHeight * 0.5,
-                style: .continuous
-            )
-            if useBlur {
-                shape
-                    .fill(.ultraThinMaterial)
-                    .overlay(shape.fill(theme.bubbles.servicePillBackground))
-            } else {
-                shape.fill(theme.bubbles.servicePillBackground)
-            }
-        }
         .background(HistoryBubbleMarker())
         .frame(maxWidth: .infinity)
     }
@@ -87,7 +71,7 @@ private struct ServicePillPreviewContent: View {
                     "Messages in this chat are now end-to-end encrypted",
                     systemImage: "lock.fill"
                 )
-                ServicePillView("Disappearing messages set to 7 days", useBlur: true)
+                ServicePillView("Disappearing messages set to 7 days")
             }
             .padding(.horizontal, 24)
         }

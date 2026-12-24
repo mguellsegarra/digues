@@ -11,6 +11,7 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
     let showsHeader: Bool
     let showsFooter: Bool
     let status: MessageDeliveryStatus?
+    var showsTimestamp = true
     @ViewBuilder let header: Header
     @ViewBuilder let footer: Footer
 
@@ -61,7 +62,7 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
             .frame(width: width, alignment: clip.tail == .leading ? .trailing : .leading)
             .clipShape(clip)
             .overlay(alignment: .bottomTrailing) {
-                if !showsFooter {
+                if !showsFooter && showsTimestamp {
                     MediaTimestampPill(
                         date: message.date, isEdited: message.isEdited ?? false, status: status,
                         isSaved: actions.saveLink(message)?.savedMessageId != nil
@@ -141,7 +142,7 @@ private struct RemainingRing: View {
             Circle().stroke(tint.opacity(0.2), lineWidth: 2)
             Circle().trim(from: 0, to: fraction).stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(label).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(tint)
+            Text(label).font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true)).foregroundStyle(tint)
         }
         .frame(width: 30, height: 30)
     }

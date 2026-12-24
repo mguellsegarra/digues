@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Photos
 import SwiftUI
 
@@ -145,6 +146,7 @@ struct MediaPickerGrid: View {
     var thumbnails: [String: UIImage] = [:]
     let selection: [String]
     let showsCamera: Bool
+    var isCameraPreviewActive = true
     var showsLimitedBanner = false
     /// Content starts below the sheet's floating header and scrolls beneath it.
     var topInset: CGFloat = 0
@@ -154,6 +156,7 @@ struct MediaPickerGrid: View {
     let onCamera: () -> Void
     var onScroll: (CGFloat) -> Void = { _ in }
 
+    @State private var isCameraVisible = true
     private let spacing: CGFloat = 1
 
     var body: some View {
@@ -164,7 +167,7 @@ struct MediaPickerGrid: View {
                     if showsLimitedBanner { LimitedAccessBanner() }
                     if showsCamera {
                         HStack(alignment: .top, spacing: spacing) {
-                            CameraTile(action: onCamera)
+                            CameraTile(isActive: isCameraPreviewActive && isCameraVisible, action: onCamera)
                                 .frame(width: side, height: side * 2 + spacing)
                             LazyVGrid(columns: columns(side, count: 2), spacing: spacing) {
                                 cells(assets.prefix(4), side: side)
@@ -181,8 +184,10 @@ struct MediaPickerGrid: View {
             .scrollEdgeEffectHidden(true, for: .all)  // the sheet draws its own edge effects
             .onScrollGeometryChange(for: CGFloat.self) {
                 $0.contentOffset.y + $0.contentInsets.top
-            } action: {
-                onScroll($1)
+            } action: { _, offset in
+                onScroll(offset)
+                let visible = offset < side * 2 + spacing + topInset
+                if visible != isCameraVisible { isCameraVisible = visible }
             }
         }
     }
@@ -270,7 +275,7 @@ struct MediaPickerCell: View {
                 .offset(y: 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Text(Duration.seconds(asset.duration.rounded()).formatted(.time(pattern: .minuteSecond)))
-                .font(.system(size: 11, weight: .semibold))
+                .font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.4), radius: 2)
                 .padding(6)
@@ -320,9 +325,9 @@ struct SelectionCheck: View {
     var body: some View {
         ZStack {
             if let number {
-                Circle().fill(theme.accent).padding(3.5)
+                Circle().fill(theme.accentFill).padding(3.5)
                 Text(number, format: .number)
-                    .font(.system(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium, design: .rounded))
+                    .font(DiguesSystemFont.font(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium))
                     .foregroundStyle(.white)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
@@ -334,21 +339,188 @@ struct SelectionCheck: View {
     }
 }
 
-/// First grid cell. shortcut: static icon instead of a live camera preview; upgrade with AVCaptureSession.
+/// First grid cell: live back-camera preview with a centred camera icon, falling back to a dark tile
+/// when there is no camera (simulator), access is denied, or before the first frame arrives.
 private struct CameraTile: View {
+    let isActive: Bool
     let action: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Button(action: action) {
-            Color(white: 0.11)
-                .overlay {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(.white)
-                }
+            ZStack {
+                Color(white: 0.11)
+                CameraTilePreview(isActive: isActive && scenePhase == .active)
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            }
+            .clipped()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Camera")
+    }
+}
+
+/// Live back-camera preview layer for the attachment grid tile.
+private struct CameraTilePreview: UIViewRepresentable {
+    let isActive: Bool
+
+    final class Coordinator {
+        var wantsActive = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> PreviewView {
+        let view = PreviewView()
+        view.backgroundColor = .clear
+        view.clipsToBounds = true
+        view.alpha = 0
+        context.coordinator.wantsActive = isActive
+        startIfAuthorized(view: view, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateUIView(_ view: PreviewView, context: Context) {
+        guard context.coordinator.wantsActive != isActive else { return }
+        context.coordinator.wantsActive = isActive
+        if isActive {
+            startIfAuthorized(view: view, coordinator: context.coordinator)
+        } else {
+            view.stop()
+        }
+    }
+
+    static func dismantleUIView(_ view: PreviewView, coordinator: Coordinator) {
+        view.teardown()
+    }
+
+    @MainActor
+    private func startIfAuthorized(view: PreviewView, coordinator: Coordinator) {
+        guard coordinator.wantsActive else { return }
+        // Only start the live tile preview when camera access is already granted;
+        // undecided users are prompted only when they tap the camera tile.
+        if AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+            view.start()
+        }
+    }
+
+    final class PreviewView: UIView {
+        override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        private var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        private let session = AVCaptureSession()
+        /// Serial, so configure/start/stop never race each other.
+        private let sessionQueue = DispatchQueue(label: "dev.ondori.Digues.attachmentCamera", qos: .userInitiated)
+        nonisolated(unsafe) private var isConfigured = false
+        private var previewingObservation: NSKeyValueObservation?
+        private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+        private var rotationObservation: NSKeyValueObservation?
+        private var sessionObservers: [NSObjectProtocol] = []
+        private var isActive = false
+
+        func start() {
+            isActive = true
+            guard
+                let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+                    ?? AVCaptureDevice.default(for: .video)
+            else { return }
+            let preview = previewLayer
+            if preview.session !== session {
+                preview.session = session
+                preview.videoGravity = .resizeAspectFill
+            }
+            if sessionObservers.isEmpty {
+                let center = NotificationCenter.default
+                sessionObservers = [
+                    center.addObserver(
+                        forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in self?.alpha = 0 }
+                    },
+                    center.addObserver(
+                        forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in self?.alpha = 0 }
+                    },
+                    center.addObserver(
+                        forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isActive, self.previewLayer.isPreviewing else { return }
+                            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+                        }
+                    },
+                ]
+            }
+            if previewingObservation == nil {
+                previewingObservation = preview.observe(\.isPreviewing, options: [.initial, .new]) { [weak self] layer, _ in
+                    let isPreviewing = layer.isPreviewing
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isActive, isPreviewing else { return }
+                        self.applyRotation()
+                        if self.alpha < 1 {
+                            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+                        }
+                    }
+                }
+            }
+            if rotationCoordinator == nil {
+                let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
+                rotationCoordinator = coordinator
+                rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
+                    [weak self] _, _ in
+                    Task { @MainActor [weak self] in self?.applyRotation() }
+                }
+            }
+            let session = session
+            sessionQueue.async { [weak self] in
+                guard let self else { return }
+                if !self.isConfigured {
+                    guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
+                    session.beginConfiguration()
+                    session.sessionPreset = .high
+                    session.addInput(input)
+                    session.commitConfiguration()
+                    self.isConfigured = true
+                    Task { @MainActor [weak self] in self?.applyRotation() }
+                }
+                if !session.isRunning {
+                    session.startRunning()
+                }
+            }
+        }
+
+        func stop() {
+            isActive = false
+            alpha = 0
+            let session = session
+            sessionQueue.async {
+                if session.isRunning { session.stopRunning() }
+            }
+        }
+
+        func teardown() {
+            for observer in sessionObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            sessionObservers.removeAll()
+            previewingObservation?.invalidate()
+            previewingObservation = nil
+            rotationObservation?.invalidate()
+            rotationObservation = nil
+            rotationCoordinator = nil
+            stop()
+        }
+
+        private func applyRotation() {
+            guard let connection = previewLayer.connection, let coordinator = rotationCoordinator else { return }
+            let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        }
     }
 }
 
@@ -360,18 +532,18 @@ struct LimitedAccessBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Text("You have limited Digues from accessing all of your photos.")
-                .font(.system(size: 15))
+                .font(DiguesSystemFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 showsOptions = true
             } label: {
                 Text("MANAGE")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(DiguesSystemFont.font(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
-                    .background(Capsule().fill(theme.accent))
+                    .background(Capsule().fill(theme.accentFill))
             }
             .buttonStyle(.plain)
         }
@@ -405,20 +577,20 @@ struct MediaAccessPlaceholder: View {
                 .frame(width: 144, height: 144)
                 .padding(.bottom, 12)
             Text("Access Your Photos and Videos")
-                .font(.system(size: 17, weight: .medium))
+                .font(DiguesSystemFont.font(size: 17, weight: .medium))
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.bottom, 8)
             Text("Share an unlimited number of photos and videos.")
-                .font(.system(size: 15))
+                .font(DiguesSystemFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .padding(.bottom, 24)
             Button(action: openSettings) {
                 Text("Go to Settings")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(DiguesSystemFont.font(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .diguesGlassPill(.tinted(theme.accent), interactive: true)
+                    .diguesGlassPill(.tinted(theme.accentFill), interactive: true)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)

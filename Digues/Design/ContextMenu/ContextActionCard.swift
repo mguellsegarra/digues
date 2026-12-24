@@ -251,7 +251,7 @@ final class ContextActionCard: UIView {
 
         let color: UIColor = isDestructive ? .systemRed : .label
         let label = UILabel()
-        label.font = .systemFont(ofSize: 17)
+        label.font = DiguesSystemFont.uiFont(size: 17)
         label.text = title
         label.textColor = color
         label.adjustsFontSizeToFitWidth = true

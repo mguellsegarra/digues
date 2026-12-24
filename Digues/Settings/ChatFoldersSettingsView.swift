@@ -25,13 +25,16 @@ struct ChatFoldersSettingsView: View {
 
     var body: some View {
         List {
-            headerSection
-            foldersSection
-            if !folderStore.availableRecommended.isEmpty {
-                recommendedSection
+            Group {
+                headerSection
+                foldersSection
+                if !folderStore.availableRecommended.isEmpty {
+                    recommendedSection
+                }
+                tagsSection
+                iCloudSection
             }
-            tagsSection
-            iCloudSection
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -72,7 +75,7 @@ struct ChatFoldersSettingsView: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
-                        .background(theme.accent, in: Circle())
+                        .background(theme.accentFill, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Done")
@@ -198,11 +201,11 @@ struct ChatFoldersSettingsView: View {
                     } label: {
                         Text("Add")
                             // Pixel-locked font for the fixed 28pt capsule pill.
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(DiguesSystemFont.font(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 28)
-                            .background(theme.accent, in: Capsule())
+                            .background(theme.accentFill, in: Capsule())
                     }
                     .buttonStyle(.pressDim)
                 }

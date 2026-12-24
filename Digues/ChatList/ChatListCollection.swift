@@ -7,6 +7,7 @@ struct RowSwipeAction {
     let title: String
     let systemImage: String
     let tint: Color
+    var isDestructive = false
     let run: () -> Void
 }
 
@@ -66,6 +67,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     var onSelectionChange: (Set<String>) -> Void = { _ in }
     /// Standalone lists fill the header above pinned rows; paged lists leave that to `ChatFolderPagerController`.
     var fillsHeaderAbovePinned = true
+    var topContentInset: CGFloat = 0
+    var bottomContentInset: CGFloat = 0
     var onLayout: (() -> Void)?
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
@@ -74,6 +77,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var showsSearchBand = false
     private var extraTopBandHeight: CGFloat = 0
     private var archiveHidden = false
+    private var silentRevision = 0
     private var theme = DiguesTheme.classic
     private var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     private var tagsByRowId: [String: [ChatFolder]] = [:]
@@ -141,14 +145,14 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             cell.isAccessibilityElement = false
             cell.accessibilityElementsHidden = true
         }
-        let row = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
+        let modernRow = UICollectionView.CellRegistration<ModernChatRowCell, String> { [weak self] cell, _, id in
             guard let self, let row = rowsById[id] else { return }
-            configure(cell, row: row)
+            configureModern(cell, row: row)
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { list, indexPath, item in
             switch item {
             case .band: list.dequeueConfiguredReusableCell(using: band, for: indexPath, item: item)
-            case .row(let id): list.dequeueConfiguredReusableCell(using: row, for: indexPath, item: id)
+            case .row(let id): list.dequeueConfiguredReusableCell(using: modernRow, for: indexPath, item: id)
             }
         }
         dataSource.reorderingHandlers.canReorderItem = { [weak self] item in
@@ -167,29 +171,21 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         }
     }
 
-    private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
-        let theme = theme, archiveHidden = archiveHidden, accountId = actions.accountId, selfName = actions.selfName
-        let folderTags = row.chat.map { tagsProvider($0) } ?? []
+    private func configureModern(_ cell: ModernChatRowCell, row: ChatListStore.Row) {
+        let isDark = theme.isDark
+        let folderColors =
+            row.chat.map { item in tagsProvider(item).compactMap { $0.color.map { UIColor($0.color(isDark: isDark)) } } } ?? []
         let mediaPreview = row.chat.flatMap { mediaPreviewProvider($0) }
-        cell.contentConfiguration = UIHostingConfiguration {
-            Group {
-                switch row {
-                case .chat(let item):
-                    ChatListRow(
-                        item: item, accountId: accountId, selfName: selfName, folderTags: folderTags,
-                        mediaPreview: mediaPreview)
-                case .archive(let unread, let names): ArchivedChatsRow(unread: unread, names: names, isHidden: archiveHidden)
-                }
-            }
-            .environment(\.diguesTheme, theme)
-        }
-        .margins(.all, 0)
-        .minSize(width: 0, height: 0)
-        let pinned = looksPinned(row)
-        let fill = UIColor(pinned ? theme.chatList.pinnedBackground : theme.chatList.background)
-        // A swiped row lifts off the band in the highlight shade.
-        let swiped = UIColor(pinned ? theme.chatList.pinnedHighlightedBackground : theme.chatList.highlightedBackground)
-        let separatorColor = UIColor(theme.list.separator)
+        cell.configure(
+            ModernChatRowCell.makeModel(
+                for: row,
+                accountId: actions.accountId,
+                selfName: actions.selfName,
+                folderTagColors: folderColors,
+                mediaPreview: mediaPreview),
+            theme: theme)
+        let fill = UIColor(theme.chatList.background)
+        let swiped = UIColor(theme.chatList.highlightedBackground)
         cell.configurationUpdateHandler = { [weak self] cell, state in
             if let self {
                 if state.isSwiped {
@@ -198,35 +194,17 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                     self.swipedRowIds.remove(row.id)
                 }
             }
-            let line = Hairline.installed(in: cell)
-            let fullWidth =
-                self.flatMap { list in
-                    list.rows.firstIndex { $0.id == row.id }.map {
-                        ChatListContent.fullWidthSeparator(rows: list.rows, index: $0, archiveHidden: list.archiveHidden)
-                    }
-                } ?? false
-            line.update(
-                color: separatorColor, scale: cell.window?.traitCollection.displayScale ?? UITraitCollection.current.displayScale,
-                leading: fullWidth ? 0 : DiguesMetrics.ChatList.separatorLeadingInset,
-                trailing: fullWidth ? 0 : DiguesMetrics.ChatList.separatorTrailingInset)
-            // A pressed, selected or swiped row covers its separator.
             let showHighlight =
                 (state.isHighlighted && self?.confirmedHighlightRowId == row.id)
                 || (state.isSelected && !state.isEditing)
-            line.isHidden = showHighlight || state.isSwiped
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
-            if state.isSwiped || showHighlight {
-                background.backgroundColor = swiped
-            } else {
-                background.backgroundColor = fill
-            }
+            background.backgroundColor = (state.isSwiped || showHighlight) ? swiped : fill
             cell.backgroundConfiguration = background
         }
         cell.accessories =
             row.chat == nil
             ? []
             : [.multiselect(displayed: .whenEditing)] + (row.chat?.isPinned == true ? [.reorder(displayed: .whenEditing)] : [])
-        cell.accessibilityTraits = .button
     }
 
     func update(
@@ -234,7 +212,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         archiveHidden: Bool, showsEmptyFolderState: Bool = false, theme: DiguesTheme,
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder] = { _ in [] },
         mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
-        swipeResetToken: Int = 0
+        swipeResetToken: Int = 0,
+        silentRevision: Int = 0
     ) {
         if swipeResetToken != lastSwipeResetToken {
             lastSwipeResetToken = swipeResetToken
@@ -255,13 +234,18 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             uniquingKeysWith: { _, last in last }
         )
         let bandChanged = extraTopBandHeight != self.extraTopBandHeight
+        let silentChanged = silentRevision != self.silentRevision
         let restyle =
-            theme != self.theme || archiveHidden != self.archiveHidden || Self.hasPinned(newRows) != Self.hasPinned(rows)
+            theme != self.theme || archiveHidden != self.archiveHidden || silentChanged
+            || Self.hasPinned(newRows) != Self.hasPinned(rows)
         let tagsChanged = newTagsByRowId != tagsByRowId
         let mediaChanged = newMediaByRowId != mediaPreviewsByRowId
         let emptyChanged = showsEmptyFolderState != self.showsEmptyFolderState
+        let insetsChanged =
+            abs(collectionView.contentInset.top - topContentInset) >= 0.5
+            || collectionView.contentInset.bottom < bottomContentInset - 0.5
         guard
-            restyle || tagsChanged || mediaChanged || bandChanged || emptyChanged || newRows != rows
+            restyle || tagsChanged || mediaChanged || bandChanged || emptyChanged || insetsChanged || newRows != rows
                 || showsSearchBand != self.showsSearchBand || !hasApplied
         else { return }
         let changed = Set(
@@ -272,6 +256,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         let removedAbove = removedHeightAboveViewport(keeping: Set(newRows.map(\.id)))
         self.theme = theme
         self.archiveHidden = archiveHidden
+        self.silentRevision = silentRevision
         self.showsSearchBand = showsSearchBand
         self.extraTopBandHeight = extraTopBandHeight
         self.showsEmptyFolderState = showsEmptyFolderState
@@ -279,7 +264,24 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         self.tagsByRowId = newTagsByRowId
         self.mediaPreviewProvider = mediaPreviewProvider
         self.mediaPreviewsByRowId = newMediaByRowId
-        collectionView.verticalScrollIndicatorInsets.top = showsSearchBand ? SearchPill.bandHeight + extraTopBandHeight : 0
+        let wasAtTop = collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
+        let previousTop = collectionView.contentInset.top
+        if abs(collectionView.contentInset.top - topContentInset) >= 0.5 {
+            collectionView.contentInset.top = topContentInset
+            if wasAtTop, hasApplied {
+                collectionView.contentOffset.y -= (topContentInset - previousTop)
+            }
+        }
+        if collectionView.contentInset.bottom < bottomContentInset {
+            collectionView.contentInset.bottom = bottomContentInset
+        }
+        let targetIndicatorBottom = max(0, bottomContentInset - 8)
+        if collectionView.verticalScrollIndicatorInsets.top != topContentInset
+            || collectionView.verticalScrollIndicatorInsets.bottom != targetIndicatorBottom
+        {
+            collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
+                top: topContentInset, left: 0, bottom: targetIndicatorBottom, right: 0)
+        }
         updateEmptyFolderView(visible: showsEmptyFolderState && newRows.isEmpty)
         rows = newRows
         rowsById = Dictionary(newRows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -350,23 +352,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         super.viewDidLayoutSubviews()
         emptyFolderHost?.view.frame = collectionView.bounds
         padShortList()
-        updateEdgeEffect()
-        let frames = rows.lazy.filter(looksPinned).compactMap { [self] row in
-            dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
-        }
-        guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else {
-            pinnedBand.frame.size.height = 0
-            onLayout?()
-            return
-        }
-        pinnedBand.backgroundColor = UIColor(theme.chatList.pinnedBackground)
-        // Standalone lists fill the header and pull-down above top pinned chats; paged lists blend the header centrally.
-        let minY =
-            fillsHeaderAbovePinned && rows.first.map(looksPinned) == true
-            ? min(-collectionView.bounds.height, top - collectionView.contentOffset.y)
-            : top - collectionView.contentOffset.y
-        pinnedBand.frame = CGRect(
-            x: 0, y: minY, width: collectionView.bounds.width, height: bottom - collectionView.contentOffset.y - minY)
+        pinnedBand.isHidden = true
+        edgeEffectView.isHidden = true
         onLayout?()
     }
 
@@ -452,9 +439,11 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             // Even an empty folder can hold the search-hidden offset without bouncing back.
             padding = max(0, SearchPill.bandHeight + visible - collectionView.contentSize.height)
         }
-        if collectionView.contentInset.bottom != padding { collectionView.contentInset.bottom = padding }
+        let minBottom = bottomContentInset
+        let finalBottom = max(minBottom, padding)
+        if collectionView.contentInset.bottom != finalBottom { collectionView.contentInset.bottom = finalBottom }
         // Only show the vertical scrollbar when the rows themselves overflow the viewport, not when padded for Search.
-        let shouldShowIndicator = padding == 0
+        let shouldShowIndicator = padding <= minBottom
         if collectionView.showsVerticalScrollIndicator != shouldShowIndicator {
             collectionView.showsVerticalScrollIndicator = shouldShowIndicator
         }
@@ -511,6 +500,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         guard !collectionView.isEditing, let row = row(at: indexPath) else { return nil }
         let actions = (leading ? self.actions.leading : self.actions.trailing)(row).map { action in
             let contextual = UIContextualAction(style: .normal, title: action.title) { _, _, done in
+                DiguesHaptics.impact(action.isDestructive ? .medium : .light)
                 action.run()
                 done(true)
             }
@@ -536,7 +526,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
-        guard !collectionView.isEditing, let id = rowId(indexPath) else { return }
+        guard !collectionView.isEditing, let row = row(at: indexPath) else { return }
+        if row.chat != nil { DiguesHaptics.prepareImpact(.light) }
+        let id = row.id
         pendingHighlightTask?.cancel()
         confirmedHighlightRowId = nil
         // Delay the press highlight briefly (80 ms, matching upstream ListView) so swiping or scrolling never flashes a row.
@@ -562,11 +554,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let row = row(at: indexPath) else { return }
         if collectionView.isEditing {
+            DiguesHaptics.tap()
             reportSelection()
         } else {
             pendingHighlightTask?.cancel()
             pendingHighlightTask = nil
             confirmedHighlightRowId = nil
+            if row.chat != nil { DiguesHaptics.impact(.light) }
             // Keep the row highlighted immediately on tap until the list reappears (or open fails / stays in split view).
             UIView.performWithoutAnimation {
                 collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
@@ -582,7 +576,10 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
-        if collectionView.isEditing { reportSelection() }
+        if collectionView.isEditing {
+            DiguesHaptics.tap()
+            reportSelection()
+        }
     }
 
     private func reportSelection() {

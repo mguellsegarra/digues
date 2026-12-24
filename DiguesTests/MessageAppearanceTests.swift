@@ -12,9 +12,8 @@ struct MessageAppearanceTests {
         defer { defaults.removePersistentDomain(forName: domain) }
         let store = MessageAppearanceStore(defaults: defaults)
         #expect(store.appearance == MessageAppearance())
-        #expect(MessageAppearance().cornerRadius == 16)
 
-        store.appearance = MessageAppearance(textSize: .xxLarge, cornerRadius: 10)
+        store.appearance = MessageAppearance(textSize: .xxLarge)
         #expect(MessageAppearanceStore(defaults: defaults).appearance == store.appearance)
         #expect(try #require(Int(store.textSizeLabel)) > 17)
 
@@ -23,14 +22,13 @@ struct MessageAppearanceTests {
         #expect(MessageAppearanceStore(defaults: defaults).appearance.textSize == nil)
     }
 
-    @Test(arguments: [(-1, 0.0, 8.0), (99, 400.0, 16.0)])
-    func storedValuesOutsideTheSlidersAreHeldToThem(index: Int, radius: Double, expected: Double) throws {
+    @Test(arguments: [-1, 99])
+    func storedValuesOutsideTheSliderAreCleared(index: Int) throws {
         let domain = "MessageAppearanceTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         defaults.set(index, forKey: MessageAppearanceStore.textSizeKey)
-        defaults.set(radius, forKey: MessageAppearanceStore.cornerRadiusKey)
-        #expect(MessageAppearanceStore(defaults: defaults).appearance == MessageAppearance(cornerRadius: expected))
+        #expect(MessageAppearanceStore(defaults: defaults).appearance == MessageAppearance())
     }
 
     @Test func aNewTextSizeMeasuresTheHistoryRowsAgain() throws {

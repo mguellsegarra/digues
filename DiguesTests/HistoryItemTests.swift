@@ -36,9 +36,37 @@ struct HistoryItemTests {
             [try message(1, at: t), try message(2, at: t + 60), try message(3, at: t + 60 + 700)],
             isGroup: true)
         let positions = items.compactMap { item -> BubbleMergePosition? in
-            if case .message(_, let position, _, _, _, _, _) = item { position } else { nil }
+            if case .message(_, let position, _, _, _, _, _, _, _) = item { position } else { nil }
         }
         #expect(positions == [.first, .last, .standalone])
+    }
+
+    @Test func burstClusteringAndDeliveryStateInvariance() throws {
+        let base: Int64 = 1_795_000_020
+        // Sent (26), delivered (28), read (29) in the same minute hide the earlier burst footer consistently.
+        let sentFirst = HistoryItem.build(
+            [try message(1, from: 1, at: base, state: 26), try message(2, from: 1, at: base + 10, state: 26)],
+            isGroup: false)
+        let deliveredSecond = HistoryItem.build(
+            [try message(1, from: 1, at: base, state: 26), try message(2, from: 1, at: base + 10, state: 28)],
+            isGroup: false)
+        let sendingFirst = HistoryItem.build(
+            [try message(1, from: 1, at: base, state: 20), try message(2, from: 1, at: base + 10, state: 26)],
+            isGroup: false)
+        let overThreeMin = HistoryItem.build(
+            [try message(1, from: 1, at: base, state: 26), try message(2, from: 1, at: base + 190, state: 26)],
+            isGroup: false)
+
+        func extract(_ items: [HistoryItem]) -> [(BubbleMergePosition, Bool)] {
+            items.compactMap {
+                if case .message(_, _, _, _, _, _, _, let burst, let hides) = $0 { (burst, hides) } else { nil }
+            }
+        }
+        #expect(extract(sentFirst).map(\.0) == [.first, .last])
+        #expect(extract(sentFirst).map(\.1) == [true, false])
+        #expect(extract(deliveredSecond).map(\.1) == [true, false])
+        #expect(extract(sendingFirst).map(\.1) == [false, false])
+        #expect(extract(overThreeMin).map(\.0) == [.standalone, .standalone])
     }
 
     @Test func theUnreadSeparatorOpensANewGroup() throws {
@@ -48,7 +76,7 @@ struct HistoryItemTests {
             unreadBoundary: 2)
         #expect(items.map(\.id) == ["day-1", "msg-1", "unread", "msg-2", "msg-3"])
         let rows = items.compactMap { item -> (BubbleMergePosition, Bool)? in
-            if case .message(_, let position, let showsName, _, _, _, _) = item { (position, showsName) } else { nil }
+            if case .message(_, let position, let showsName, _, _, _, _, _, _) = item { (position, showsName) } else { nil }
         }
         #expect(rows.map(\.0) == [.standalone, .first, .last])
         #expect(rows.map(\.1) == [true, true, false])
@@ -67,14 +95,16 @@ struct HistoryItemTests {
             [
                 try message(1, at: t, info: true, system: "LocationStreamingEnabled"),
                 try message(2, at: t, info: true, system: "EphemeralTimerChanged"),
+                try message(3, at: t, info: true, system: "ChatProtectionEnabled"),
             ],
             isGroup: false)
-        guard case .message(let live, _, _, _, _, _, _) = items[1] else {
+        guard case .message(let live, _, _, _, _, _, _, _, _) = items[1] else {
             Issue.record("live location start became \(items[1])")
             return
         }
         #expect(BubbleContentKind(live) == .location)
-        #expect(items[2] == .service(id: 2, text: "m2"))
+        #expect(items[2] == .service(id: 2, text: "m2", systemImage: nil))
+        #expect(items[3] == .service(id: 3, text: "m3", systemImage: "lock.fill"))
     }
 
     @Test func picturesSentTogetherBecomeOneAlbumCaptionedByTheLast() throws {
@@ -91,7 +121,7 @@ struct HistoryItemTests {
             ],
             isGroup: false)
         let rows = items.compactMap { item -> [Int]? in
-            if case .message(let message, _, _, _, _, _, let album) = item {
+            if case .message(let message, _, _, _, _, _, let album, _, _) = item {
                 album.isEmpty ? [message.id] : album.map(\.id)
             } else {
                 nil

@@ -377,7 +377,7 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
             label.textColor = fullPhoto ? .white : (name ? .label : .secondaryLabel)
             let token = name ? DiguesTypography.peerInfoName : DiguesTypography.peerInfoSubtitle
             let points = DiguesTypography.scaled(token.size, compatibleWith: profile.traitCollection)
-            label.font = .systemFont(ofSize: points, weight: name ? .medium : .regular)
+            label.font = DiguesSystemFont.uiFont(size: points, weight: name ? .medium : .regular)
             label.bounds = CGRect(origin: .zero, size: target.size)
             let finalScale: CGFloat = fullPhoto && name ? 0.8 : 1
             let end = target.insetBy(dx: target.width * (1 - finalScale) / 2, dy: target.height * (1 - finalScale) / 2)

@@ -90,9 +90,14 @@ struct ComposerStickerToggle: UIViewRepresentable {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            iconArea = CGRect(x: 0, y: 0, width: 32, height: 40)
             for icon in [keyboard, sticker] { content.addSubview(icon) }
             keyboard.alpha = 0
+        }
+
+        override func layoutSubviews() {
+            let x: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? 4 : 0
+            iconArea = CGRect(x: x, y: 0, width: 32, height: 40)
+            super.layoutSubviews()
         }
 
         /// `StickerGlyph` on its 24pt grid, tinted like the keyboard symbol.
@@ -166,6 +171,46 @@ class ComposerGlassCircle: UIView {
         effect.isInteractive = interactive
         glass.effect = effect
     }
+
+    func setGlassVisible(_ visible: Bool, tint: Color?, interactive: Bool = true) {
+        guard visible else {
+            if self.tint != nil || glass.effect != nil {
+                self.tint = nil
+                glass.effect = nil
+            }
+            return
+        }
+        setGlass(tint: tint, interactive: interactive)
+    }
+}
+
+/// Opens the camera from inside the modern composer pill.
+struct ComposerCameraButton: UIViewRepresentable {
+    let enabled: Bool
+    let color: Color
+    let action: () -> Void
+
+    static let size = CGSize(width: 36, height: 40)
+
+    func makeUIView(context: Context) -> ComposerRowControl {
+        let control = ComposerRowControl(frame: CGRect(origin: .zero, size: Self.size))
+        let image = UIImage(
+            systemName: "camera",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular))
+        control.content.addSubview(UIImageView(image: image))
+        control.accessibilityLabel = String(localized: "Camera")
+        return control
+    }
+
+    func updateUIView(_ control: ComposerRowControl, context: Context) {
+        control.onTap = action
+        control.tintColor = UIColor(color)
+        let enabled = enabled && context.environment.isEnabled
+        control.isEnabled = enabled
+        control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerRowControl, context: Context) -> CGSize? { Self.size }
 }
 
 /// Takes the microphone's place while the sticker panel shows: lifts the panel to the status bar and back.
@@ -240,9 +285,10 @@ struct ComposerExpandButton: UIViewRepresentable {
 /// paperclip.
 struct ComposerAttachButton: UIViewRepresentable {
     let enabled: Bool
+    var isEditing: Bool = false
     let color: Color
     let glassTint: Color?
-    /// When a recording was discarded; nil shows the paperclip.
+    /// When a recording was discarded; nil shows the plus.
     let discardedAt: Date?
     let reduceMotion: Bool
     let action: () -> Void
@@ -252,12 +298,14 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
         static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
-        let paperclip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
+        static let cancelSymbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        let paperclip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
         let trash = UIImageView(image: UIImage(systemName: "trash", withConfiguration: Box.symbol))
-        let fadingClip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
+        let fadingClip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         var discardedAt: Date?
+        var isEditing = false
 
         init() {
             super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size)))
@@ -328,7 +376,15 @@ struct ComposerAttachButton: UIViewRepresentable {
         let enabled = enabled && context.environment.isEnabled
         box.control.isEnabled = enabled
         box.isUserInteractionEnabled = enabled
-        box.control.accessibilityLabel = String(localized: "Attach")
+        box.paperclip.alpha = enabled ? 1 : 0.5
+        if box.isEditing != isEditing {
+            box.isEditing = isEditing
+            box.paperclip.image = UIImage(
+                systemName: isEditing ? "xmark" : "plus",
+                withConfiguration: isEditing ? Box.cancelSymbol : Box.symbol)
+            box.control.setNeedsLayout()
+        }
+        box.control.accessibilityLabel = isEditing ? String(localized: "Cancel editing") : String(localized: "Attach")
         box.control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
         let activeDiscard = reduceMotion ? nil : discardedAt
         guard box.discardedAt != activeDiscard else { return }
@@ -359,7 +415,7 @@ struct ComposerMicrophoneGlyph: UIViewRepresentable {
 
     func updateUIView(_ box: ComposerGlassCircle, context: Context) {
         box.control.tintColor = UIColor(color)
-        box.setGlass(tint: glassTint, interactive: false)
+        box.setGlassVisible(false, tint: glassTint, interactive: false)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerGlassCircle, context: Context) -> CGSize? {
@@ -367,78 +423,70 @@ struct ComposerMicrophoneGlyph: UIViewRepresentable {
     }
 }
 
-/// Sends the draft or saves the edit: an icon on a filled capsule, 3pt inside its 46pt-wide slot at the card's end.
+/// Sends the draft or saves the edit: a 40pt circular glass button outside the composer pill.
 struct ComposerSendButton: UIViewRepresentable {
     let editing: Bool
     let enabled: Bool
     let label: String
     let color: Color
     let background: Color
-    let height: CGFloat
-    let animateEntrance: Bool
     let action: () -> Void
 
-    private var size: CGSize { CGSize(width: 46, height: height) }
+    private static let preferredSize = CGSize(width: 40, height: 40)
 
     final class Control: ComposerRowControl {
-        let capsule = UIView()
+        let glass = UIVisualEffectView()
         let icon = UIImageView()
         var editing: Bool?
-        var animateEntrance = false
-        private var didAnimateEntrance = false
+        var glassTint: Color?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            // Measured from the plain button style this replaces, which fades the icon and the capsule each on its own.
             pressedAlpha = 0.75
             disabledAlpha = 0.5
             content.layer.allowsGroupOpacity = false
-            for view in [capsule, icon] { content.addSubview(view) }
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil, !didAnimateEntrance else { return }
-            didAnimateEntrance = true
-            if animateEntrance { ComposerSendEntrance.animateIconEntrance(on: icon.layer) }
+            glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            glass.cornerConfiguration = .capsule()
+            glass.isUserInteractionEnabled = false
+            for view in [glass, icon] { content.addSubview(view) }
         }
 
         override func layoutSubviews() {
+            glass.frame = bounds
+            iconArea = bounds
             super.layoutSubviews()
-            capsule.frame = bounds.insetBy(dx: 3, dy: 3)
-            capsule.layer.cornerRadius = min(capsule.bounds.width, capsule.bounds.height) / 2
         }
     }
 
     func makeUIView(context: Context) -> Control {
-        let control = Control(frame: CGRect(origin: .zero, size: size))
-        control.animateEntrance = animateEntrance
-        return control
+        Control(frame: CGRect(origin: .zero, size: Self.preferredSize))
     }
 
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
-        control.animateEntrance = animateEntrance
         control.icon.tintColor = UIColor(color)
-        control.capsule.backgroundColor = UIColor(background)
+        if control.glassTint != background {
+            control.glassTint = background
+            let effect = UIGlassEffect(style: .regular)
+            effect.tintColor = UIColor(background)
+            control.glass.effect = effect
+        }
         let enabled = enabled && context.environment.isEnabled
         control.isEnabled = enabled
         control.accessibilityLabel = label
         control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
-        guard control.editing != editing,
-            let image = UIImage(
-                systemName: editing ? "checkmark" : "paperplane.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: editing ? 19 : 18, weight: editing ? .bold : .regular))
-        else {
-            return
-        }
-        // Swapped at once, as the SwiftUI image did.
+        guard control.editing != editing else { return }
+        let symbolName = editing ? "checkmark" : "arrow.up"
+        let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        guard let image = UIImage(systemName: symbolName, withConfiguration: configuration) else { return }
         control.icon.image = image
         control.editing = editing
         control.setNeedsLayout()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { size }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {
+        Self.preferredSize
+    }
 }
 
 /// A plain icon button: the clear button of an `@gif` query.
@@ -473,25 +521,20 @@ struct ComposerIconButton: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerRowControl, context: Context) -> CGSize? { Self.size }
 }
 
-/// Starts a dictation: the waveform on a tinted 28pt circle, inside the field next to the sticker toggle.
+/// Starts a dictation: the waveform inside the field next to the sticker or camera button.
 struct ComposerDictationToggle: UIViewRepresentable {
     let color: Color
     let action: () -> Void
 
-    static let size = CGSize(width: 32, height: 40)
+    static let size = CGSize(width: 36, height: 40)
 
     final class Control: ComposerRowControl {
-        let circle = UIView(frame: CGRect(x: 2, y: 6, width: 28, height: 28))
-
         override init(frame: CGRect) {
             super.init(frame: frame)
-            circle.layer.cornerRadius = 14
-            circle.layer.cornerCurve = .continuous
-            content.addSubview(circle)
             content.addSubview(
                 UIImageView(
                     image: UIImage(
-                        systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+                        systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
             )
             accessibilityLabel = String(localized: "Dictate message")
         }
@@ -502,7 +545,6 @@ struct ComposerDictationToggle: UIViewRepresentable {
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
         control.tintColor = UIColor(color)
-        control.circle.backgroundColor = UIColor(color.opacity(0.14))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }

@@ -60,7 +60,8 @@ import UIKit
 
     /// False unless `cell` is an outgoing photo or video row whose file was just sent from an on-screen thumbnail.
     static func fly(cell: HistoryMessageCell) -> Bool {
-        guard let id = cell.item?.id, case let .message(message, _, _, _, _, _, album)? = cell.item, message.isOutgoing,
+        guard let id = cell.item?.id, case let .message(message, _, _, _, _, _, album, _, _)? = cell.item,
+            message.isOutgoing,
             sources.waiting(now: CACurrentMediaTime()), let window = cell.window
         else { return false }
         if !album.isEmpty { return flyTiles(of: cell, id: id, messageIds: album.map(\.id), entering: true, in: window) }

@@ -41,10 +41,10 @@ struct ComposerTextView: UIViewRepresentable {
     static let heightCurve: HistoryInsetCurve = .easeInOut(duration: 0.1)
     /// The placeholder's font (`DiguesTypography.composerInput`) at the current text size.
     static func font(_ dynamicTypeSize: DynamicTypeSize) -> UIFont {
-        .systemFont(ofSize: DiguesTypography.composerInput().pointSize(for: dynamicTypeSize))
+        DiguesTypography.composerInput().uiFont(for: dynamicTypeSize)
     }
-    /// 40pt minimum field height around one line of 17pt text.
-    static let insets = UIEdgeInsets(top: 9.5, left: 12, bottom: 9.5, right: 4)
+    /// 40pt minimum field height around one line of 17pt text, optically centred in the pill.
+    static let insets = UIEdgeInsets(top: 8.5, left: 12, bottom: 10.5, right: 4)
     /// Lines are a fixed 20pt with 1pt between them (a 21pt pitch) at the default text size.
     static func lineHeight(_ font: UIFont) -> CGFloat {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
@@ -277,7 +277,7 @@ struct ComposerTextView: UIViewRepresentable {
         var inputPaused = false
         var mentions = MentionRoster()
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
-        var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
+        var baseFont = DiguesSystemFont.uiFont(size: DiguesTypography.defaultBaseSize)
 
         /// Keeps first responder (and the keyboard) while the recording bar covers the field, unlike `isUserInteractionEnabled = false`.
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

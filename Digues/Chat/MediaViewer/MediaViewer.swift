@@ -324,10 +324,10 @@ struct MediaViewer: View {
     private func titleCapsule(_ message: ChatMessage) -> some View {
         VStack(spacing: 2) {
             Text(message.overrideSenderName ?? message.sender.displayName)
-                .font(.system(size: 17, weight: .semibold))
+                .font(DiguesSystemFont.font(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
             Text(MediaViewerFormat.date(Date(timeIntervalSince1970: TimeInterval(message.timestamp))))
-                .font(.system(size: 12))
+                .font(DiguesSystemFont.font(size: 12))
                 .foregroundStyle(.white.opacity(0.5))
         }
         .lineLimit(1)
@@ -351,7 +351,7 @@ struct MediaViewer: View {
                 if !current.text.isEmpty {
                     ScrollView {
                         Text(current.text)
-                            .font(.system(size: 17))
+                            .font(DiguesSystemFont.font(size: 17))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

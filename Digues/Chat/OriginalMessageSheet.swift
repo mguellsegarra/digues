@@ -15,7 +15,7 @@ struct OriginalMessageSheet: View {
         self.message = message
         // Opens near its final height; the measurements below settle the last points.
         let width = (UIApplication.shared.activeWindow?.bounds.width ?? 390) - 64
-        let font = UIFont.systemFont(ofSize: DiguesTypography.messageBody().size)
+        let font = DiguesSystemFont.uiFont(size: DiguesTypography.messageBody().size)
         let text =
             (message.text as NSString).boundingRect(
                 with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,

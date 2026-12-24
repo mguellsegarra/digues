@@ -22,9 +22,19 @@ struct SystemTabs: UIViewControllerRepresentable {
             String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
-        let messages = tab(
-            String(localized: "Chats"), image: "TabChats", router: chatRouter,
-            root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+        let modern = ModernHomeViewController(
+            session: session,
+            store: chats,
+            contacts: contacts,
+            folderStore: folders,
+            model: model,
+            appearance: appearance,
+            router: chatRouter,
+            profile: $profile)
+        let messages = UINavigationController(rootViewController: chatRouter.attach(modern))
+        messages.setNavigationBarHidden(true, animated: false)
+        messages.tabBarItem = UITabBarItem(
+            title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(
@@ -32,7 +42,8 @@ struct SystemTabs: UIViewControllerRepresentable {
                 chatListStore: chats, folderStore: folders, profile: $profile))
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
-            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))
+            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane().chatPreviewTheme()),
+            hidesTabBar: true)
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }
@@ -42,7 +53,10 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
         let theme = context.environment.diguesTheme
+        let background = UIColor(theme.chatList.background)
         tabs.view.tintColor = UIColor(theme.accent)
+        tabs.view.backgroundColor = background
+        tabs.tabs.view.backgroundColor = background
         tabs.showUnreadCount(
             unread, otherProfiles: otherProfilesUnread, background: UIColor(theme.chrome.tabBadgeBackground),
             text: UIColor(theme.chrome.tabBadgeText))
@@ -89,6 +103,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
+    private let hidesTabBar: Bool
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
     /// Counts bar swaps, so a late one does not show the tab's bar during the next.
@@ -131,17 +146,22 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     init(
         contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController,
-        emptyDetail: UIViewController
+        emptyDetail: UIViewController, hidesTabBar: Bool = false
     ) {
         self.contacts = contacts
         self.chats = chats
         self.settings = settings
         self.emptyDetail = emptyDetail
+        self.hidesTabBar = hidesTabBar
         root = SplitRoot(tabs: tabs, detail: UINavigationController(rootViewController: emptyDetail))
         super.init(nibName: nil, bundle: nil)
         tabs.viewControllers = [contacts, chats, settings]
         tabs.selectedViewController = chats
         tabs.delegate = self
+        if hidesTabBar {
+            hiddenForRootMode = true
+            tabs.setTabBarHidden(true, animated: false)
+        }
         root.title = chats.tabBarItem.title
         setNavigationBarHidden(true, animated: false)
         detail.setNavigationBarHidden(true, animated: false)
@@ -281,14 +301,22 @@ final class TabNavigationController: UINavigationController, UINavigationControl
                 }
             }
         }
-        if controller === root, animated, !isNavigationBarHidden, let coordinator = transitionCoordinator,
+        let rootHasNavigationBar = (tabs.selectedViewController as? UINavigationController)?.isNavigationBarHidden == false
+        if controller === root, animated, !isNavigationBarHidden,
+            let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== root
         {
-            swapBarsLeaving(from, coordinator: coordinator)
+            if rootHasNavigationBar {
+                swapBarsLeaving(from, coordinator: coordinator)
+            } else {
+                slideBarLeaving(from, coordinator: coordinator)
+            }
         } else if controller !== root, poppingToRoot {
             // A cancelled back swipe calls willShow for the screen it stays on.
             return
-        } else if controller !== root, animated, isNavigationBarHidden, let coordinator = transitionCoordinator {
+        } else if controller !== root, animated, isNavigationBarHidden, rootHasNavigationBar,
+            let coordinator = transitionCoordinator
+        {
             swapBarsArriving(coordinator: coordinator)
         } else {
             setNavigationBarHidden(controller === root, animated: animated)
@@ -315,6 +343,37 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             guard let self, barSwaps == swap else { return }
             tabBar?.mask = nil
             if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
+        }
+    }
+
+    /// Back to a root whose own view draws the header (no `UINavigationBar`): attach a pixel-exact copy of the
+    /// leaving screen's bar to `from.view` so it slides 1:1 with the screen with zero vertical jump or glass pop.
+    private func slideBarLeaving(_ from: UIViewController, coordinator: UIViewControllerTransitionCoordinator) {
+        guard let leaving = BarMaterialize.copy(of: navigationBar, in: from.view) else {
+            setNavigationBarHidden(true, animated: true)
+            return
+        }
+        let inset = from.additionalSafeAreaInsets
+        let barContribution = max(0, from.view.safeAreaInsets.top - view.safeAreaInsets.top - inset.top)
+        from.additionalSafeAreaInsets.top += barContribution > 0 ? barContribution : navigationBar.frame.height
+        setNavigationBarHidden(true, animated: false)
+        barSwaps += 1
+        let swap = barSwaps
+        poppingToRoot = true
+        stopPinningTabBar()
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            from.additionalSafeAreaInsets = inset
+            if self?.barSwaps == swap {
+                self?.poppingToRoot = false
+            }
+            if context.isCancelled {
+                // The real bar draws its items a frame after it shows; its copy stays until then.
+                DispatchQueue.main.async { leaving.removeFromSuperview() }
+                guard let self, barSwaps == swap else { return }
+                setNavigationBarHidden(false, animated: false)
+            } else {
+                leaving.removeFromSuperview()
+            }
         }
     }
 
@@ -485,9 +544,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {
-        guard hidden != hiddenForRootMode else { return }
-        hiddenForRootMode = hidden
-        tabs.setTabBarHidden(hidden, animated: animated)
+        let effective = hidesTabBar || hidden
+        guard effective != hiddenForRootMode else { return }
+        hiddenForRootMode = effective
+        tabs.setTabBarHidden(effective, animated: animated)
     }
 
     func isShowing(_ source: UIViewController) -> Bool {
@@ -623,6 +683,16 @@ final class SplitRoot: UIViewController {
     func host(_ view: some View) -> UIViewController {
         let controller = UIHostingController(
             rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        // Match the theme background from frame 0 so push/pop transitions never flash UIKit's default #000000.
+        controller.view.backgroundColor = UIColor { [appearance] traits in
+            UIColor(appearance.appTheme(isDark: traits.userInterfaceStyle == .dark).list.blocksBackground)
+        }
+        source = controller
+        return controller
+    }
+
+    @discardableResult
+    func attach(_ controller: UIViewController) -> UIViewController {
         source = controller
         return controller
     }
@@ -791,9 +861,9 @@ extension UIApplication {
 /// How a bar appears or leaves in place during a push or pop: opacity on a 0.32s spring without bounce
 /// (the system's toolbar glass blur needs private filters, so it is left out).
 @MainActor private enum BarMaterialize {
-    /// A still copy of `bar`, fixed in `container` above the sliding screens.
+    /// A still copy of `bar`, fixed in `container` above the sliding screens (or attached to `container` on top).
     /// The bar's own mask, which hides it while its copy stands in, is left out: its subviews are copied one by one.
-    static func copy(of bar: UIView, in container: UIView, below sibling: UIView) -> UIView? {
+    static func copy(of bar: UIView, in container: UIView, below sibling: UIView? = nil) -> UIView? {
         let copy = UIView()
         for subview in bar.subviews where !subview.isHidden {
             guard let part = subview.snapshotView(afterScreenUpdates: false) else { continue }
@@ -803,7 +873,11 @@ extension UIApplication {
         guard !copy.subviews.isEmpty else { return nil }
         copy.frame = container.convert(bar.bounds, from: bar)
         copy.isUserInteractionEnabled = false
-        container.insertSubview(copy, belowSubview: sibling)
+        if let sibling {
+            container.insertSubview(copy, belowSubview: sibling)
+        } else {
+            container.addSubview(copy)
+        }
         return copy
     }
 

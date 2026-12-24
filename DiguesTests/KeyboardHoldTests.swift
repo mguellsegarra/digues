@@ -144,12 +144,12 @@ struct KeyboardHoldTests {
     }
 
     @Test(arguments: [
-        (true, CGFloat(0), CGFloat(8), CGFloat(8)),
-        (true, CGFloat(21), CGFloat(8), CGFloat(8)),
-        (true, CGFloat(34), CGFloat(8), CGFloat(8)),
-        (false, CGFloat(0), CGFloat(26), CGFloat(8)),
-        (false, CGFloat(21), CGFloat(26), CGFloat(-10)),
-        (false, CGFloat(34), CGFloat(26), CGFloat(-10)),
+        (true, CGFloat(0), CGFloat(12), CGFloat(8)),
+        (true, CGFloat(21), CGFloat(12), CGFloat(8)),
+        (true, CGFloat(34), CGFloat(12), CGFloat(8)),
+        (false, CGFloat(0), CGFloat(12), CGFloat(8)),
+        (false, CGFloat(21), CGFloat(12), CGFloat(-6)),
+        (false, CGFloat(34), CGFloat(28), CGFloat(-6)),
     ])
     func composerInsetsMatchKeyboardState(
         keyboardPresented: Bool, safeBottom: CGFloat, expectedHorizontal: CGFloat, expectedBottom: CGFloat

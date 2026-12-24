@@ -44,12 +44,12 @@ extension DiguesMetrics {
     }
 
     public enum Pills {
-        public static let dateRowHeight: CGFloat = 34
-        public static let datePillHeight: CGFloat = 22
-        public static let datePillHorizontalPadding: CGFloat = 6
+        public static let dateRowHeight: CGFloat = 44
+        public static let datePillHeight: CGFloat = 24
+        public static let datePillHorizontalPadding: CGFloat = 12
         public static let servicePillHorizontalPadding: CGFloat = 7
         /// Each service line is 22pt tall, its 13pt text centred.
-        public static let servicePillVerticalPadding = (22 - UIFont.systemFont(ofSize: 13).lineHeight) / 2
+        public static let servicePillVerticalPadding = (22 - DiguesSystemFont.uiFont(size: 13).lineHeight) / 2
         public static let unreadBannerHeight: CGFloat = 25
         /// Above and below the unread strip, on screen.
         public static let unreadBannerTopMargin: CGFloat = 5
@@ -60,14 +60,19 @@ extension DiguesMetrics {
         public static let rowHeight: CGFloat = 40
         public static let buttonSize: CGFloat = 40
         public static let pillCornerRadius: CGFloat = 20
-        public static let horizontalEdgeInset: CGFloat = 8
-        public static let elementGap: CGFloat = 6
+        public static let horizontalEdgeInset: CGFloat = 12
+        /// Concentric with the bottom display corners when the keyboard is closed on rounded-corner iPhones.
+        static let restingHorizontalEdgeInset: CGFloat = 28
+        public static let elementGap: CGFloat = 12
         public static let actionBarSideInset: CGFloat = 16
         public static let actionBarButtonHeight: CGFloat = 44
         public static let readOnlyBarHeight: CGFloat = 40
 
         static func insets(keyboardPresented: Bool, safeBottom: CGFloat) -> (horizontal: CGFloat, bottom: CGFloat) {
-            keyboardPresented ? (horizontalEdgeInset, 8) : (26, max(-10, 8 - safeBottom))
+            let concentric = !keyboardPresented && safeBottom >= 24
+            let horizontal = concentric ? restingHorizontalEdgeInset : horizontalEdgeInset
+            let bottom: CGFloat = keyboardPresented ? 8 : max(-6, 8 - safeBottom)
+            return (horizontal, bottom)
         }
     }
 

@@ -1,3 +1,4 @@
+import Chatmail
 import SwiftUI
 import Testing
 
@@ -12,8 +13,7 @@ struct SystemTabsTests {
         let photos = FileManager.default.temporaryDirectory.appending(path: suite)
         defer { try? FileManager.default.removeItem(at: photos) }
         let appearance = AppearanceStore(defaults: defaults, photoDirectory: photos)
-        appearance.settings.followsSystem = false
-        appearance.settings.fixedTheme = .classic
+        appearance.settings.mode = .light
         let router = TabRouter(model: AppModel(), appearance: appearance)
         let chats = UINavigationController(rootViewController: router.host(Text("Chats")))
         let stack = TabNavigationController(
@@ -34,14 +34,15 @@ struct SystemTabsTests {
             continuation.yield(theme)
         }
         router.push(probe.appearanceTheme(chat: chat))
+        let appBefore = appearance.appTheme(isDark: false)
         let first = await iterator.next()
-        #expect(first == appearance.theme(.classic))
+        #expect(first == appearance.theme(isDark: false, chat: chat))
 
-        appearance.settings.setBackground(.solid(0x456789), .classic, chat: chat)
+        appearance.updateChat(chat) { $0.wallpaper = .preset("ocean-mist") }
         let changed = await iterator.next()
-        #expect(changed == appearance.theme(.classic, chat: chat))
+        #expect(changed == appearance.theme(isDark: false, chat: chat))
         #expect(changed != first)
-        #expect(appearance.theme(.classic) == first)
+        #expect(appearance.appTheme(isDark: false) == appBefore)
     }
 
     @Test func pushRequiresTheOriginToStillBeVisible() {
@@ -280,6 +281,62 @@ struct SystemTabsTests {
         controller.setEditing(true, selection: [])
         #expect(!controller.hasSwipedRow)
         #expect(collectionView.isEditing)
+    }
+
+    @Test func hidesTabBarStaysHiddenAcrossOpenLinkedChat() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chatRouter = TabRouter(model: model, appearance: appearance)
+        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(),
+            emptyDetail: UIViewController(), hidesTabBar: true)
+        #expect(stack.tabs.isTabBarHidden)
+        stack.setRootModeHidden(false, animated: false)
+        #expect(stack.tabs.isTabBarHidden)
+        chatRouter.openFromTabRoot(Text("Linked chat"))
+        #expect(stack.tabs.isTabBarHidden)
+    }
+
+    @Test func modernFilterBarRetainsMenuDelegates() {
+        let bar = ModernFilterBar()
+        var invokedPill: String?
+        bar.menuProvider = { id in
+            invokedPill = id
+            return UIMenu(children: [])
+        }
+        bar.update(
+            pills: [
+                ModernFilterBar.Pill(id: "all", title: "All", hasMenu: false),
+                ModernFilterBar.Pill(id: "work", title: "Work", hasMenu: true),
+            ],
+            selectedId: "all")
+        #expect(bar.menuBridges.count == 1)
+        let config = bar.menuBridges[0].contextMenuInteraction(
+            UIContextMenuInteraction(delegate: bar.menuBridges[0]),
+            configurationForMenuAtLocation: .zero)
+        #expect(config != nil)
+        #expect(invokedPill == "work")
+    }
+
+    @Test func modernChatRowCellAccessibilityAndGroupAvatarColor() throws {
+        let data = Data(
+            """
+            {"id":42,"name":"Team","color":"#ff0000","chatType":"Group","summaryText1":"Ada","summaryText2":"Hello",
+             "summaryStatus":0,"freshMessageCounter":3,"lastUpdated":0,"isGroup":true,"isDeviceTalk":false,
+             "isSelfTalk":false,"isArchived":false,"isPinned":true,"isMuted":false,"isContactRequest":false}
+            """.utf8)
+        let item = try JSONDecoder().decode(ChatListItem.self, from: data)
+        let model = ModernChatRowCell.makeModel(
+            for: .chat(item), accountId: nil, selfName: nil, mediaPreview: nil)
+        #expect(model.avatarColor == nil)
+        let cell = ModernChatRowCell(frame: CGRect(x: 0, y: 0, width: 390, height: 82))
+        cell.configure(model, theme: .classic)
+        let label = try #require(cell.accessibilityLabel)
+        #expect(cell.isAccessibilityElement)
+        #expect(label.contains("Team"))
+        #expect(label.contains("Pinned"))
+        #expect(label.contains("3 unread messages"))
     }
 }
 

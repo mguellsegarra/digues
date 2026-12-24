@@ -37,7 +37,7 @@ struct PollResultsSheet: View {
                                         .font(DiguesFont(size: 13, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .frame(width: 28, height: 28)
-                                        .background(theme.accent, in: Circle())
+                                        .background(theme.accentFill, in: Circle())
                                     Text(verbatim: voter.name)
                                         .font(DiguesFont(size: 16))
                                         .foregroundStyle(theme.list.primaryText)

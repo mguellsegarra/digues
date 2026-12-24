@@ -164,54 +164,60 @@ struct DataStorageView: View {
 
     var body: some View {
         List {
-            Section {
-                TabNavigationLink {
-                    StorageView(settings: settings)
-                } label: {
-                    SettingsValueRow(
-                        title: "Storage",
-                        value: settings.usage.map { $0.total.formatted(.byteCount(style: .file, spellsOutZero: false)) } ?? "")
+            Group {
+                Section {
+                    TabNavigationLink {
+                        StorageView(settings: settings)
+                    } label: {
+                        SettingsValueRow(
+                            title: "Storage",
+                            value: settings.usage.map { $0.total.formatted(.byteCount(style: .file, spellsOutZero: false)) } ?? ""
+                        )
+                    }
+                }
+                Section {
+                    TabNavigationLink {
+                        SettingsChoiceView(
+                            title: "Auto-Download",
+                            choices: DataStorageSettings.choices(
+                                DataStorageSettings.downloadLimits, current: settings.downloadLimit),
+                            selected: { settings.downloadLimit }, label: DataStorageSettings.downloadLimitTitle,
+                            footer: "Messages over the limit show a download button", error: { settings.error }
+                        ) { value in Task { await settings.setDownloadLimit(value) } }
+                    } label: {
+                        SettingsValueRow(
+                            title: "Auto-Download",
+                            value: settings.downloadLimit.map(DataStorageSettings.downloadLimitTitle) ?? "")
+                    }
+                    .disabled(settings.downloadLimit == nil)
+                } header: {
+                    Text("Downloads")
+                } footer: {
+                    Text("Messages over the limit show a download button")
+                }
+                Section {
+                    TabNavigationLink {
+                        SettingsChoiceView(
+                            title: "Media Quality", choices: DataStorageSettings.mediaQualities,
+                            selected: { settings.mediaQuality }, label: DataStorageSettings.mediaQualityTitle,
+                            footer: "Save Data sends smaller photos to use less data. Videos and voice messages aren't affected",
+                            error: { settings.error }
+                        ) { value in Task { await settings.setMediaQuality(value) } }
+                    } label: {
+                        SettingsValueRow(
+                            title: "Media Quality", value: settings.mediaQuality.map(DataStorageSettings.mediaQualityTitle) ?? "")
+                    }
+                    .disabled(settings.mediaQuality == nil)
+                } header: {
+                    Text("Sending")
+                } footer: {
+                    Text("Save Data sends smaller photos to use less data. Videos and voice messages aren't affected")
+                }
+                if let error = settings.error {
+                    Section { Text(error).foregroundStyle(theme.list.destructive) }
                 }
             }
-            Section {
-                TabNavigationLink {
-                    SettingsChoiceView(
-                        title: "Auto-Download",
-                        choices: DataStorageSettings.choices(DataStorageSettings.downloadLimits, current: settings.downloadLimit),
-                        selected: { settings.downloadLimit }, label: DataStorageSettings.downloadLimitTitle,
-                        footer: "Messages over the limit show a download button", error: { settings.error }
-                    ) { value in Task { await settings.setDownloadLimit(value) } }
-                } label: {
-                    SettingsValueRow(
-                        title: "Auto-Download", value: settings.downloadLimit.map(DataStorageSettings.downloadLimitTitle) ?? "")
-                }
-                .disabled(settings.downloadLimit == nil)
-            } header: {
-                Text("Downloads")
-            } footer: {
-                Text("Messages over the limit show a download button")
-            }
-            Section {
-                TabNavigationLink {
-                    SettingsChoiceView(
-                        title: "Media Quality", choices: DataStorageSettings.mediaQualities,
-                        selected: { settings.mediaQuality }, label: DataStorageSettings.mediaQualityTitle,
-                        footer: "Save Data sends smaller photos to use less data. Videos and voice messages aren't affected",
-                        error: { settings.error }
-                    ) { value in Task { await settings.setMediaQuality(value) } }
-                } label: {
-                    SettingsValueRow(
-                        title: "Media Quality", value: settings.mediaQuality.map(DataStorageSettings.mediaQualityTitle) ?? "")
-                }
-                .disabled(settings.mediaQuality == nil)
-            } header: {
-                Text("Sending")
-            } footer: {
-                Text("Save Data sends smaller photos to use less data. Videos and voice messages aren't affected")
-            }
-            if let error = settings.error {
-                Section { Text(error).foregroundStyle(theme.list.destructive) }
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -242,33 +248,36 @@ struct SettingsChoiceView: View {
 
     var body: some View {
         List {
-            Section {
-                let selected = selected()
-                ForEach(choices, id: \.self) { value in
-                    Button {
-                        pick(value)
-                    } label: {
-                        HStack {
-                            Text(label(value)).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                            Spacer()
-                            // Always laid out, so choosing another row moves nothing.
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(theme.accent)
-                                .opacity(value == selected ? 1 : 0)
-                                .accessibilityHidden(true)
+            Group {
+                Section {
+                    let selected = selected()
+                    ForEach(choices, id: \.self) { value in
+                        Button {
+                            pick(value)
+                        } label: {
+                            HStack {
+                                Text(label(value)).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                                Spacer()
+                                // Always laid out, so choosing another row moves nothing.
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(theme.accent)
+                                    .opacity(value == selected ? 1 : 0)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(value == selected ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(value == selected ? .isSelected : [])
+                } footer: {
+                    if let footer { Text(footer) }
                 }
-            } footer: {
-                if let footer { Text(footer) }
+                if let error = error() {
+                    Section { Text(error).foregroundStyle(theme.list.destructive) }
+                }
             }
-            if let error = error() {
-                Section { Text(error).foregroundStyle(theme.list.destructive) }
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -360,60 +369,65 @@ struct StorageView: View {
 
     var body: some View {
         List {
-            Section {
-                row("Total", \.total)
-            }
-            Section {
-                ForEach(StorageKind.allCases, id: \.self) { kind in
-                    TabNavigationLink {
-                        StorageItemsView(settings: settings, kind: kind)
+            Group {
+                Section {
+                    row("Total", \.total)
+                }
+                Section {
+                    ForEach(StorageKind.allCases, id: \.self) { kind in
+                        TabNavigationLink {
+                            StorageItemsView(settings: settings, kind: kind)
+                        } label: {
+                            row(kind.title, kind.usage)
+                        }
+                    }
+                    row("Messages", \.messages)
+                } header: {
+                    Text("On This iPhone")
+                } footer: {
+                    // One line either way, so a failure moves nothing below.
+                    if settings.usageFailed {
+                        Text("Couldn't check storage for this profile")
+                    } else if let profileName {
+                        Text("Space \(profileName) uses on this iPhone")
+                    } else {
+                        Text("Space this profile uses on this iPhone")
+                    }
+                }
+                Section {
+                    row("Cache", \.cache)
+                    Button {
+                        clearing = true
+                        Task {
+                            LinkPreviewStore.clearCache()
+                            URLCache.shared.removeAllCachedResponses()
+                            await StorageUsage.clearCache(in: settings.cacheDirectory)
+                            await settings.measureUsage()
+                            clearing = false
+                        }
                     } label: {
-                        row(kind.title, kind.usage)
+                        Text("Clear Cache").font(DiguesTypography.listRowTitle)
                     }
+                    .disabled(clearing || (settings.usage?.cache ?? 0) == 0)
+                } footer: {
+                    Text(
+                        "Link previews and other temporary files for all profiles. Your messages, photos, and files won't be deleted"
+                    )
                 }
-                row("Messages", \.messages)
-            } header: {
-                Text("On This iPhone")
-            } footer: {
-                // One line either way, so a failure moves nothing below.
-                if settings.usageFailed {
-                    Text("Couldn't check storage for this profile")
-                } else if let profileName {
-                    Text("Space \(profileName) uses on this iPhone")
-                } else {
-                    Text("Space this profile uses on this iPhone")
-                }
-            }
-            Section {
-                row("Cache", \.cache)
-                Button {
-                    clearing = true
-                    Task {
-                        LinkPreviewStore.clearCache()
-                        URLCache.shared.removeAllCachedResponses()
-                        await StorageUsage.clearCache(in: settings.cacheDirectory)
-                        await settings.measureUsage()
-                        clearing = false
+                Section {
+                    TabNavigationLink {
+                        DeleteOldMessagesView(settings: settings, profileName: profileName)
+                    } label: {
+                        SettingsValueRow(
+                            title: "Delete Old Messages",
+                            value: settings.deleteAfter.map(DataStorageSettings.deleteAfterTitle) ?? "")
                     }
-                } label: {
-                    Text("Clear Cache").font(DiguesTypography.listRowTitle)
+                    .disabled(settings.deleteAfter == nil)
+                } footer: {
+                    if let profileName { Text("Applies to \(profileName)") } else { Text("Applies to this profile") }
                 }
-                .disabled(clearing || (settings.usage?.cache ?? 0) == 0)
-            } footer: {
-                Text(
-                    "Link previews and other temporary files for all profiles. Your messages, photos, and files won't be deleted")
             }
-            Section {
-                TabNavigationLink {
-                    DeleteOldMessagesView(settings: settings, profileName: profileName)
-                } label: {
-                    SettingsValueRow(
-                        title: "Delete Old Messages", value: settings.deleteAfter.map(DataStorageSettings.deleteAfterTitle) ?? "")
-                }
-                .disabled(settings.deleteAfter == nil)
-            } footer: {
-                if let profileName { Text("Applies to \(profileName)") } else { Text("Applies to this profile") }
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

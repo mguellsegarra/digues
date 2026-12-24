@@ -129,7 +129,7 @@ struct TableMetrics: Equatable, Sendable {
 
     /// "Show Table", like the code block's language label.
     static func footerFont(base: CGFloat) -> UIFont {
-        .systemFont(ofSize: MessageTextStyle.cellSize(base: base), weight: .semibold)
+        DiguesSystemFont.uiFont(size: MessageTextStyle.cellSize(base: base), weight: .semibold)
     }
 
     static func preview(_ table: MessageMarkup.Table, base: CGFloat, available: CGFloat) -> Preview {

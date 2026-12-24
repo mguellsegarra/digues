@@ -167,18 +167,21 @@ struct StorageItemsView: View {
 
     var body: some View {
         List(selection: $selection) {
-            if let error = store.error {
-                Section { Text(verbatim: error).foregroundStyle(theme.list.destructive) }
-            }
-            if let items = store.items, !items.isEmpty {
-                Section {
-                    ForEach(items) { StorageItemRow(item: $0, kind: store.kind) }
-                } footer: {
-                    Text(
-                        "Largest first. Deleting removes the whole message from this iPhone and your other devices. Saved Messages aren't listed. Freed space may take up to an hour to appear"
-                    )
+            Group {
+                if let error = store.error {
+                    Section { Text(verbatim: error).foregroundStyle(theme.list.destructive) }
+                }
+                if let items = store.items, !items.isEmpty {
+                    Section {
+                        ForEach(items) { StorageItemRow(item: $0, kind: store.kind) }
+                    } footer: {
+                        Text(
+                            "Largest first. Deleting removes the whole message from this iPhone and your other devices. Saved Messages aren't listed. Freed space may take up to an hour to appear"
+                        )
+                    }
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .overlay {
             if store.items == nil {

@@ -11,7 +11,7 @@ extension MessageLinks {
     ) -> URL? {
         link(
             at: point, in: MessageTextStyle.measure(MessageMarkup.inline(text), base: fontSize), width: width,
-            lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: fontSize)))
+            lineSpacing: DiguesTypography.messageLineSpacing(for: DiguesSystemFont.uiFont(size: fontSize)))
     }
 }
 
@@ -28,52 +28,84 @@ extension LinkPreview {
 struct LinkPreviewBlock: View {
     let preview: LinkPreview
     let isOutgoing: Bool
+    var maxWidth: CGFloat? = nil
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
-    private var accent: Color { isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText }
-    private var text: Color { isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText }
-    /// Wide og:images go under the text; small ones (icons, square logos) go beside it.
-    private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 0.9 }
+    private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 1.3 }
 
     var body: some View {
-        // Text 3pt from the top and bottom; a small image 6pt in (66pt minimum height); a large image under the
-        // text, 6pt from it and from the bottom.
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(preview.site).font(DiguesTypography.replyAuthor).foregroundStyle(accent).lineLimit(2)
-                    if let title = preview.title {
-                        Text(title).font(DiguesTypography.replyAuthor).foregroundStyle(text).lineLimit(5)
-                    }
-                    if let description = preview.description {
-                        Text(description).font(DiguesTypography.replySnippet).foregroundStyle(text).lineLimit(12)
-                    }
-                }
-                .padding(.vertical, 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !isLargeImage, let image = preview.image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(.vertical, 6)
-                }
-            }
+        modernBody
+            .onTapGesture { openURL(preview.url) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isLink)
+    }
+
+    private var modernBody: some View {
+        let cardFill: Color =
+            isOutgoing
+            ? Color.white.opacity(theme.isDark ? 0.48 : 0.60)
+            : (theme.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.65))
+        let titleColor: Color = isOutgoing ? Color.black.opacity(0.92) : theme.bubbles.incomingText
+        let descriptionColor: Color =
+            isOutgoing ? Color.black.opacity(0.78) : theme.bubbles.incomingText.opacity(0.75)
+        let domainColor: Color =
+            isOutgoing ? Color.black.opacity(0.65) : theme.bubbles.incomingText.opacity(0.60)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+        return Group {
             if isLargeImage, let image = preview.image {
-                Color.clear
-                    .aspectRatio(max(1, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
-                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(.top, 3)
-                    .padding(.bottom, 6)
+                let heroWidth = maxWidth ?? 290
+                let ratio = preview.imageHeight / max(1, preview.imageWidth)
+                let heroHeight = min(heroWidth, max(heroWidth * 0.5, heroWidth * ratio)).rounded(.up)
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear
+                        .frame(width: maxWidth, height: heroHeight)
+                        .frame(maxWidth: .infinity)
+                        .overlay { Image(uiImage: image).resizable().scaledToFill() }
+                        .clipped()
+                    modernMetadata(titleColor: titleColor, descriptionColor: descriptionColor, domainColor: domainColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    if let image = preview.image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    modernMetadata(titleColor: titleColor, descriptionColor: descriptionColor, domainColor: domainColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
             }
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 6)
-        .background(InlineBlockBackground(color: accent))
-        .contentShape(Rectangle())
-        .onTapGesture { openURL(preview.url) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isLink)
+        .frame(width: maxWidth, alignment: .leading)
+        .frame(maxWidth: maxWidth == nil ? .infinity : nil, alignment: .leading)
+        .background(cardFill)
+        .clipShape(shape)
+        .contentShape(shape)
+    }
+
+    private func modernMetadata(titleColor: Color, descriptionColor: Color, domainColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let title = preview.title {
+                Text(title)
+                    .font(DiguesFont(size: 15, weight: .semibold))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(2)
+            }
+            if let description = preview.description {
+                Text(description)
+                    .font(DiguesFont(size: 13))
+                    .foregroundStyle(descriptionColor)
+                    .lineLimit(2)
+            }
+            Text(preview.site)
+                .font(DiguesFont(size: 12))
+                .foregroundStyle(domainColor)
+                .lineLimit(1)
+        }
     }
 }

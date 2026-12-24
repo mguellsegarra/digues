@@ -46,7 +46,8 @@ struct ComposerKeyboardRecordingTests {
                         panelLift: $harness.panelLift,
                         mentions: harness.mentions,
                         recording: harness.recording,
-                        dictation: harness.dictation
+                        dictation: harness.dictation,
+                        onCamera: { _ in }
                     )
                 }
             }
@@ -126,6 +127,10 @@ struct ComposerKeyboardRecordingTests {
         try #require(textView.becomeFirstResponder())
         #expect(textView.isFirstResponder)
 
+        // Dictation toggle appears even when the composer is empty once enabled.
+        for _ in 0..<40 where findSubview(of: ComposerDictationToggle.Control.self, in: host.view) == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         let dictationButton = try #require(findSubview(of: ComposerDictationToggle.Control.self, in: host.view))
         dictationButton.sendActions(for: .touchUpInside)
 
@@ -419,6 +424,139 @@ struct ComposerKeyboardRecordingTests {
             if !found.isEmpty { return found }
         }
         return []
+    }
+
+    @Test func composerButtonVisibilityFollowsComposerSettings() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let settings = ComposerSettings.shared
+        let saved = (
+            stickers: settings.showStickers,
+            voice: settings.showVoiceMessage,
+            camera: settings.showCamera,
+            dictation: settings.showDictation
+        )
+        defer {
+            settings.showStickers = saved.stickers
+            settings.showVoiceMessage = saved.voice
+            settings.showCamera = saved.camera
+            settings.showDictation = saved.dictation
+        }
+
+        settings.showStickers = false
+        settings.showCamera = true
+        settings.showVoiceMessage = false
+        settings.showDictation = false
+
+        let harness = Harness()
+        let host = UIHostingController(rootView: ComposerHost(harness: harness))
+        window.rootViewController = host
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+
+        for _ in 0..<40 where findSubview(of: ComposerStickerToggle.Control.self, in: host.view) != nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(findSubview(of: ComposerStickerToggle.Control.self, in: host.view) == nil)
+        #expect(findSubview(of: ComposerDictationToggle.Control.self, in: host.view) == nil)
+        let cameraFound = findSubviews(of: ComposerRowControl.self, in: host.view).contains {
+            $0.accessibilityLabel == String(localized: "Camera")
+        }
+        #expect(cameraFound)
+        // With voice message off, the outer microphone is hidden and non-interactive.
+        let mic = try #require(findSubview(of: MicrophoneTouch.Surface.self, in: host.view))
+        #expect(!isHitTestable(mic, in: host.view))
+
+        // Enabling stickers and opening the panel, then turning stickers off keeps the keyboard toggle reachable.
+        settings.showStickers = true
+        for _ in 0..<40 where findSubview(of: ComposerStickerToggle.Control.self, in: host.view) == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let stickerButton = try #require(findSubview(of: ComposerStickerToggle.Control.self, in: host.view))
+        stickerButton.sendActions(for: .touchUpInside)
+        for _ in 0..<40 where !stickerButton.showsKeyboard {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        // Toggle camera off in the same update so we wait for a real state change instead of a fixed sleep.
+        settings.showStickers = false
+        settings.showCamera = false
+        for _ in 0..<40
+        where findSubviews(of: ComposerRowControl.self, in: host.view).contains(where: {
+            $0.accessibilityLabel == String(localized: "Camera")
+        }) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(findSubview(of: ComposerStickerToggle.Control.self, in: host.view) != nil)
+    }
+
+    @Test func disablingVoiceMessageMidRecordingKeepsMicReachable() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let settings = ComposerSettings.shared
+        let savedVoice = settings.showVoiceMessage
+        settings.showVoiceMessage = true
+        defer { settings.showVoiceMessage = savedVoice }
+
+        let recording = VoiceRecording(
+            requestPermission: { true },
+            openRecorder: { _ in
+                VoiceRecording.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+            }
+        )
+        let harness = Harness(recording: recording)
+        let host = UIHostingController(rootView: ComposerHost(harness: harness))
+        window.rootViewController = host
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            recording.discard()
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+
+        let mic = try #require(findSubview(of: MicrophoneTouch.Surface.self, in: host.view))
+        recording.press()
+        for _ in 0..<40 where recording.phase != .holding {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(recording.phase == .holding)
+
+        // Disable both voice and stickers in the same update so we wait for an observable SwiftUI pass.
+        let savedStickers = settings.showStickers
+        defer { settings.showStickers = savedStickers }
+        settings.showStickers = true
+        for _ in 0..<40 where findSubview(of: ComposerStickerToggle.Control.self, in: host.view) == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        settings.showVoiceMessage = false
+        settings.showStickers = false
+        for _ in 0..<40 where findSubview(of: ComposerStickerToggle.Control.self, in: host.view) != nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        // Recording stays active and the microphone surface remains hittable while not idle.
+        #expect(recording.phase == .holding)
+        #expect(isHitTestable(mic, in: host.view))
+    }
+
+    private func isHitTestable(_ view: UIView, in root: UIView) -> Bool {
+        let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: root)
+        guard let hit = root.hitTest(center, with: nil) else { return false }
+        return hit === view || hit.isDescendant(of: view)
+    }
+
+    private func findSubviews<T: UIView>(of type: T.Type, in view: UIView) -> [T] {
+        var result: [T] = []
+        if let match = view as? T { result.append(match) }
+        for sub in view.subviews { result.append(contentsOf: findSubviews(of: type, in: sub)) }
+        return result
     }
 
     private func findSubview<T: UIView>(of type: T.Type, in view: UIView) -> T? {

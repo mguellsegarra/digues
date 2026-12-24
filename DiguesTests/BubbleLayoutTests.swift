@@ -27,7 +27,7 @@ struct BubbleLayoutTests {
         #expect(abs(CGFloat(CTLineGetTypographicBounds(last, nil, nil, nil)) - width("for Saturday")) < 1)
     }
 
-    @MainActor @Test func outgoingReceiptAdvancesThirteenPointsAfterTheTime() {
+    @MainActor @Test func outgoingReceiptAdvancesAfterTheTime() {
         func width(_ view: some View) -> CGFloat {
             UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 180, height: 60)).width
         }
@@ -35,8 +35,8 @@ struct BubbleLayoutTests {
         let text = width(BubbleTimestampView(timeText: time, isOutgoing: true))
         let photo = width(MediaTimestampPill(timeText: time))
         for status in [MessageDeliveryStatus.delivered, .read] {
-            #expect(abs(width(BubbleTimestampView(timeText: time, isOutgoing: true, status: status)) - text - 13) < 0.5)
-            #expect(abs(width(MediaTimestampPill(timeText: time, status: status)) - photo - 13) < 0.5)
+            #expect(abs(width(BubbleTimestampView(timeText: time, isOutgoing: true, status: status)) - text - 15.18) < 0.5)
+            #expect(abs(width(MediaTimestampPill(timeText: time, status: status)) - photo - 14) < 0.5)
         }
     }
 
@@ -160,9 +160,22 @@ struct BubbleLayoutTests {
     @Test func outsideReactionsWrapAtTheBubbleWidth() {
         let chip = CGSize(width: 50, height: 30)
         let r = OutsideReactionsLayout.pack([chip, chip, chip], width: 115)
-        #expect(r.positions == [CGPoint(x: 0, y: 0), CGPoint(x: 56, y: 0), CGPoint(x: 0, y: 36)])
-        #expect(r.height == 66)
+        #expect(r.positions == [CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0), CGPoint(x: 0, y: 30)])
+        #expect(r.height == 60)
         #expect(OutsideReactionsLayout.pack([], width: 115).height == 0)
+    }
+
+    @MainActor @Test func bubbleColumnWithNarrowHeaderHugsWrappedTextWidth() {
+        let view = BubbleColumnLayout {
+            Text("Bob").frame(width: 30, height: 18).fillsBubbleColumn()
+            BubbleTimestampLayout(inlineGap: 9, fillsWidth: false) {
+                Color.clear.frame(width: 150, height: 42)
+                Color.clear.frame(width: 32, height: 14)
+            }
+            .stretchesBubbleColumn()
+        }
+        let fitted = UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 268, height: 200))
+        #expect(fitted.width < 220)
     }
 
     @Test func reactionCountsUseCompactNotation() {

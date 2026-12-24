@@ -27,12 +27,14 @@ final class ContextGesture: UIGestureRecognizer {
 
     var beginDelay: TimeInterval = 0.12
     var activationDuration: TimeInterval = 0.2
+    var cancelMovementThreshold: CGFloat = 10
     private var currentProgress: CGFloat = 0
     private var delayTimer: Timer?
     private var displayLink: CADisplayLink?
     private weak var trackedTouch: UITouch?
     private var rampStartTime: CFTimeInterval = 0
     private var initialLocation: CGPoint = .zero
+    private var initialWindowLocation: CGPoint = .zero
     private var isValidated = false
     private var wasActivated = false
 
@@ -112,12 +114,14 @@ final class ContextGesture: UIGestureRecognizer {
             return
         }
         // Leave the screen's leading edge free for interactive back-swipe gestures.
-        if touch.location(in: nil).x < 8 {
+        let windowLocation = touch.location(in: nil)
+        if windowLocation.x < 8 {
             state = .failed
             return
         }
         trackedTouch = touch
         initialLocation = location
+        initialWindowLocation = windowLocation
         let timer = Timer(timeInterval: beginDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.beginRamp()
@@ -130,6 +134,15 @@ final class ContextGesture: UIGestureRecognizer {
     private func beginRamp() {
         guard delayTimer != nil else { return }
         delayTimer = nil
+        if let touch = trackedTouch {
+            let windowLocation = touch.location(in: nil)
+            if hypot(windowLocation.x - initialWindowLocation.x, windowLocation.y - initialWindowLocation.y)
+                > cancelMovementThreshold
+            {
+                cancel()
+                return
+            }
+        }
         displayLink?.invalidate()
         displayLink = nil
         isValidated = true
@@ -172,12 +185,17 @@ final class ContextGesture: UIGestureRecognizer {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesMoved(touches, with: event)
         guard let touch = trackedTouch, touches.contains(touch) else { return }
-        let location = touch.location(in: view)
-        if !wasActivated, hypot(location.x - initialLocation.x, location.y - initialLocation.y) > 10 {
-            cancel()
-            return
+        // Measure pre-activation drag in window space: `view` coordinates scroll with a UIScrollView's content.
+        if !wasActivated {
+            let windowLocation = touch.location(in: nil)
+            if hypot(windowLocation.x - initialWindowLocation.x, windowLocation.y - initialWindowLocation.y)
+                > cancelMovementThreshold
+            {
+                cancel()
+                return
+            }
         }
-        externalUpdated?(view, location)
+        externalUpdated?(view, touch.location(in: view))
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {

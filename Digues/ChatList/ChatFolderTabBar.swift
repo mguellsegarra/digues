@@ -400,7 +400,7 @@ private final class FolderTabCellView: UIControl {
         addTarget(self, action: #selector(handleTap), for: .touchUpInside)
         addInteraction(UIContextMenuInteraction(delegate: self))
 
-        titleLabel.font = .systemFont(ofSize: 15, weight: .medium)
+        titleLabel.font = DiguesSystemFont.uiFont(size: 15, weight: .medium)
         titleLabel.textAlignment = .center
         titleLabel.isUserInteractionEnabled = false
         addSubview(titleLabel)
@@ -411,7 +411,7 @@ private final class FolderTabCellView: UIControl {
         badgeBackground.isHidden = true
         addSubview(badgeBackground)
 
-        badgeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        badgeLabel.font = DiguesSystemFont.uiFont(size: 12, weight: .semibold)
         badgeLabel.textAlignment = .center
         badgeLabel.isUserInteractionEnabled = false
         badgeBackground.addSubview(badgeLabel)

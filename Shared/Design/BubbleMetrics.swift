@@ -14,19 +14,17 @@ public enum DiguesMetrics {
         public static let regularMaxWidthRatio: CGFloat = 0.65
         public static let minWidth: CGFloat = 40
         public static let minHeight: CGFloat = 35
-        /// Extra space at each end of a cluster, in addition to one display pixel.
-        public static let clusterEndInset: CGFloat = 2
         public static let mergeTimeWindow: TimeInterval = 600
-        public static let textTopInset: CGFloat = 6
-        public static let textBottomInset: CGFloat = 6
-        public static let textHorizontalInset: CGFloat = 11
-        public static let regularTextHorizontalInset: CGFloat = 10
+        public static let textTopInset: CGFloat = 7
+        public static let textBottomInset: CGFloat = 8
+        public static let textHorizontalInset: CGFloat = 12
         public static let timestampInlineGap: CGFloat = 5
         public static let timestampItemSpacing: CGFloat = 3
-        public static let groupAvatarSize: CGFloat = 34
-        public static let groupAvatarLeadingInset: CGFloat = 4
-        public static let groupAvatarColumnWidth = groupAvatarLeadingInset + groupAvatarSize
-        public static let mediaInset: CGFloat = 2
+        public static let groupAvatarSize: CGFloat = 28
+        public static let groupAvatarLeadingInset: CGFloat = 0
+        public static let groupAvatarTrailingGap: CGFloat = 8
+        public static let groupAvatarColumnWidth = groupAvatarLeadingInset + groupAvatarSize + groupAvatarTrailingGap
+        public static let mediaInset: CGFloat = 1
         public static let mediaOuterRadius: CGFloat = 15
         public static let mediaOverlayPillHeight: CGFloat = 17
         public static let mediaOverlayPillHorizontalInset: CGFloat = 7

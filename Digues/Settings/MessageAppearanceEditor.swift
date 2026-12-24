@@ -1,20 +1,16 @@
 import Chatmail
 import SwiftUI
 
-/// Settings → Appearance → Text Size or Message Corners: a sample chat over the wallpaper, one slider, and
+/// Settings → Appearance → Text Size: a sample chat over the wallpaper, one slider, and
 /// Cancel / Set. Nothing is saved until Set. Push it with `TabRouter`.
 struct MessageAppearanceEditor: View {
-    enum Kind { case textSize, corners }
-
-    let kind: Kind
     private let store: MessageAppearanceStore
     @State private var draft: MessageAppearance
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dynamicTypeSize) private var systemTextSize
     @Environment(\.tabRouter) private var router
 
-    init(kind: Kind, store: MessageAppearanceStore = .shared) {
-        self.kind = kind
+    init(store: MessageAppearanceStore = .shared) {
         self.store = store
         _draft = State(initialValue: store.appearance)
     }
@@ -22,9 +18,10 @@ struct MessageAppearanceEditor: View {
     var body: some View {
         AppearanceConversation()
             .messageAppearance(draft)
+            .chatPreviewTheme()
             .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-            .background { ChatWallpaperView().ignoresSafeArea() }
-            .navigationTitle(kind == .textSize ? Text("Text Size") : Text("Message Corners"))
+            .background { ChatWallpaperView().chatPreviewTheme().ignoresSafeArea() }
+            .navigationTitle(Text("Text Size"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden()
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
@@ -35,10 +32,7 @@ struct MessageAppearanceEditor: View {
     private var controls: some View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
-                switch kind {
-                case .textSize: textSizeControls
-                case .corners: cornerSlider
-                }
+                textSizeControls
             }
             .tint(theme.list.switchOn)
             .padding(.horizontal, 16)
@@ -97,14 +91,6 @@ struct MessageAppearanceEditor: View {
         .frame(minHeight: 56)
     }
 
-    private var cornerSlider: some View {
-        Slider(value: $draft.cornerRadius, in: MessageAppearance.cornerRadii, step: MessageAppearance.cornerStep) {
-            Text("Message Corners")
-        }
-        .accessibilityValue(Int(draft.cornerRadius).formatted())
-        .frame(minHeight: 56)
-    }
-
     /// The slider's position: the picked size, or the system's, held to the slider's range.
     private var shownTextSize: DynamicTypeSize {
         draft.textSize ?? min(systemTextSize, MessageAppearance.textSizes.last ?? .xxxLarge)
@@ -126,12 +112,9 @@ struct MessageAppearanceEditor: View {
         .diguesGlassPill(interactive: true)
     }
 
-    /// Writes only the value this screen edits.
+    /// Writes the picked text size.
     private func save() {
-        switch kind {
-        case .textSize: store.appearance.textSize = draft.textSize
-        case .corners: store.appearance.cornerRadius = draft.cornerRadius
-        }
+        store.appearance.textSize = draft.textSize
     }
 
 }

@@ -89,7 +89,7 @@ struct StickerCatalogSheet: View {
         .safeAreaInset(edge: .bottom) {
             if let notice {
                 Text(notice)
-                    .font(.footnote.weight(.semibold))
+                    .font(DiguesFont(size: 13, weight: .semibold))
                     .foregroundStyle(theme.list.plainBackground)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
@@ -478,7 +478,7 @@ struct StickerCatalogSheet: View {
 
     private func pillBackground(for status: RowStatus) -> Color {
         switch status {
-        case .add: theme.accent
+        case .add: theme.accentFill
         case .added, .adding: theme.accent.opacity(0.16)
         case .tryLater: theme.list.secondaryText.opacity(0.16)
         }

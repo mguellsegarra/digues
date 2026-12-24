@@ -107,7 +107,7 @@ struct LocationTab: View {
             Image(systemName: "mappin.circle.fill")
                 .font(.system(size: 34))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, theme.accent)
+                .foregroundStyle(.white, theme.accentFill)
                 .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
             Capsule().fill(theme.accent).frame(width: 3, height: 12)
         }

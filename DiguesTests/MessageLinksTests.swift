@@ -207,9 +207,9 @@ struct MessageLinksTests {
         #expect(MessageLinks.link(at: CGPoint(x: start + 20, y: 60), in: text, width: 1000) == nil)
     }
 
-    @Test func longPressOnFifthLineIncludesTheExtraMessageLeading() {
+    @Test func longPressOnFifthLineMatchesNativeMessageLeading() {
         let text = "first\nsecond\nthird\nfourth\nhttps://example.org\nsixth"
-        #expect(MessageLinks.link(at: CGPoint(x: 10, y: 106), in: text, width: 300)?.host() == "example.org")
-        #expect(MessageLinks.link(at: CGPoint(x: 10, y: 88), in: text, width: 300) == nil)
+        #expect(MessageLinks.link(at: CGPoint(x: 10, y: 92), in: text, width: 300)?.host() == "example.org")
+        #expect(MessageLinks.link(at: CGPoint(x: 10, y: 70), in: text, width: 300) == nil)
     }
 }

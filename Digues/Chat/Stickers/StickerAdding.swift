@@ -594,19 +594,19 @@ private struct RemoteStickerPackSheet: View {
                     switch phase {
                     case .confirmBot, .connecting:
                         Text("To load the full pack, Digues will connect to \(target.botInvite.address).")
-                            .font(.subheadline)
+                            .font(DiguesFont(size: 15))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                     case .timedOut:
                         Text("This is taking a while. The pack will arrive in your chat with \(botName).")
-                            .font(.subheadline)
+                            .font(DiguesFont(size: 15))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                     case .failed(let message):
                         Text(message)
-                            .font(.subheadline)
+                            .font(DiguesFont(size: 15))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)

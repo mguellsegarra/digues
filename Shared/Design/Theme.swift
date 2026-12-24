@@ -52,6 +52,8 @@ public struct DiguesTheme: Sendable, Hashable {
     public var preset: DiguesThemePreset
     public var isDark: Bool
     public var accent: Color
+    /// Deep fill variant of `accent` with high contrast under white text and icons.
+    public var accentFill: Color
     public var chrome: Chrome
     public var list: ListColors
     public var chatList: ChatListColors
@@ -64,6 +66,7 @@ public struct DiguesTheme: Sendable, Hashable {
         preset: DiguesThemePreset,
         isDark: Bool,
         accent: Color,
+        accentFill: Color? = nil,
         chrome: Chrome,
         list: ListColors,
         chatList: ChatListColors,
@@ -75,6 +78,7 @@ public struct DiguesTheme: Sendable, Hashable {
         self.preset = preset
         self.isDark = isDark
         self.accent = accent
+        self.accentFill = accentFill ?? accent
         self.chrome = chrome
         self.list = list
         self.chatList = chatList
@@ -283,8 +287,8 @@ public extension DiguesTheme {
         public var incomingSecondaryText: Color
         public var incomingAccentText: Color
 
-        /// Top-to-bottom fill colors for outgoing bubbles (1 color for solid, 2+ for gradient).
-        public var outgoingFillColors: [Color]
+        /// Solid fill color for outgoing bubbles.
+        public var outgoingFill: Color
         public var outgoingStroke: Color?
         public var outgoingHighlightedFill: Color
         public var outgoingText: Color
@@ -321,10 +325,6 @@ public extension DiguesTheme {
             public var activeForeground: Color?
         }
 
-        public var outgoingFill: Color {
-            outgoingFillColors.last ?? Color(hex: 0xA9309A)
-        }
-
         /// Deterministic 7-color group sender name color for any peer identifier.
         public func groupAuthorColor(for id: Int) -> Color {
             guard !groupAuthorPalette.isEmpty else { return incomingAccentText }
@@ -339,7 +339,7 @@ public extension DiguesTheme {
             incomingText: Color,
             incomingSecondaryText: Color,
             incomingAccentText: Color,
-            outgoingFillColors: [Color],
+            outgoingFill: Color,
             outgoingStroke: Color?,
             outgoingHighlightedFill: Color,
             outgoingText: Color,
@@ -371,7 +371,7 @@ public extension DiguesTheme {
             self.incomingText = incomingText
             self.incomingSecondaryText = incomingSecondaryText
             self.incomingAccentText = incomingAccentText
-            self.outgoingFillColors = outgoingFillColors
+            self.outgoingFill = outgoingFill
             self.outgoingStroke = outgoingStroke
             self.outgoingHighlightedFill = outgoingHighlightedFill
             self.outgoingText = outgoingText
@@ -591,7 +591,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0x000000),
             incomingSecondaryText: Color(hex: 0x77828C),
             incomingAccentText: Color(hex: 0xA9309A),
-            outgoingFillColors: [Color(hex: 0xE1FFC7)],
+            outgoingFill: Color(hex: 0xE1FFC7),
             outgoingStroke: Color(hex: 0x000000, alpha: 0.20),
             outgoingHighlightedFill: Color(hex: 0xBAFF93),
             outgoingText: Color(hex: 0x000000),
@@ -686,7 +686,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0x000000),
             incomingSecondaryText: Color(hex: 0x525252, alpha: 0.60),
             incomingAccentText: Color(hex: 0xA9309A),
-            outgoingFillColors: [Color(hex: 0x9A4AD6), Color(hex: 0xB5309A)],
+            outgoingFill: Color(hex: 0xA9309A),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0x8A2577),
             outgoingText: Color(hex: 0xFFFFFF),
@@ -794,7 +794,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0xFFFFFF),
             incomingSecondaryText: Color(hex: 0xFFFFFF, alpha: 0.50),
             incomingAccentText: Color(hex: 0xD860C4),
-            outgoingFillColors: [Color(hex: 0x8F45D0), Color(hex: 0xA02C8A)],
+            outgoingFill: Color(hex: 0x9A348D),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0xB05BD8),
             outgoingText: Color(hex: 0xFFFFFF),
@@ -924,7 +924,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0xFFFFFF),
             incomingSecondaryText: Color(hex: 0x9C8499),
             incomingAccentText: Color(hex: 0xD860C4),
-            outgoingFillColors: [Color(hex: 0x7A396F), Color(hex: 0x5D2754)],
+            outgoingFill: Color(hex: 0x7A396F),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0x8A437E),
             outgoingText: Color(hex: 0xFFFFFF),
@@ -982,6 +982,20 @@ public extension DiguesTheme {
 }
 
 extension DiguesTheme {
+    static func textColor(over colors: [Color]) -> Color {
+        func linear(_ byte: UInt32) -> Double {
+            let c = Double(byte & 0xFF) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminances = colors.map { color in
+            let hex = color.rgbHex
+            return 0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+        }
+        let blackContrast = ((luminances.min() ?? 0) + 0.05) / 0.05
+        let whiteContrast = 1.05 / ((luminances.max() ?? 1) + 0.05)
+        return blackContrast > whiteContrast ? .black : .white
+    }
+
     func voiceActive(outgoing: Bool) -> Color {
         if preset == .night { return .white }
         return outgoing ? bubbles.outgoingAccentControl : bubbles.incomingAccentText

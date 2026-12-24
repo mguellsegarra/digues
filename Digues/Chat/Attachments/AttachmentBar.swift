@@ -4,7 +4,7 @@ import ImageIO
 import Observation
 import UIKit
 
-/// The apps in the attachment sheet's tab bar, chosen in Settings → General → Attachment Bar: up to three, the poll
+/// The apps in the attachment sheet's tab bar, chosen in Settings → Personalization → Attachment Bar: up to three, the poll
 /// by default. Each app keeps its own copy of its file, so it works offline and after its catalogue drops it.
 @MainActor @Observable final class AttachmentBar {
     static let shared = AttachmentBar(

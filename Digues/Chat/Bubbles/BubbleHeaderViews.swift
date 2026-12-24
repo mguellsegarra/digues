@@ -1,58 +1,96 @@
 import Chatmail
 import SwiftUI
 
-/// Reply quote at the top of a bubble, on an inline block background.
+/// Reply quote at the top of a bubble.
 struct ReplyQuoteView: View {
     let quote: MessageQuote
     let isOutgoing: Bool
+    var sharpTop = false
+    var sharpBottom = true
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     var body: some View {
-        HStack(spacing: 6) {
+        modernBody
+            .contentShape(Rectangle())
+            .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
+    }
+
+    private var modernBody: some View {
+        let topR: CGFloat = sharpTop ? 4 : 10
+        let bottomR: CGFloat = sharpBottom ? 4 : 10
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: topR,
+            bottomLeadingRadius: bottomR,
+            bottomTrailingRadius: bottomR,
+            topTrailingRadius: topR,
+            style: .continuous
+        )
+        let stripeColor: Color =
+            isOutgoing
+            ? Color.white.opacity(0.80)
+            : (theme.isDark ? Color.white.opacity(0.48) : accent)
+        let fillColor: Color =
+            isOutgoing
+            ? Color.white.opacity(theme.isDark ? 0.48 : 0.60)
+            : (theme.isDark ? Color.white.opacity(0.16) : accent.opacity(0.12))
+        let authorColor: Color = isOutgoing ? Color.black.opacity(0.92) : theme.bubbles.incomingText
+        let snippetColor: Color = isOutgoing ? Color.black.opacity(0.86) : theme.bubbles.incomingText.opacity(0.92)
+
+        return VStack(alignment: .leading, spacing: 2) {
+            if let author {
+                Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(authorColor)
+                    .lineLimit(1)
+                    .background(SendSourceMarker(kind: .quoteTitle))
+            }
+            Text(snippet)
+                .font(DiguesTypography.replySnippet)
+                .foregroundStyle(snippetColor)
+                .lineLimit(2)
+                .background(SendSourceMarker(kind: .quoteText))
+        }
+        .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
+        .padding(.leading, 12)
+        .padding(.trailing, quote.image != nil ? 52 : 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: quote.image != nil ? 44 : nil, alignment: .leading)
+        .overlay(alignment: .trailing) {
             if let path = quote.image {
-                // Keep the same slot while a quoted image is unavailable.
-                accent.opacity(0.12)
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
-                            LottieStickerView(path: path, motion: .still)
-                        } else if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                quoteThumbnail(path: path, maxPixelSize: 160)
+                    .frame(width: 44)
+                    .clipped()
                     .background(SendSourceMarker(kind: .quoteImage))
                     .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                if let author {
-                    Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(accent)
-                        .background(SendSourceMarker(kind: .quoteTitle))
-                }
-                Text(snippet)
-                    .font(DiguesTypography.replySnippet)
-                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-                    .background(SendSourceMarker(kind: .quoteText))
-            }
-            .lineLimit(1)
-            .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 9)
-        .padding(.trailing, 8)
-        .padding(.vertical, 3)
         .background {
-            InlineBlockBackground(color: accent)
+            shape
+                .fill(fillColor)
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(stripeColor)
+                        .frame(width: 4)
+                }
                 .opacity(entrance?.quoteBackgroundHidden == true ? 0 : 1)
                 .background(SendSourceMarker(kind: .quoteBackground))
         }
-        .contentShape(Rectangle())
-        .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
+        .clipShape(shape)
+    }
+
+    private func quoteThumbnail(path: String, maxPixelSize: Int) -> some View {
+        // Keep the same slot while a quoted image is unavailable.
+        accent.opacity(0.12)
+            .overlay {
+                if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
+                    LottieStickerView(path: path, motion: .still)
+                } else if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: maxPixelSize) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+            }
     }
 
     private var author: String? {
@@ -97,41 +135,20 @@ struct ForwardedHeaderView: View {
     }
 }
 
-/// Reaction button: 30pt capsule, 20pt emoji, then up to three reactors' avatars or a medium 11 count.
+/// Reaction button: 24pt cutout capsule.
 struct ReactionChip: View {
     let reaction: MessageReactions.Reaction
-    let isOutgoing: Bool
     var reactors: MessageReactors?
     let action: () -> Void
     @Environment(\.diguesTheme) private var theme
 
-    private static let avatarSize: CGFloat = 20
-    /// Each avatar after the first covers the previous one's trailing third.
-    private static let avatarStep: CGFloat = 14
+    private static let modernAvatarSize: CGFloat = 16
+    private static let modernAvatarStep: CGFloat = 11
 
     var body: some View {
         let avatars = reactors?.avatars(for: reaction)
         Button(action: action) {
-            HStack(spacing: avatars == nil ? 2 : 4) {
-                Text(reaction.emoji)
-                    .font(.system(size: 17))
-                    // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
-                    .fixedSize()
-                    .frame(width: 20, height: 20)
-                if let avatars {
-                    avatarStack(avatars)
-                } else if reaction.count > 0 {
-                    Text(BubbleFormat.compactCount(Int(reaction.count)))
-                        .font(DiguesTypography.reactionCount)
-                        .monospacedDigit()
-                        .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
-                }
-            }
-            .padding(.leading, 11)
-            // Without a count the chip is 41pt wide; avatars sit 5pt from the end, like the emoji's optical inset.
-            .padding(.trailing, avatars != nil ? 5 : reaction.count > 0 ? 11 : 10)
-            .frame(height: 30)
-            .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
+            modernBody(avatars: avatars)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -142,9 +159,45 @@ struct ReactionChip: View {
         .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
     }
 
+    private func modernBody(avatars: [ContactInfo]?) -> some View {
+        let cutoutColor = theme.wallpaper.baseBackground
+        let pillFill: Color =
+            if reaction.isFromSelf {
+                theme.isDark ? Color(hex: 0x5E5E66) : Color(hex: 0xB9B9BF)
+            } else {
+                theme.isDark ? Color(hex: 0x242426) : Color(hex: 0xEFEFF1)
+            }
+        let countColor: Color =
+            if reaction.isFromSelf {
+                theme.isDark ? Color(hex: 0xE5E5EA) : Color(hex: 0x1B1B1D)
+            } else {
+                theme.list.secondaryText
+            }
+        return HStack(spacing: avatars == nil ? 2 : 4) {
+            Text(reaction.emoji)
+                .font(.system(size: 14))
+                .fixedSize()
+                .frame(width: 16, height: 16)
+            if let avatars {
+                avatarStack(avatars, size: Self.modernAvatarSize, step: Self.modernAvatarStep)
+            } else if reaction.count > 1 {
+                Text(BubbleFormat.compactCount(Int(reaction.count)))
+                    .font(DiguesFont(size: 12, weight: .bold, monospacedDigit: true))
+                    .foregroundStyle(countColor)
+            }
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, avatars != nil ? 4 : 7)
+        .frame(minHeight: 24)
+        .background {
+            Capsule()
+                .fill(cutoutColor)
+                .overlay(Capsule().inset(by: 1).fill(pillFill))
+        }
+    }
+
     /// Overlapping avatars; each one cuts a gap into the one before it, so the chip shows through on any fill.
-    private func avatarStack(_ contacts: [ContactInfo]) -> some View {
-        let size = Self.avatarSize, step = Self.avatarStep
+    private func avatarStack(_ contacts: [ContactInfo], size: CGFloat, step: CGFloat) -> some View {
         return ZStack(alignment: .leading) {
             ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
                 AvatarView(
@@ -167,12 +220,6 @@ struct ReactionChip: View {
         .frame(width: size + CGFloat(contacts.count - 1) * step, height: size, alignment: .leading)
         .accessibilityHidden(true)
     }
-
-    private var colors: DiguesTheme.BubbleColors.ReactionColors {
-        isOutgoing ? theme.bubbles.outgoingReaction : theme.bubbles.incomingReaction
-    }
-    /// A clear active foreground shows the bubble through the count.
-    private var bubbleFill: Color { isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill }
 }
 
 /// The red 22pt marker beside a failed outgoing bubble.
@@ -184,7 +231,7 @@ struct DeliveryFailedMarker: View {
             .fill(theme.bubbles.failedIndicator)
             .frame(width: 22, height: 22)
             .overlay {
-                Text("!").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Text("!").font(DiguesSystemFont.font(size: 15, weight: .bold)).foregroundStyle(.white)
             }
             .accessibilityLabel("Not sent")
     }

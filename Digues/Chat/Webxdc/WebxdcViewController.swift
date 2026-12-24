@@ -476,15 +476,18 @@ private struct WebxdcSendSheet: View {
             Text("Send to \(chatName)").font(DiguesTypography.navTitle).lineLimit(2).multilineTextAlignment(.center)
             preview.frame(width: 160, height: 160)
             if let name {
-                Text(verbatim: (name as NSString).lastPathComponent).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: (name as NSString).lastPathComponent).font(DiguesFont(size: 13)).foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            if let text, !text.isEmpty { Text(verbatim: text).font(.subheadline).lineLimit(4).multilineTextAlignment(.center) }
+            if let text, !text.isEmpty {
+                Text(verbatim: text).font(DiguesFont(size: 15)).lineLimit(4).multilineTextAlignment(.center)
+            }
             Button("Send", action: send).buttonStyle(.primary)
             HStack(spacing: 24) {
                 Button("Send to Another Chat…", action: forward)
                 Button("Share", action: share)
             }
-            .font(.subheadline)
+            .font(DiguesFont(size: 15))
         }
         .padding(EdgeInsets(top: 28, leading: 30, bottom: 16, trailing: 30))
         .onDisappear {

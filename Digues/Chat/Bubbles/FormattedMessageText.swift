@@ -34,14 +34,14 @@ enum MessageTextStyle {
     }
 
     static func uiFont(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil) -> UIFont {
-        let size = cell == nil ? size(style, base: base) : cellSize(base: base)
-        let weight = cell == .header ? .semibold : weight(style).1
+        let resolvedSize = cell == nil ? size(style, base: base) : cellSize(base: base)
+        let resolvedWeight = cell == .header ? .semibold : weight(style).1
         var font =
             cell != nil || style.contains(.code)
-            ? UIFont.monospacedSystemFont(ofSize: size, weight: weight)
-            : UIFont.systemFont(ofSize: size, weight: weight)
+            ? UIFont.monospacedSystemFont(ofSize: resolvedSize, weight: resolvedWeight)
+            : UIFont.systemFont(ofSize: resolvedSize, weight: resolvedWeight)
         if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
-            font = UIFont(descriptor: descriptor, size: size)
+            font = UIFont(descriptor: descriptor, size: resolvedSize)
         }
         return font
     }
@@ -70,10 +70,12 @@ enum MessageTextStyle {
         _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster(),
         linksCommands: Bool = false
     ) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell)])
+        let result = NSMutableAttributedString(
+            string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell)])
         for run in inline.runs {
             if !run.style.isEmpty {
-                result.addAttribute(.font, value: uiFont(run.style, base: base, cell: cell), range: run.range)
+                result.addAttribute(
+                    .font, value: uiFont(run.style, base: base, cell: cell), range: run.range)
             }
             if let link = run.link { result.addAttribute(.link, value: link, range: run.range) }
         }
@@ -174,21 +176,21 @@ struct InlineMarkupText: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
+        let lineSpacing = DiguesTypography.messageLineSpacing(size: base)
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
             query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell
         )
         .font(MessageTextStyle.font([], base: base, cell: cell))
-        .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
+        .lineSpacing(lineSpacing)
         .foregroundStyle(textColor)
         // The history finds links under a long press from this frame (MessageLinks.link(at:)). Table cells have none:
         // a preview cuts them, and their links stay reachable full screen.
         .background {
             if cell == nil {
                 HistoryTextMarker(
-                    measure: MessageTextStyle.measure(
-                        inline, base: base, mentions: mentions, linksCommands: linksCommands),
-                    lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
+                    measure: MessageTextStyle.measure(inline, base: base, mentions: mentions, linksCommands: linksCommands),
+                    lineSpacing: lineSpacing)
             }
         }
         if inline.hasSpoiler {
@@ -351,7 +353,7 @@ private struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let language {
                 Text(language.capitalized)
-                    .font(.system(size: (base * 0.82).rounded(), weight: .semibold))
+                    .font(DiguesSystemFont.font(size: (base * 0.82).rounded(), weight: .semibold))
                     .foregroundStyle(accent)
                     .lineLimit(1)
             }
@@ -375,7 +377,7 @@ private struct CodeBlockView: View {
                         .opacity(copied ? 0 : 1)
                 }
                 Text("Copied")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DiguesSystemFont.font(size: 11, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(accent.opacity(0.15)))
                     .padding(3)
@@ -440,7 +442,9 @@ extension MessageMarkup {
     }
 
     /// Composer styling: the markers stay, dimmed, and the text between them takes its style.
-    static func style(_ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle) {
+    static func style(
+        _ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle
+    ) {
         let text = storage.string
         let length = (text as NSString).length
         storage.beginEditing()
@@ -463,7 +467,9 @@ extension MessageMarkup {
             var style = styles[start]
             if !style.isDisjoint(with: .headings) { style.subtract(.headings); style.insert(.bold) }
             let range = NSRange(location: start, length: k - start)
-            if !style.isEmpty { storage.addAttribute(.font, value: MessageTextStyle.uiFont(style, base: base), range: range) }
+            if !style.isEmpty {
+                storage.addAttribute(.font, value: MessageTextStyle.uiFont(style, base: base), range: range)
+            }
             if style.contains(.strike) {
                 storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             }
