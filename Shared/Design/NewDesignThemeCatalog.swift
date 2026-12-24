@@ -31,64 +31,18 @@ enum NewDesignMode: String, Codable, CaseIterable, Identifiable, Hashable, Senda
 }
 
 struct NewDesignAccentPair: Equatable, Hashable, Sendable {
-    static let defaultGradientAngleDegrees: Double = 180
-
     let deep: UInt32
     let bright: UInt32
-    let gradientBottom: UInt32?
-    let gradientAngleDegrees: Double
-
-    init(
-        deep: UInt32,
-        bright: UInt32,
-        gradientBottom: UInt32? = nil,
-        gradientAngleDegrees: Double = Self.defaultGradientAngleDegrees
-    ) {
-        self.deep = deep
-        self.bright = bright
-        self.gradientBottom = gradientBottom
-        self.gradientAngleDegrees = gradientBottom != nil ? gradientAngleDegrees : Self.defaultGradientAngleDegrees
-    }
-
-    var bubbleFillColors: [Color] {
-        if let gradientBottom {
-            return [Color(hex: deep), Color(hex: gradientBottom)]
-        }
-        return [Color(hex: deep)]
-    }
 }
 
 struct NewDesignAccentOption: Identifiable, Sendable {
     let id: String
     let deep: UInt32
     let bright: UInt32
-    let gradientBottom: UInt32?
-    let gradientAngleDegrees: Double
     let name: LocalizedStringResource
 
-    init(
-        id: String,
-        deep: UInt32,
-        bright: UInt32,
-        gradientBottom: UInt32? = nil,
-        gradientAngleDegrees: Double = NewDesignAccentPair.defaultGradientAngleDegrees,
-        name: LocalizedStringResource
-    ) {
-        self.id = id
-        self.deep = deep
-        self.bright = bright
-        self.gradientBottom = gradientBottom
-        self.gradientAngleDegrees = gradientAngleDegrees
-        self.name = name
-    }
-
     var pair: NewDesignAccentPair {
-        NewDesignAccentPair(
-            deep: deep,
-            bright: bright,
-            gradientBottom: gradientBottom,
-            gradientAngleDegrees: gradientAngleDegrees
-        )
+        NewDesignAccentPair(deep: deep, bright: bright)
     }
 }
 
@@ -120,9 +74,9 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 incomingBubble: 0xE9E9EE, border: 0xDCDCE2)
         case .dark:
             .init(
-                canvas: 0x141414, surface: 0x1E1E1E, elevatedSurface: 0x282828,
+                canvas: 0x000000, surface: 0x161618, elevatedSurface: 0x222224,
                 primaryText: 0xF5F5F5, secondaryText: 0xA3A3A8, tertiaryText: 0x7A7A80,
-                incomingBubble: 0x2C2C2E, border: 0x2E2E30)
+                incomingBubble: 0x262628, border: 0x242426)
         }
     }
 
@@ -171,9 +125,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             p.secondaryText, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
 
         let deepHex = pair.deep
-        let highlightBaseHex =
-            pair.gradientBottom.map { NewDesignThemeCatalog.mixRGB(deepHex, with: $0, amount: 0.5) } ?? deepHex
-        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(highlightBaseHex, with: 0xFFFFFF, amount: 0.14)
+        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(deepHex, with: 0xFFFFFF, amount: 0.14)
         let selectedRowHex = NewDesignThemeCatalog.mixRGB(p.surface, with: accentHex, amount: isDark ? 0.22 : 0.16)
 
         let accentColor = Color(hex: accentHex)
@@ -255,8 +207,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 incomingText: Color(hex: p.primaryText),
                 incomingSecondaryText: Color(hex: incomingSecondaryHex),
                 incomingAccentText: Color(hex: incomingAccentHex),
-                outgoingFillColors: pair.bubbleFillColors,
-                outgoingGradientAngleDegrees: pair.gradientAngleDegrees,
+                outgoingFill: accentFillColor,
                 outgoingStroke: nil,
                 outgoingHighlightedFill: Color(hex: outgoingHighlightedHex),
                 outgoingText: whiteColor,
@@ -316,13 +267,19 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
 
     /// Neutral Digues chrome tinted solely with the user's accent pair so chat wallpapers stay scoped to conversations.
     static func appChromeTheme(
+        flavour: NewDesignThemeFlavour,
+        accentPair: NewDesignAccentPair
+    ) -> DiguesTheme {
+        let plainWallpaper = NewDesignWallpaperCatalog.palette(
+            forId: NewDesignWallpaperCatalog.noneId, flavour: flavour, accentDeep: accentPair.deep)
+        return flavour.theme(accentPair: accentPair, wallpaper: plainWallpaper)
+    }
+
+    static func appChromeTheme(
         isDark: Bool,
         accentPair: NewDesignAccentPair
     ) -> DiguesTheme {
-        let baseFlavour: NewDesignThemeFlavour = isDark ? .dark : .light
-        let plainWallpaper = NewDesignWallpaperCatalog.palette(
-            forId: NewDesignWallpaperCatalog.noneId, flavour: baseFlavour, accentDeep: accentPair.deep)
-        return baseFlavour.theme(accentPair: accentPair, wallpaper: plainWallpaper)
+        appChromeTheme(flavour: isDark ? .dark : .light, accentPair: accentPair)
     }
 }
 
@@ -338,40 +295,7 @@ enum NewDesignThemeCatalog {
         .init(id: "indigo", deep: 0x5A52C8, bright: 0xA29DFF, name: "Indigo"),
     ]
 
-    nonisolated static let gradientAccents: [NewDesignAccentOption] = [
-        .init(
-            id: "gradient-plum", deep: 0xA832D6, bright: 0xD485F9, gradientBottom: 0x4B38B8,
-            gradientAngleDegrees: 192, name: "Plum"),
-        .init(
-            id: "gradient-slate", deep: 0x2E6EE0, bright: 0x7BA5F9, gradientBottom: 0x163996,
-            gradientAngleDegrees: 180, name: "Slate"),
-        .init(
-            id: "gradient-ocean", deep: 0x087E93, bright: 0x3AB4C9, gradientBottom: 0x1D3F8C,
-            gradientAngleDegrees: 180, name: "Ocean"),
-        .init(
-            id: "gradient-sage", deep: 0x1C7F5C, bright: 0x4CB894, gradientBottom: 0x1E4D32,
-            gradientAngleDegrees: 180, name: "Sage"),
-        .init(
-            id: "gradient-graphite", deep: 0x687289, bright: 0xA9B4C8, gradientBottom: 0x343B4C,
-            gradientAngleDegrees: 180, name: "Graphite"),
-        .init(
-            id: "gradient-synthwave", deep: 0xB829D6, bright: 0xE07FF7, gradientBottom: 0x0A5E7A,
-            gradientAngleDegrees: 192, name: "Synthwave"),
-        .init(
-            id: "gradient-rose", deep: 0xD9234B, bright: 0xF0859C, gradientBottom: 0x6D2378,
-            gradientAngleDegrees: 192, name: "Rose"),
-        .init(
-            id: "gradient-terracotta", deep: 0xC64B0A, bright: 0xF08B63, gradientBottom: 0x73122E,
-            gradientAngleDegrees: 168, name: "Terracotta"),
-    ]
-
-    /// Paired gradient for the Sand theme (not shown in the 8-swatch row, still resolved by theme and migration lookups).
-    nonisolated static let sandGradientAccent = NewDesignAccentOption(
-        id: "gradient-sand", deep: 0x94646D, bright: 0xC999A2, gradientBottom: 0x575243,
-        gradientAngleDegrees: 180, name: "Sand"
-    )
-
-    nonisolated static let accents: [NewDesignAccentOption] = solidAccents + gradientAccents
+    nonisolated static let accents: [NewDesignAccentOption] = solidAccents
 
     nonisolated static let defaultAccentOption: NewDesignAccentOption = solidAccents[0]
     nonisolated static let defaultAccentPair: NewDesignAccentPair = defaultAccentOption.pair
@@ -379,15 +303,11 @@ enum NewDesignThemeCatalog {
 
     nonisolated static func accentOption(id: String?) -> NewDesignAccentOption? {
         guard let id else { return nil }
-        if id == sandGradientAccent.id { return sandGradientAccent }
         return accents.first { $0.id == id }
     }
 
     nonisolated static func matchingAccentId(forLegacyHex hex: UInt32) -> String? {
-        if let solid = solidAccents.first(where: { $0.deep == hex || $0.bright == hex }) {
-            return solid.id
-        }
-        return gradientAccents.first { $0.deep == hex || $0.bright == hex }?.id
+        solidAccents.first(where: { $0.deep == hex || $0.bright == hex })?.id
     }
 
     nonisolated static func classicAccentId(forHex hex: UInt32) -> String? {
@@ -404,10 +324,18 @@ enum NewDesignThemeCatalog {
     }
 
     nonisolated static func migratedAccentId(fromLegacyId id: String) -> String? {
-        if id == sandGradientAccent.id || accents.contains(where: { $0.id == id }) {
+        if accents.contains(where: { $0.id == id }) {
             return id
         }
         return switch id {
+        // Retired bubble gradient preset IDs
+        case "gradient-plum", "gradient-synthwave": "purple"
+        case "gradient-slate": "blue"
+        case "gradient-ocean": "teal"
+        case "gradient-sage": "green"
+        case "gradient-graphite": "indigo"
+        case "gradient-rose": "rose"
+        case "gradient-terracotta", "gradient-sand": "amber"
         // Earlier feat/new-design-v2 and Classic AccentChoice names
         case "cyan": "teal"
         case "lavender", "graphite": "indigo"
@@ -417,22 +345,14 @@ enum NewDesignThemeCatalog {
         case "pink": "magenta"
         case "monokai", "cyberpunk": "rose"
         // Retired 22-color palette names
-        case "Ultramarine", "Blue", "Sea": "blue"
-        case "Crimson": "rose"
-        case "Infrared": "gradient-rose"
-        case "Vermilion": "amber"
-        case "Ember", "Tangerine": "gradient-terracotta"
-        case "Burlap": "gradient-sand"
-        case "Forest", "Wintergreen": "green"
-        case "Basil": "gradient-sage"
-        case "Teal": "teal"
-        case "Lagoon": "gradient-ocean"
+        case "Ultramarine", "Blue", "Sea", "Midnight": "blue"
+        case "Crimson", "Infrared": "rose"
+        case "Vermilion", "Ember", "Tangerine", "Burlap": "amber"
+        case "Forest", "Wintergreen", "Basil": "green"
+        case "Teal", "Lagoon": "teal"
         case "Indigo", "Steel": "indigo"
-        case "Midnight": "gradient-slate"
-        case "Violet": "purple"
-        case "Sublime": "gradient-plum"
+        case "Violet", "Sublime", "Fluorescent": "purple"
         case "Plum", "Taupe": "magenta"
-        case "Fluorescent": "gradient-synthwave"
         default: nil
         }
     }
@@ -512,32 +432,6 @@ enum NewDesignThemeCatalog {
         return target
     }
 
-    /// Keeps a gradient stop untouched when it already clears both white-text (5.6:1) and black-surface (1.8:1) floors.
-    nonisolated static func safeBubbleStop(_ rgb: UInt32) -> UInt32 {
-        if wcagContrastRatio(0xFFFFFF, rgb) >= 5.6 && wcagContrastRatio(rgb, 0x000000) >= 1.8 {
-            return rgb
-        }
-        return derivedAccentPair(from: rgb).deep
-    }
-
-    /// Derives a contrast-safe solid or two-stop gradient accent pair from arbitrary `0xRRGGBB` values.
-    nonisolated static func derivedAccentPair(
-        from topRGB: UInt32,
-        gradientBottom bottomRGB: UInt32?,
-        gradientAngleDegrees: Double? = nil
-    ) -> NewDesignAccentPair {
-        guard let bottomRGB else {
-            return derivedAccentPair(from: topRGB)
-        }
-        let topPair = derivedAccentPair(from: topRGB)
-        return NewDesignAccentPair(
-            deep: safeBubbleStop(topRGB),
-            bright: topPair.bright,
-            gradientBottom: safeBubbleStop(bottomRGB),
-            gradientAngleDegrees: gradientAngleDegrees ?? NewDesignAccentPair.defaultGradientAngleDegrees
-        )
-    }
-
     /// Derives a guaranteed white-text-safe `deep` fill (`>= 5.6:1`) and dark-mode-safe `bright` accent
     /// from any arbitrary `0xRRGGBB` value using pure RGB/HSB maths.
     nonisolated static func derivedAccentPair(from rgb: UInt32) -> NewDesignAccentPair {
@@ -572,7 +466,7 @@ enum NewDesignThemeCatalog {
             deep = best
         }
 
-        // Lift very dark chromatic hues (like deep violet/blue) so the bubble stays visible on Pure Black `#000000`.
+        // Lift very dark chromatic hues (like deep violet/blue) so the bubble stays visible on the black dark canvas `#000000`.
         let finalDeep: UInt32
         if wcagContrastRatio(deep, 0x000000) >= 1.8 {
             finalDeep = deep
@@ -599,7 +493,7 @@ enum NewDesignThemeCatalog {
         let brightS = isNeutral ? 0.0 : rawS
         var bright = hsbToRGB(h: rawH, s: brightS, b: rawB)
         func passesDark(_ hex: UInt32) -> Bool {
-            wcagContrastRatio(hex, 0x141414) >= 5.0 && wcagContrastRatio(hex, 0x282828) >= 4.5
+            wcagContrastRatio(hex, 0x161618) >= 5.0 && wcagContrastRatio(hex, 0x262628) >= 4.5
         }
         if !passesDark(bright) {
             var low = rawB
@@ -619,8 +513,8 @@ enum NewDesignThemeCatalog {
                 bright = found
             } else {
                 let maxBright = hsbToRGB(h: rawH, s: brightS, b: 1.0)
-                bright = ensureMinimumContrast(maxBright, against: [0x141414], minRatio: 5.0, isDark: true)
-                bright = ensureMinimumContrast(bright, against: [0x282828], minRatio: 4.5, isDark: true)
+                bright = ensureMinimumContrast(maxBright, against: [0x161618], minRatio: 5.0, isDark: true)
+                bright = ensureMinimumContrast(bright, against: [0x262628], minRatio: 4.5, isDark: true)
             }
         }
 

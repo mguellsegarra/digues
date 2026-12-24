@@ -729,19 +729,7 @@ private struct CumulusCloudBackground: View {
             (isOutgoing ? theme.bubbles.outgoingStroke : theme.bubbles.incomingStroke)
             ?? (theme.isDark ? Color.white.opacity(isOutgoing ? 0.14 : 0.12) : nil)
         ZStack {
-            if isOutgoing, theme.bubbles.outgoingFillColors.count > 1 {
-                let unit = DiguesTheme.BubbleColors.gradientUnitPoints(
-                    angleDegrees: theme.bubbles.outgoingGradientAngleDegrees)
-                shape.fill(
-                    LinearGradient(
-                        colors: theme.bubbles.outgoingFillColors,
-                        startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
-                        endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
-                    )
-                )
-            } else {
-                shape.fill(isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill)
-            }
+            shape.fill(isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill)
             if let strokeColor {
                 shape.stroke(
                     strokeColor,

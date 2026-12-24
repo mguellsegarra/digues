@@ -120,7 +120,6 @@ struct MessageAppearanceEditor: View {
 
 struct AppearanceConversation: View {
     private static let items = MessageAppearanceEditor.sampleItems()
-    @State private var gradientHost = ViewportGradientHost()
 
     var body: some View {
         GeometryReader { geometry in
@@ -140,8 +139,6 @@ struct AppearanceConversation: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Chat preview")
             }
-            .environment(\.viewportGradientHost, gradientHost)
-            .background { ViewportGradientReferenceView(host: gradientHost) }
             .defaultScrollAnchor(.bottom)
             .scrollBounceBehavior(.basedOnSize)
         }

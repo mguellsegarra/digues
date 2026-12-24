@@ -276,6 +276,29 @@ python3 scripts/check-strings.py
 - Use current APIs: `@Entry`, `.toolbarVisibility`, `.scrollIndicators`, trailing-closure `.overlay {}` / `.mask {}`,
   `@State private`, `@AppStorage private`.
 
+## iOS UI & UX craft (Apple HIG)
+
+Before building or editing iOS screens, controls, or settings, apply the installed iOS HIG / UI skills (`ios-hig-design`,
+`ios-design-guidelines`, `mobile-ios-design`, `apple-design`, `uipolish`) and enforce these rules so interactions feel
+genuinely native:
+
+- **Horizontal pill/chip strips always center the selected item.** Any horizontal `ScrollView` of selectable pills,
+  themes, or tabs (`ThemeStrip`, etc.) must use `ScrollViewReader` with stable `.id(...)` on each item: tapping an
+  edge-clipped item smoothly scrolls it into view (`proxy.scrollTo(id, anchor: .center)`), and `onAppear` positions an
+  already-selected off-screen item into view without flicker.
+- **Keep `List` section spacing symmetric.** Never sandwich an unrelated control (such as a `System / Light / Dark`
+  segmented picker) between a preview and its directly related options. Watch out for
+  `.environment(\.defaultMinListRowHeight, ...)` silently inflating compact controls (`Picker(.segmented)`) with extra
+  top/bottom padding; put standalone top segmented controls in a `Section` `header:` with `.textCase(nil)` and explicit
+  `listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: DiguesMetrics.Settings.sectionSpacing, trailing: 0))` so gaps
+  match `DiguesMetrics.Settings.sectionSpacing` to the pixel.
+- **Previews must render real chat components.** Never maintain hand-rolled duplicate bubbles or quotes in Settings
+  that drift from real chats. Reuse `MessageRow` / `HistoryRow` / `ReplyQuoteView` so previews match real chats 1:1.
+- **Order options along a natural visual progression.** Group and sort pickers logically (e.g., adaptive wallpapers:
+  `Default`, `Grain`, `Smooth`, `Solid`, `Pure Black`), never in arbitrary insertion order.
+- **Verify interactions, not just static screenshots.** When testing a strip, picker, or scroll control on the simulator,
+  actually tap edge/off-screen items and confirm they scroll cleanly into view and stay legible in Light and Dark Mode.
+
 ## Typography and Dynamic Type
 
 - Text fonts come from `DiguesTypography` tokens, which scale with the system text size and equal the design size

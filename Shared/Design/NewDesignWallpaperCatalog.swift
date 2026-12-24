@@ -4,7 +4,6 @@ import SwiftUI
 struct NewDesignWallpaperPreset: Identifiable, Sendable {
     enum Style: String, Hashable, Sendable {
         case none
-        case pureBlack
         case grainGradient
         case smoothGradient
         case solidTint
@@ -43,7 +42,6 @@ struct NewDesignWallpaperPreset: Identifiable, Sendable {
 
 enum NewDesignWallpaperCatalog {
     static let noneId = "none"
-    static let pureBlackId = "pure-black"
     static let themeGrainId = "theme-grain"
     static let themeSmoothId = "theme-smooth"
     static let themeSolidId = "theme-solid"
@@ -56,43 +54,42 @@ enum NewDesignWallpaperCatalog {
         .init(id: themeGrainId, name: "Grain", isAdaptive: true, style: .grainGradient),
         .init(id: themeSmoothId, name: "Smooth", isAdaptive: true, style: .smoothGradient),
         .init(id: themeSolidId, name: "Solid", isAdaptive: true, style: .solidTint),
-        .init(id: pureBlackId, name: "Pure Black", isAdaptive: true, style: .pureBlack),
         .init(
             id: "plum-dust", name: "Plum", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF0E8F9, 0xDFD0F0], darkColors: [0x281D36, 0x16101F],
-            defaultAccentId: "gradient-plum"),
+            defaultAccentId: "purple"),
         .init(
             id: "cobalt-slate", name: "Slate", isAdaptive: false, style: .grainGradient,
             lightColors: [0xE8F0FC, 0xD3E1F8], darkColors: [0x1B2742, 0x0F1729],
-            defaultAccentId: "gradient-slate"),
+            defaultAccentId: "blue"),
         .init(
             id: "ocean-mist", name: "Ocean", isAdaptive: false, style: .grainGradient,
             lightColors: [0xE4F3F5, 0xCCE6EA], darkColors: [0x152E35, 0x0C1C21],
-            defaultAccentId: "gradient-ocean"),
+            defaultAccentId: "teal"),
         .init(
             id: "sage-dust", name: "Sage", isAdaptive: false, style: .grainGradient,
             lightColors: [0xE7F3EC, 0xD3E8DC], darkColors: [0x1D2F27, 0x111D18],
-            defaultAccentId: "gradient-sage"),
+            defaultAccentId: "green"),
         .init(
             id: "graphite-chrome", name: "Graphite", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF1F2F6, 0xD9DDE6], darkColors: [0x292C34, 0x141519],
-            defaultAccentId: "gradient-graphite"),
+            defaultAccentId: "indigo"),
         .init(
             id: "synthwave-dusk", name: "Synthwave", isAdaptive: false, style: .grainGradient,
             lightColors: [0xECE4FA, 0xD3EDEF], darkColors: [0x2C1B4A, 0x0C2430],
-            defaultAccentId: "gradient-synthwave"),
+            defaultAccentId: "purple"),
         .init(
             id: "rose-dust", name: "Rose", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF9E9EE, 0xEED3DC], darkColors: [0x351E28, 0x1E1117],
-            defaultAccentId: "gradient-rose"),
+            defaultAccentId: "rose"),
         .init(
             id: "terracotta-dust", name: "Terracotta", isAdaptive: false, style: .grainGradient,
             lightColors: [0xFAE8E2, 0xEED0C5], darkColors: [0x38201B, 0x201210],
-            defaultAccentId: "gradient-terracotta"),
+            defaultAccentId: "amber"),
         .init(
             id: "warm-sand", name: "Sand", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF5ECDC, 0xE6D7BC], darkColors: [0x2B241B, 0x1A1610],
-            defaultAccentId: "gradient-sand"),
+            defaultAccentId: "amber"),
         .init(
             id: "ochre-dust", name: "Ochre", isAdaptive: false, style: .grainGradient,
             lightColors: [0xFBF1D4, 0xEEDBA8], darkColors: [0x362B16, 0x1E180C],
@@ -184,9 +181,6 @@ enum NewDesignWallpaperCatalog {
         case .none:
             let color = Color(hex: p.canvas)
             return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
-        case .pureBlack:
-            let color = Color(hex: 0x000000)
-            return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
         case .grainGradient:
             let colors: [UInt32]
             let intensity: Double
@@ -235,10 +229,7 @@ enum NewDesignWallpaperCatalog {
         flavour: NewDesignThemeFlavour
     ) -> (fill: Color, highlightedFill: Color, stroke: Color?)? {
         let p = flavour.palette
-        let plainHex = flavour.isDark ? 0x000000 : p.canvas
-        let isPlainCanvas =
-            wallpaper.kind == .solid
-            && (wallpaper.baseBackground.rgbHex == p.canvas || wallpaper.baseBackground.rgbHex == plainHex)
+        let isPlainCanvas = wallpaper.kind == .solid && wallpaper.baseBackground.rgbHex == p.canvas
         guard !isPlainCanvas else { return nil }
         if !flavour.isDark {
             return (fill: Color(hex: 0xFFFFFF), highlightedFill: Color(hex: 0xF2F2F7), stroke: Color.black.opacity(0.08))

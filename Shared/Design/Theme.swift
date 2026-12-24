@@ -287,10 +287,8 @@ public extension DiguesTheme {
         public var incomingSecondaryText: Color
         public var incomingAccentText: Color
 
-        /// Top-to-bottom fill colors for outgoing bubbles (1 color for solid, 2+ for gradient).
-        public var outgoingFillColors: [Color]
-        /// Gradient direction in degrees (`180` = top to bottom, `168`/`192` = subtle diagonal).
-        public var outgoingGradientAngleDegrees: Double
+        /// Solid fill color for outgoing bubbles.
+        public var outgoingFill: Color
         public var outgoingStroke: Color?
         public var outgoingHighlightedFill: Color
         public var outgoingText: Color
@@ -327,23 +325,6 @@ public extension DiguesTheme {
             public var activeForeground: Color?
         }
 
-        public var outgoingFill: Color {
-            outgoingFillColors.last ?? Color(hex: 0xA9309A)
-        }
-
-        /// Unit-square start/end points for a linear gradient at `angleDegrees` (`180` = top→bottom, `168`/`192` = diagonal).
-        public nonisolated static func gradientUnitPoints(angleDegrees: Double) -> (start: CGPoint, end: CGPoint) {
-            let radians = ((angleDegrees - 180.0) / 180.0) * Double.pi
-            let vx = sin(radians)
-            let vy = -cos(radians)
-            let axisMax = max(abs(vx), abs(vy))
-            let scale = axisMax > 0 ? 0.5 / axisMax : 0.5
-            return (
-                CGPoint(x: 0.5 + vx * scale, y: 0.5 + vy * scale),
-                CGPoint(x: 0.5 - vx * scale, y: 0.5 - vy * scale)
-            )
-        }
-
         /// Deterministic 7-color group sender name color for any peer identifier.
         public func groupAuthorColor(for id: Int) -> Color {
             guard !groupAuthorPalette.isEmpty else { return incomingAccentText }
@@ -358,8 +339,7 @@ public extension DiguesTheme {
             incomingText: Color,
             incomingSecondaryText: Color,
             incomingAccentText: Color,
-            outgoingFillColors: [Color],
-            outgoingGradientAngleDegrees: Double = 180,
+            outgoingFill: Color,
             outgoingStroke: Color?,
             outgoingHighlightedFill: Color,
             outgoingText: Color,
@@ -391,8 +371,7 @@ public extension DiguesTheme {
             self.incomingText = incomingText
             self.incomingSecondaryText = incomingSecondaryText
             self.incomingAccentText = incomingAccentText
-            self.outgoingFillColors = outgoingFillColors
-            self.outgoingGradientAngleDegrees = outgoingGradientAngleDegrees
+            self.outgoingFill = outgoingFill
             self.outgoingStroke = outgoingStroke
             self.outgoingHighlightedFill = outgoingHighlightedFill
             self.outgoingText = outgoingText
@@ -612,7 +591,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0x000000),
             incomingSecondaryText: Color(hex: 0x77828C),
             incomingAccentText: Color(hex: 0xA9309A),
-            outgoingFillColors: [Color(hex: 0xE1FFC7)],
+            outgoingFill: Color(hex: 0xE1FFC7),
             outgoingStroke: Color(hex: 0x000000, alpha: 0.20),
             outgoingHighlightedFill: Color(hex: 0xBAFF93),
             outgoingText: Color(hex: 0x000000),
@@ -707,7 +686,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0x000000),
             incomingSecondaryText: Color(hex: 0x525252, alpha: 0.60),
             incomingAccentText: Color(hex: 0xA9309A),
-            outgoingFillColors: [Color(hex: 0x9A4AD6), Color(hex: 0xB5309A)],
+            outgoingFill: Color(hex: 0xA9309A),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0x8A2577),
             outgoingText: Color(hex: 0xFFFFFF),
@@ -815,7 +794,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0xFFFFFF),
             incomingSecondaryText: Color(hex: 0xFFFFFF, alpha: 0.50),
             incomingAccentText: Color(hex: 0xD860C4),
-            outgoingFillColors: [Color(hex: 0x8F45D0), Color(hex: 0xA02C8A)],
+            outgoingFill: Color(hex: 0x9A348D),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0xB05BD8),
             outgoingText: Color(hex: 0xFFFFFF),
@@ -945,7 +924,7 @@ public extension DiguesTheme {
             incomingText: Color(hex: 0xFFFFFF),
             incomingSecondaryText: Color(hex: 0x9C8499),
             incomingAccentText: Color(hex: 0xD860C4),
-            outgoingFillColors: [Color(hex: 0x7A396F), Color(hex: 0x5D2754)],
+            outgoingFill: Color(hex: 0x7A396F),
             outgoingStroke: nil,
             outgoingHighlightedFill: Color(hex: 0x8A437E),
             outgoingText: Color(hex: 0xFFFFFF),

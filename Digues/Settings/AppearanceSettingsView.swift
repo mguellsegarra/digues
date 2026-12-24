@@ -223,9 +223,6 @@ struct AccentColorPickerView: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @State private var solidDraft: Color?
-    @State private var topDraft: Color?
-    @State private var bottomDraft: Color?
-    @State private var angleDraft: Double?
     @State private var commitTask: Task<Void, Never>?
 
     private var globalConfig: AppearanceSettings {
@@ -260,8 +257,6 @@ struct AccentColorPickerView: View {
                     appearance.updateChat(chat) {
                         $0.accentId = nil
                         $0.customAccentHex = nil
-                        $0.customAccentGradientBottomHex = nil
-                        $0.customAccentGradientAngleDegrees = nil
                     }
                 }
                 DiguesHaptics.tap()
@@ -277,116 +272,27 @@ struct AccentColorPickerView: View {
         return globalConfig.effectiveAccentId
     }
 
-    private var customTopHex: UInt32? {
+    private var customHex: UInt32? {
         if chat != nil {
             return isInheritedSelected ? nil : chatStyle?.customAccentHex
         }
         return globalConfig.customAccentHex
     }
 
-    private var customBottomHex: UInt32? {
-        guard customTopHex != nil else { return nil }
-        if chat != nil {
-            return chatStyle?.customAccentGradientBottomHex
-        }
-        return globalConfig.customAccentGradientBottomHex
-    }
-
-    private var customAngleDegrees: Double? {
-        guard customTopHex != nil, customBottomHex != nil else { return nil }
-        if chat != nil {
-            return chatStyle?.customAccentGradientAngleDegrees
-        }
-        return globalConfig.customAccentGradientAngleDegrees
-    }
-
     private var isCustomSolid: Bool {
-        customTopHex != nil && customBottomHex == nil
-    }
-
-    private var isCustomGradient: Bool {
-        customTopHex != nil && customBottomHex != nil
+        customHex != nil
     }
 
     private var solidSelectionBinding: Binding<Color> {
         Binding(
             get: {
                 if let solidDraft { return solidDraft }
-                if let customTopHex, customBottomHex == nil { return Color(hex: customTopHex) }
+                if let customHex { return Color(hex: customHex) }
                 return Color(hex: activeAccentPair.deep)
             },
             set: { newColor in
                 solidDraft = newColor
-                topDraft = nil
-                bottomDraft = nil
-                angleDraft = nil
-                let hex = newColor.rgbHex
-                scheduleCommit(top: hex, bottom: nil, angle: nil)
-            }
-        )
-    }
-
-    private var topSelectionBinding: Binding<Color> {
-        Binding(
-            get: {
-                if let topDraft { return topDraft }
-                if let customTopHex, customBottomHex != nil { return Color(hex: customTopHex) }
-                return Color(hex: activeAccentPair.deep)
-            },
-            set: { newColor in
-                solidDraft = nil
-                topDraft = newColor
-                let topHex = newColor.rgbHex
-                let bottomHex =
-                    bottomDraft?.rgbHex
-                    ?? customBottomHex
-                    ?? activeAccentPair.gradientBottom
-                    ?? activeAccentPair.deep
-                let angle = angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
-                scheduleCommit(top: topHex, bottom: bottomHex, angle: angle)
-            }
-        )
-    }
-
-    private var bottomSelectionBinding: Binding<Color> {
-        Binding(
-            get: {
-                if let bottomDraft { return bottomDraft }
-                if let customBottomHex { return Color(hex: customBottomHex) }
-                return Color(hex: activeAccentPair.gradientBottom ?? activeAccentPair.deep)
-            },
-            set: { newColor in
-                solidDraft = nil
-                bottomDraft = newColor
-                let topHex =
-                    topDraft?.rgbHex
-                    ?? customTopHex
-                    ?? activeAccentPair.deep
-                let bottomHex = newColor.rgbHex
-                let angle = angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
-                scheduleCommit(top: topHex, bottom: bottomHex, angle: angle)
-            }
-        )
-    }
-
-    private var angleSelectionBinding: Binding<Double> {
-        Binding(
-            get: {
-                angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
-            },
-            set: { newAngle in
-                let rounded = newAngle.rounded()
-                angleDraft = rounded
-                let topHex =
-                    topDraft?.rgbHex
-                    ?? customTopHex
-                    ?? activeAccentPair.deep
-                let bottomHex =
-                    bottomDraft?.rgbHex
-                    ?? customBottomHex
-                    ?? activeAccentPair.gradientBottom
-                    ?? activeAccentPair.deep
-                scheduleCommit(top: topHex, bottom: bottomHex, angle: rounded)
+                scheduleCommit(hex: newColor.rgbHex)
             }
         )
     }
@@ -409,11 +315,7 @@ struct AccentColorPickerView: View {
                 AccentSections(
                     selectedAccentId: selectedAccentId,
                     isCustomSolid: isCustomSolid,
-                    isCustomGradient: isCustomGradient,
                     solidSelection: solidSelectionBinding,
-                    topSelection: topSelectionBinding,
-                    bottomSelection: bottomSelectionBinding,
-                    angleSelection: angleSelectionBinding,
                     inherited: inheritedAccent,
                     onSelectOption: { option in
                         clearDrafts()
@@ -442,12 +344,9 @@ struct AccentColorPickerView: View {
         commitTask?.cancel()
         commitTask = nil
         solidDraft = nil
-        topDraft = nil
-        bottomDraft = nil
-        angleDraft = nil
     }
 
-    private func scheduleCommit(top: UInt32, bottom: UInt32?, angle: Double?) {
+    private func scheduleCommit(hex: UInt32) {
         commitTask?.cancel()
         commitTask = Task {
             do {
@@ -456,13 +355,9 @@ struct AccentColorPickerView: View {
                 return
             }
             if let chat {
-                appearance.updateChat(chat) {
-                    $0.selectCustomAccent(top, gradientBottom: bottom, gradientAngleDegrees: angle)
-                }
+                appearance.updateChat(chat) { $0.selectCustomAccent(hex) }
             } else {
-                appearance.update {
-                    $0.selectCustomAccent(top, gradientBottom: bottom, gradientAngleDegrees: angle)
-                }
+                appearance.update { $0.selectCustomAccent(hex) }
             }
         }
     }
@@ -550,15 +445,11 @@ struct WallpaperPickerView: View {
         if let chat {
             let fallbackId = globalConfig.effectiveAccentId
             let fallbackHex = globalConfig.customAccentHex
-            let fallbackBottomHex = globalConfig.customAccentGradientBottomHex
-            let fallbackAngle = globalConfig.customAccentGradientAngleDegrees
             appearance.updateChat(chat) {
                 $0.selectWallpaperOnly(
                     choice,
                     fallbackAccentId: fallbackId,
-                    fallbackCustomHex: fallbackHex,
-                    fallbackCustomBottomHex: fallbackBottomHex,
-                    fallbackCustomAngleDegrees: fallbackAngle
+                    fallbackCustomHex: fallbackHex
                 )
             }
         } else {
@@ -594,12 +485,7 @@ private struct AccentValueRow: View {
                 .font(DiguesTypography.listRowTitle)
                 .foregroundStyle(theme.list.primaryText)
             Spacer(minLength: 8)
-            AccentSwatchCircle(
-                deep: pair.deep,
-                gradientBottom: pair.gradientBottom,
-                gradientAngleDegrees: pair.gradientAngleDegrees,
-                diameter: 20
-            )
+            AccentSwatchCircle(deep: pair.deep, diameter: 20)
             Text(verbatim: value)
                 .font(DiguesTypography.listRowTitle)
                 .foregroundStyle(theme.list.secondaryText)
@@ -657,20 +543,18 @@ private struct ThemeStrip: View {
                     }
                     .id(AppearanceSettings.defaultThemeId)
 
-                    ForEach(NewDesignWallpaperCatalog.themes) { preset in
-                        if let pair = preset.defaultAccentId.flatMap(NewDesignThemeCatalog.accentOption(id:))?.pair {
-                            ThemePill(
-                                name: preset.name,
-                                pair: pair,
-                                isSelected: selectedThemeId == preset.id
-                            ) {
-                                onSelect(preset.id)
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    proxy.scrollTo(preset.id, anchor: .center)
-                                }
+                    ForEach(NewDesignThemeCatalog.solidAccents.dropFirst()) { option in
+                        ThemePill(
+                            name: option.name,
+                            pair: option.pair,
+                            isSelected: selectedThemeId == option.id
+                        ) {
+                            onSelect(option.id)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                proxy.scrollTo(option.id, anchor: .center)
                             }
-                            .id(preset.id)
                         }
+                        .id(option.id)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -708,20 +592,8 @@ private struct ThemePill: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
                 .background {
-                    if let gradientBottom = pair.gradientBottom {
-                        let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: pair.gradientAngleDegrees)
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: pair.deep), Color(hex: gradientBottom)],
-                                    startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
-                                    endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
-                                )
-                            )
-                    } else {
-                        Capsule()
-                            .fill(Color(hex: pair.deep))
-                    }
+                    Capsule()
+                        .fill(Color(hex: pair.deep))
                 }
                 .overlay {
                     Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 1)
@@ -765,10 +637,9 @@ private struct AppearanceListStyle: ViewModifier {
     }
 }
 
-/// Live chat preview backed by real `MessageRow` views and a card-scoped viewport gradient host.
+/// Live chat preview backed by real `MessageRow` views.
 struct AppearancePreviewCard: View {
     var author = String(localized: "Bob Harris")
-    @State private var gradientHost = ViewportGradientHost()
     @State private var previewWidth: CGFloat = 358
 
     var body: some View {
@@ -786,14 +657,12 @@ struct AppearancePreviewCard: View {
         }
         .allowsHitTesting(false)
         .messageAppearance(MessageAppearanceStore.shared.appearance)
-        .environment(\.viewportGradientHost, gradientHost)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Appearance.previewHeight, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
             if width > 0 { previewWidth = width }
         }
         .background { ChatWallpaperView() }
-        .background { ViewportGradientReferenceView(host: gradientHost) }
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chat preview")
@@ -807,14 +676,13 @@ struct AppearancePreviewCard: View {
         let quoteAuthor = author.isEmpty ? String(localized: "You") : author
         let greeting = String(localized: "Good morning! 👋")
         let rows: [[String: Any]] = [
-            ["id": 1, "fromId": 1, "state": 28, "viewType": "Text", "text": greeting],
             [
-                "id": 2, "fromId": 2, "state": 16, "viewType": "Text",
+                "id": 1, "fromId": 2, "state": 16, "viewType": "Text",
                 "text": String(localized: "Do you know what time it is?"),
                 "quote": ["kind": "WithMessage", "text": greeting, "authorDisplayName": quoteAuthor],
             ],
             [
-                "id": 3, "fromId": 1, "state": 28, "viewType": "Text",
+                "id": 2, "fromId": 1, "state": 28, "viewType": "Text",
                 "text": String(localized: "It's morning in Valls 😎"),
             ],
         ]
@@ -894,43 +762,23 @@ private struct InheritedAccent {
 
 private struct AccentSwatchCircle: View {
     let deep: UInt32
-    let gradientBottom: UInt32?
-    var gradientAngleDegrees: Double = NewDesignAccentPair.defaultGradientAngleDegrees
     let diameter: CGFloat
 
     var body: some View {
-        Group {
-            if let gradientBottom {
-                let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: gradientAngleDegrees)
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: deep), Color(hex: gradientBottom)],
-                            startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
-                            endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
-                        )
-                    )
-            } else {
-                Circle()
-                    .fill(Color(hex: deep))
+        Circle()
+            .fill(Color(hex: deep))
+            .frame(width: diameter, height: diameter)
+            .overlay {
+                Circle().strokeBorder(.primary.opacity(0.12), lineWidth: 1)
             }
-        }
-        .frame(width: diameter, height: diameter)
-        .overlay {
-            Circle().strokeBorder(.primary.opacity(0.12), lineWidth: 1)
-        }
-        .accessibilityIgnoresInvertColors()
+            .accessibilityIgnoresInvertColors()
     }
 }
 
 private struct AccentSections: View {
     let selectedAccentId: String?
     let isCustomSolid: Bool
-    let isCustomGradient: Bool
     let solidSelection: Binding<Color>
-    let topSelection: Binding<Color>
-    let bottomSelection: Binding<Color>
-    let angleSelection: Binding<Double>
     let inherited: InheritedAccent?
     let onSelectOption: (NewDesignAccentOption) -> Void
 
@@ -938,13 +786,8 @@ private struct AccentSections: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var selectedSolidName: String? {
-        guard !isCustomSolid, !isCustomGradient else { return nil }
+        guard !isCustomSolid else { return nil }
         return NewDesignThemeCatalog.solidAccents.first { $0.id == selectedAccentId }.map { String(localized: $0.name) }
-    }
-
-    private var selectedGradientName: String? {
-        guard !isCustomSolid, !isCustomGradient else { return nil }
-        return NewDesignThemeCatalog.gradientAccents.first { $0.id == selectedAccentId }.map { String(localized: $0.name) }
     }
 
     var body: some View {
@@ -974,66 +817,13 @@ private struct AccentSections: View {
                     .accessibilityAddTraits(isCustomSolid ? [.isSelected] : [])
             }
         } header: {
-            sectionHeader("Solid", selectedName: selectedSolidName)
-        }
-
-        Section {
-            swatchGrid(for: NewDesignThemeCatalog.gradientAccents)
-                .listRowInsets(EdgeInsets(top: 10, leading: 9, bottom: 10, trailing: 9))
-
-            HStack(spacing: 12) {
-                Text("Custom Gradient")
-                    .font(DiguesTypography.listRowTitle)
-                    .foregroundStyle(theme.list.primaryText)
-                Spacer(minLength: 8)
-                Image(systemName: "checkmark")
-                    .font(DiguesTypography.listRowTitle)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(theme.accent)
-                    .opacity(isCustomGradient ? 1 : 0)
-                    .accessibilityHidden(true)
-                HStack(spacing: 16) {
-                    ColorPicker("Top Color", selection: topSelection, supportsOpacity: false)
-                        .labelsHidden()
-                        .accessibilityLabel(Text("Top Color"))
-                        .accessibilityAddTraits(isCustomGradient ? [.isSelected] : [])
-                    ColorPicker("Bottom Color", selection: bottomSelection, supportsOpacity: false)
-                        .labelsHidden()
-                        .accessibilityLabel(Text("Bottom Color"))
-                        .accessibilityAddTraits(isCustomGradient ? [.isSelected] : [])
+            if let selectedSolidName {
+                HStack {
+                    Spacer(minLength: 0)
+                    Text(verbatim: selectedSolidName)
                 }
             }
-
-            if isCustomGradient {
-                HStack(spacing: 12) {
-                    Text("Angle")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
-                    Slider(value: angleSelection, in: 0...360, step: 15) {
-                        Text("Angle")
-                    }
-                    .accessibilityValue("\(Int(angleSelection.wrappedValue.rounded()))°")
-                    Text("\(Int(angleSelection.wrappedValue.rounded()))°")
-                        .font(DiguesTypography.listRowTitle)
-                        .monospacedDigit()
-                        .foregroundStyle(theme.list.secondaryText)
-                        .frame(minWidth: 40, alignment: .trailing)
-                }
-            }
-        } header: {
-            sectionHeader("Gradient", selectedName: selectedGradientName)
         }
-    }
-
-    private func sectionHeader(_ title: LocalizedStringKey, selectedName: String?) -> some View {
-        HStack {
-            Text(title)
-            Spacer(minLength: 8)
-            if let selectedName {
-                Text(verbatim: selectedName)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func inheritedRow(_ inherited: InheritedAccent) -> some View {
@@ -1041,12 +831,7 @@ private struct AccentSections: View {
             inherited.onSelect()
         } label: {
             HStack(spacing: 12) {
-                AccentSwatchCircle(
-                    deep: inherited.pair.deep,
-                    gradientBottom: inherited.pair.gradientBottom,
-                    gradientAngleDegrees: inherited.pair.gradientAngleDegrees,
-                    diameter: 28
-                )
+                AccentSwatchCircle(deep: inherited.pair.deep, diameter: 28)
                 Text(verbatim: inherited.title)
                     .font(DiguesTypography.listRowTitle)
                     .foregroundStyle(theme.list.primaryText)
@@ -1094,28 +879,22 @@ private struct AccentSections: View {
     }
 
     private func swatchButton(for option: NewDesignAccentOption, minWidth: CGFloat) -> some View {
-        let isSelected = !isCustomSolid && !isCustomGradient && option.id == selectedAccentId
+        let isSelected = !isCustomSolid && option.id == selectedAccentId
         return Button {
             onSelectOption(option)
         } label: {
-            AccentSwatchCircle(
-                deep: option.deep,
-                gradientBottom: option.gradientBottom,
-                gradientAngleDegrees: option.gradientAngleDegrees,
-                diameter: 30
-            )
-            .padding(4)
-            .overlay {
-                Circle()
-                    .strokeBorder(theme.list.primaryText, lineWidth: 2)
-                    .opacity(isSelected ? 1 : 0)
-            }
-            .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
+            AccentSwatchCircle(deep: option.deep, diameter: 30)
+                .padding(4)
+                .overlay {
+                    Circle()
+                        .strokeBorder(theme.list.primaryText, lineWidth: 2)
+                        .opacity(isSelected ? 1 : 0)
+                }
+                .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(option.name))
-        .accessibilityValue(option.gradientBottom == nil ? Text("") : Text("Gradient"))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
@@ -1147,14 +926,19 @@ private struct WallpaperSections: View {
         return nil
     }
 
-    private var gridColumns: [GridItem] {
+    private var adaptiveGridColumns: [GridItem] {
+        let count = dynamicTypeSize >= .xxLarge ? 2 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
+    }
+
+    private var presetGridColumns: [GridItem] {
         let count = dynamicTypeSize >= .xxLarge ? 3 : 5
         return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
     }
 
     var body: some View {
         Section {
-            LazyVGrid(columns: gridColumns, spacing: 12) {
+            LazyVGrid(columns: adaptiveGridColumns, spacing: 12) {
                 ForEach(NewDesignWallpaperCatalog.adaptive) { preset in
                     let isSelected = selectedWallpaperId == preset.id
                     let palette = NewDesignWallpaperCatalog.palette(
@@ -1200,7 +984,7 @@ private struct WallpaperSections: View {
         }
 
         Section {
-            LazyVGrid(columns: gridColumns, spacing: 12) {
+            LazyVGrid(columns: presetGridColumns, spacing: 12) {
                 ForEach(NewDesignWallpaperCatalog.themes) { preset in
                     let isSelected = selectedWallpaperId == preset.id
                     let palette = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour)

@@ -10,10 +10,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
     /// `nil` means the theme's paired accent (or Digues Magenta when no theme wallpaper is set).
     var accentId: String?
     var customAccentHex: UInt32?
-    /// Optional bottom stop when `customAccentHex` is set, forming a custom two-stop gradient.
-    var customAccentGradientBottomHex: UInt32?
-    /// Optional angle in degrees (`180` = top to bottom) when a custom two-stop gradient is active.
-    var customAccentGradientAngleDegrees: Double?
     /// `nil` follows the default wallpaper (Default).
     var wallpaper: NewDesignWallpaperChoice?
     /// Per-conversation overrides keyed by `chatKey(accountId:chatId:)`. Local to this device.
@@ -25,17 +21,12 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         mode: NewDesignMode = .system,
         accentId: String? = nil,
         customAccentHex: UInt32? = nil,
-        customAccentGradientBottomHex: UInt32? = nil,
-        customAccentGradientAngleDegrees: Double? = nil,
         wallpaper: NewDesignWallpaperChoice? = nil,
         chatStyles: [String: NewDesignChatStyle] = [:]
     ) {
         self.mode = mode
         self.accentId = accentId
         self.customAccentHex = customAccentHex
-        self.customAccentGradientBottomHex = customAccentHex != nil ? customAccentGradientBottomHex : nil
-        self.customAccentGradientAngleDegrees =
-            (customAccentHex != nil && customAccentGradientBottomHex != nil) ? customAccentGradientAngleDegrees : nil
         self.wallpaper = wallpaper
         self.chatStyles = chatStyles
     }
@@ -53,11 +44,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
     func explicitAccentPair() -> NewDesignAccentPair? {
         if let customAccentHex {
-            return NewDesignThemeCatalog.derivedAccentPair(
-                from: customAccentHex,
-                gradientBottom: customAccentGradientBottomHex,
-                gradientAngleDegrees: customAccentGradientAngleDegrees
-            )
+            return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
         }
         if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
             return option.pair
@@ -79,7 +66,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         if effectiveAccentId == NewDesignThemeCatalog.defaultAccentOption.id {
             return Self.defaultThemeId
         }
-        return NewDesignWallpaperCatalog.themes.first { $0.defaultAccentId == effectiveAccentId }?.id
+        return effectiveAccentId
     }
 
     /// Matches a pill in a chat's Themes strip (`"default"` when inheriting from the app, else by active accent).
@@ -90,15 +77,17 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
             chatStyle.accentId
             ?? NewDesignWallpaperCatalog.defaultAccentId(for: chatStyle.wallpaper)
         guard let chatAccentId else { return Self.defaultThemeId }
-        return NewDesignWallpaperCatalog.themes.first { $0.defaultAccentId == chatAccentId }?.id
+        return chatAccentId
     }
 
     /// Selecting a theme in the hero strip applies its accent and resets the chat wallpaper to Default (`nil`).
     mutating func selectTheme(_ themeId: String?) {
-        accentId = themeId.flatMap { NewDesignWallpaperCatalog.preset(id: $0)?.defaultAccentId }
+        accentId =
+            themeId.flatMap { id in
+                NewDesignThemeCatalog.accentOption(id: id)?.id
+                    ?? NewDesignWallpaperCatalog.preset(id: id)?.defaultAccentId
+            }
         customAccentHex = nil
-        customAccentGradientBottomHex = nil
-        customAccentGradientAngleDegrees = nil
         wallpaper = nil
     }
 
@@ -126,19 +115,11 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
             && NewDesignWallpaperCatalog.defaultAccentId(for: wallpaper) == nil
         accentId = isUnpairedDefault ? nil : option.id
         customAccentHex = nil
-        customAccentGradientBottomHex = nil
-        customAccentGradientAngleDegrees = nil
     }
 
-    mutating func selectCustomAccent(
-        _ topHex: UInt32,
-        gradientBottom: UInt32? = nil,
-        gradientAngleDegrees: Double? = nil
-    ) {
+    mutating func selectCustomAccent(_ hex: UInt32) {
         accentId = nil
-        customAccentHex = topHex
-        customAccentGradientBottomHex = gradientBottom
-        customAccentGradientAngleDegrees = gradientBottom != nil ? gradientAngleDegrees : nil
+        customAccentHex = hex
     }
 
     /// What `Automatic` resolves to globally (fixed wallpaper match, else Digues Magenta).
@@ -173,9 +154,8 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
     /// Neutral app chrome tinted solely with the global accent pair so wallpapers stay scoped to chats.
     func appTheme(isDark: Bool) -> DiguesTheme {
-        let effectiveIsDark = mode == .dark || (mode == .system && isDark)
-        return NewDesignThemeFlavour.appChromeTheme(
-            isDark: effectiveIsDark,
+        NewDesignThemeFlavour.appChromeTheme(
+            flavour: resolvedFlavour(systemIsDark: isDark),
             accentPair: resolvedAccentPair()
         )
     }
@@ -249,8 +229,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         // Clean schema
-        case mode, pureBlack, accentId, customAccentHex, customAccentGradientBottomHex,
-            customAccentGradientAngleDegrees, wallpaper, chatStyles
+        case mode, accentId, customAccentHex, wallpaper, chatStyles
         // Pre-cleanup New Design schema
         case designMode, newDesign, newDesignChats, newDesignCustomColors
         // Legacy Classic schema
@@ -263,7 +242,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
         let hasCleanRootKey =
             container.contains(.mode)
-            || container.contains(.pureBlack)
             || container.contains(.accentId)
             || container.contains(.customAccentHex)
             || container.contains(.wallpaper)
@@ -271,7 +249,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
         if hasCleanRootKey {
             let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
-            let pureBlack = (try? container.decodeIfPresent(Bool.self, forKey: .pureBlack)) ?? false
             if modeRaw == "oled" {
                 self.mode = .dark
             } else {
@@ -284,18 +261,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
             }
             self.customAccentHex =
                 self.accentId == nil ? (try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)) : nil
-            self.customAccentGradientBottomHex =
-                self.customAccentHex != nil
-                ? (try? container.decodeIfPresent(UInt32.self, forKey: .customAccentGradientBottomHex)) : nil
-            self.customAccentGradientAngleDegrees =
-                (self.customAccentHex != nil && self.customAccentGradientBottomHex != nil)
-                ? (try? container.decodeIfPresent(Double.self, forKey: .customAccentGradientAngleDegrees)) : nil
-            let decodedWallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
-            if decodedWallpaper == nil, modeRaw == "oled" || pureBlack {
-                self.wallpaper = .preset(NewDesignWallpaperCatalog.pureBlackId)
-            } else {
-                self.wallpaper = decodedWallpaper
-            }
+            self.wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
             self.chatStyles = (try? container.decodeIfPresent([String: NewDesignChatStyle].self, forKey: .chatStyles)) ?? [:]
             return
         }
@@ -322,13 +288,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
             )
             self.accentId = resolvedColor.accentId
             self.customAccentHex = resolvedColor.customAccentHex
-            self.customAccentGradientBottomHex = resolvedColor.customAccentGradientBottomHex
-            self.customAccentGradientAngleDegrees = resolvedColor.customAccentGradientAngleDegrees
-            if nd.wallpaper == nil, nd.pureBlack {
-                self.wallpaper = .preset(NewDesignWallpaperCatalog.pureBlackId)
-            } else {
-                self.wallpaper = nd.wallpaper
-            }
+            self.wallpaper = nd.wallpaper
 
             var styles: [String: NewDesignChatStyle] = [:]
             for (key, raw) in legacyNewDesignChats ?? [:] {
@@ -345,8 +305,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
                 let migrated = NewDesignChatStyle(
                     accentId: chatColor.accentId,
                     customAccentHex: chatColor.customAccentHex,
-                    customAccentGradientBottomHex: chatColor.customAccentGradientBottomHex,
-                    customAccentGradientAngleDegrees: chatColor.customAccentGradientAngleDegrees,
                     wallpaper: raw.wallpaper
                 )
                 if migrated != NewDesignChatStyle() {
@@ -413,25 +371,19 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         // Global accent / custom theme color priority: messageColors -> accents -> built-in baseStyle.
         var migratedAccentId: String?
         var migratedCustomHex: UInt32?
-        var migratedCustomBottomHex: UInt32?
         let wallpaperHasPairedAccent = NewDesignWallpaperCatalog.defaultAccentId(for: migratedWallpaper) != nil
         if let colors = presetOrder.lazy.compactMap({ messageColors[prefix + $0] }).first(where: { !$0.isEmpty }) {
-            if colors.count >= 2, let top = colors.first, let bottom = colors.last, top != bottom {
-                migratedCustomHex = top
-                migratedCustomBottomHex = bottom
-            } else {
-                let target = colors[0]
-                if target == 0xA9309A || target == 0xD860C4 {
-                    if wallpaperHasPairedAccent {
-                        migratedAccentId = NewDesignThemeCatalog.defaultAccentOption.id
-                    }
-                } else if let matched = NewDesignThemeCatalog.classicAccentId(forHex: target)
-                    ?? NewDesignThemeCatalog.matchingAccentId(forLegacyHex: target)
-                {
-                    migratedAccentId = matched
-                } else {
-                    migratedCustomHex = target
+            let target = colors[0]
+            if target == 0xA9309A || target == 0xD860C4 {
+                if wallpaperHasPairedAccent {
+                    migratedAccentId = NewDesignThemeCatalog.defaultAccentOption.id
                 }
+            } else if let matched = NewDesignThemeCatalog.classicAccentId(forHex: target)
+                ?? NewDesignThemeCatalog.matchingAccentId(forLegacyHex: target)
+            {
+                migratedAccentId = matched
+            } else {
+                migratedCustomHex = target
             }
         } else if let hex = presetOrder.lazy.compactMap({ accents[prefix + $0] }).first {
             if hex == 0xA9309A || hex == 0xD860C4 {
@@ -450,7 +402,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         }
         self.accentId = migratedAccentId
         self.customAccentHex = migratedCustomHex
-        self.customAccentGradientBottomHex = migratedCustomBottomHex
 
         var styles: [String: NewDesignChatStyle] = [:]
         Self.mergeClassicChats(legacyClassicChats, into: &styles)
@@ -462,13 +413,6 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(accentId, forKey: .accentId)
         try container.encodeIfPresent(customAccentHex, forKey: .customAccentHex)
-        if customAccentHex != nil {
-            try container.encodeIfPresent(customAccentGradientBottomHex, forKey: .customAccentGradientBottomHex)
-            if customAccentGradientBottomHex != nil {
-                try container.encodeIfPresent(
-                    customAccentGradientAngleDegrees, forKey: .customAccentGradientAngleDegrees)
-            }
-        }
         try container.encodeIfPresent(wallpaper, forKey: .wallpaper)
         if !chatStyles.isEmpty {
             try container.encode(chatStyles, forKey: .chatStyles)
@@ -521,37 +465,18 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
     private struct ResolvedLegacyColor {
         var accentId: String?
         var customAccentHex: UInt32?
-        var customAccentGradientBottomHex: UInt32?
-        var customAccentGradientAngleDegrees: Double?
 
-        init(
-            accentId: String? = nil,
-            customAccentHex: UInt32? = nil,
-            customAccentGradientBottomHex: UInt32? = nil,
-            customAccentGradientAngleDegrees: Double? = nil
-        ) {
+        init(accentId: String? = nil, customAccentHex: UInt32? = nil) {
             self.accentId = accentId
             self.customAccentHex = customAccentHex
-            self.customAccentGradientBottomHex = customAccentHex != nil ? customAccentGradientBottomHex : nil
-            self.customAccentGradientAngleDegrees =
-                (customAccentHex != nil && customAccentGradientBottomHex != nil) ? customAccentGradientAngleDegrees : nil
         }
 
         init(from setting: LegacyColorOrGradientSetting) {
             switch setting {
             case .solidColor(let hex):
                 self.init(customAccentHex: hex)
-            case .gradient(let c1, let c2, let angleRadians):
-                if c1 == c2 {
-                    self.init(customAccentHex: c1)
-                } else {
-                    let degrees = angleRadians == 0 ? nil : (angleRadians * 180.0 / .pi)
-                    self.init(
-                        customAccentHex: c1,
-                        customAccentGradientBottomHex: c2,
-                        customAccentGradientAngleDegrees: degrees
-                    )
-                }
+            case .gradient(let c1, _, _):
+                self.init(customAccentHex: c1)
             }
         }
     }
@@ -670,8 +595,6 @@ enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
 struct NewDesignChatStyle: Codable, Hashable, Sendable {
     var accentId: String?
     var customAccentHex: UInt32?
-    var customAccentGradientBottomHex: UInt32?
-    var customAccentGradientAngleDegrees: Double?
     var wallpaper: NewDesignWallpaperChoice?
 
     var hasExplicitAccent: Bool {
@@ -680,11 +603,7 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
 
     func explicitAccentPair() -> NewDesignAccentPair? {
         if let customAccentHex {
-            return NewDesignThemeCatalog.derivedAccentPair(
-                from: customAccentHex,
-                gradientBottom: customAccentGradientBottomHex,
-                gradientAngleDegrees: customAccentGradientAngleDegrees
-            )
+            return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
         }
         if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
             return option.pair
@@ -693,19 +612,19 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
     }
 
     mutating func selectTheme(_ themeId: String?) {
-        accentId = themeId.flatMap { NewDesignWallpaperCatalog.preset(id: $0)?.defaultAccentId }
+        accentId =
+            themeId.flatMap { id in
+                NewDesignThemeCatalog.accentOption(id: id)?.id
+                    ?? NewDesignWallpaperCatalog.preset(id: id)?.defaultAccentId
+            }
         customAccentHex = nil
-        customAccentGradientBottomHex = nil
-        customAccentGradientAngleDegrees = nil
         wallpaper = themeId == nil ? nil : .plain
     }
 
     mutating func selectWallpaperOnly(
         _ choice: NewDesignWallpaperChoice,
         fallbackAccentId: String?,
-        fallbackCustomHex: UInt32?,
-        fallbackCustomBottomHex: UInt32? = nil,
-        fallbackCustomAngleDegrees: Double? = nil
+        fallbackCustomHex: UInt32?
     ) {
         let previousWallpaper = wallpaper
         if accentId == nil, customAccentHex == nil {
@@ -714,9 +633,6 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
             } else if NewDesignWallpaperCatalog.defaultAccentId(for: choice) != nil {
                 accentId = fallbackAccentId
                 customAccentHex = fallbackCustomHex
-                customAccentGradientBottomHex = fallbackCustomHex != nil ? fallbackCustomBottomHex : nil
-                customAccentGradientAngleDegrees =
-                    (fallbackCustomHex != nil && fallbackCustomBottomHex != nil) ? fallbackCustomAngleDegrees : nil
             }
         }
         wallpaper = choice
@@ -730,19 +646,11 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
     mutating func selectAccent(_ option: NewDesignAccentOption) {
         accentId = option.id
         customAccentHex = nil
-        customAccentGradientBottomHex = nil
-        customAccentGradientAngleDegrees = nil
     }
 
-    mutating func selectCustomAccent(
-        _ topHex: UInt32,
-        gradientBottom: UInt32? = nil,
-        gradientAngleDegrees: Double? = nil
-    ) {
+    mutating func selectCustomAccent(_ hex: UInt32) {
         accentId = nil
-        customAccentHex = topHex
-        customAccentGradientBottomHex = gradientBottom
-        customAccentGradientAngleDegrees = gradientBottom != nil ? gradientAngleDegrees : nil
+        customAccentHex = hex
     }
 }
 
@@ -823,10 +731,8 @@ private enum LegacyChatBackground: Decodable {
             default: nil
             }
         case .solid(let hex):
-            if hex == 0xFFFFFF {
+            if hex == 0xFFFFFF || hex == 0x000000 {
                 .plain
-            } else if hex == 0x000000 {
-                .preset(NewDesignWallpaperCatalog.pureBlackId)
             } else {
                 .preset(NewDesignWallpaperCatalog.nearestFixedWallpaperId(to: hex))
             }
@@ -894,7 +800,6 @@ private enum LegacyChatColorSetting: Decodable {
 
 private struct LegacyNewDesignAppearance: Decodable {
     var mode: NewDesignMode = .system
-    var pureBlack = false
     var chatColor: LegacyChatColorSetting?
     var inlineCustomColor: LegacyColorOrGradientSetting?
     var accentId: String?
@@ -904,7 +809,7 @@ private struct LegacyNewDesignAppearance: Decodable {
     var wallpaper: NewDesignWallpaperChoice?
 
     private enum CodingKeys: String, CodingKey {
-        case family, mode, pureBlack, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper, wallpaperId
+        case family, mode, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper, wallpaperId
     }
 
     init() {}
@@ -915,10 +820,8 @@ private struct LegacyNewDesignAppearance: Decodable {
         let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
         if modeRaw == "oled" {
             mode = .dark
-            pureBlack = true
         } else {
             mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
-            pureBlack = (try? container.decodeIfPresent(Bool.self, forKey: .pureBlack)) ?? false
         }
         chatColor = try? container.decodeIfPresent(LegacyChatColorSetting.self, forKey: .chatColor)
         inlineCustomColor = try? container.decodeIfPresent(LegacyColorOrGradientSetting.self, forKey: .inlineCustomColor)

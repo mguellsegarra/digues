@@ -10,7 +10,7 @@ struct AppearanceTests {
     @Test func settingsSurviveAnEncodeDecodeRoundTrip() throws {
         let settings = AppearanceSettings(
             mode: .dark,
-            accentId: "gradient-plum",
+            accentId: "purple",
             customAccentHex: nil,
             wallpaper: .preset("plum-dust"),
             chatStyles: [
@@ -256,8 +256,7 @@ struct AppearanceTests {
             """.utf8)
         let migratedGradient = try JSONDecoder().decode(AppearanceSettings.self, from: customGradient)
         #expect(migratedGradient.customAccentHex == 11_141_120)
-        #expect(migratedGradient.customAccentGradientBottomHex == 2_236_962)
-        #expect(migratedGradient.wallpaper == .preset(NewDesignWallpaperCatalog.pureBlackId))
+        #expect(migratedGradient.wallpaper == .plain)
 
         // Built-in Classic style (spring) + custom photo preserves BOTH the photo and spring's green accent.
         let springWithPhoto = Data(
