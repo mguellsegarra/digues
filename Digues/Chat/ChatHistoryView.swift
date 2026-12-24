@@ -277,6 +277,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var replyBadgeHost: UIView?
     private var crossedThreshold = false
     private weak var menu: HistoryMessageMenu?
+    private var pressedBubbleSnapshot: (messageId: Int, rect: CGRect, image: UIImage)?
     private var pressOrigin = CGPoint.zero
     private var scrubbing = false
     private var didInitialApply = false
@@ -1898,8 +1899,39 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func removeMessageMenu() {
         menuRequest += 1
+        releasePressedBubble(animated: false)
         menu?.removeFromConversation()
         menu = nil
+    }
+
+    private func releasePressedBubble(cell: HistoryMessageCell? = nil, animated: Bool) {
+        if let cell, pressedBubbleCell !== cell { return }
+        pressedBubbleSnapshot = nil
+        guard let target = pressedBubbleCell else { return }
+        pressedBubbleCell = nil
+        if animated, let frame = target.bubbleFrame {
+            ContextPressTransform.apply(progress: 0, transition: .ended(1), to: target.contentView.layer, targetRect: frame)
+        } else {
+            ContextPressTransform.resetImmediately(target.contentView.layer)
+        }
+    }
+
+    private func captureBubbleSnapshot(of cell: HistoryMessageCell) {
+        guard let messageId = cell.message?.id, var rect = cell.bubbleFrame, let window = view.window else {
+            pressedBubbleSnapshot = nil
+            return
+        }
+        rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
+        guard rect.width > 0, rect.height > 0 else {
+            pressedBubbleSnapshot = nil
+            return
+        }
+        // Captured at progress == 0 (un-squeezed) with afterScreenUpdates: false so SwiftUI corner masks and glass
+        // render identically to screen without flushing a CoreAnimation commit.
+        let image = UIGraphicsImageRenderer(bounds: rect).image { _ in
+            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+        }
+        pressedBubbleSnapshot = (messageId, rect, image)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1937,10 +1969,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return true
         }
         press.activationProgress = { [weak self] progress, transition in
-            guard let self, let cell = pressedBubbleCell, let frame = cell.bubbleFrame else { return }
+            guard let self, let cell = pressedBubbleCell else { return }
+            if case .begin = transition {
+                captureBubbleSnapshot(of: cell)
+            }
+            guard let frame = pressedBubbleSnapshot?.rect ?? cell.bubbleFrame else { return }
             ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer, targetRect: frame)
             if case .ended = transition {
                 pressedBubbleCell = nil
+                pressedBubbleSnapshot = nil
             }
         }
         press.activated = { [weak self] gesture, location in
@@ -1948,45 +1985,85 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 gesture.cancel()
                 return
             }
-            if let cell = pressedBubbleCell {
-                ContextPressTransform.resetImmediately(cell.contentView.layer)
-                pressedBubbleCell = nil
-            }
             holdBubble(at: location, gesture: gesture)
         }
     }
 
     private func holdBubble(at location: CGPoint, gesture: ContextGesture) {
-        guard let cell = bubble(at: location), let rowMessage = cell.message,
-            var rect = cell.bubbleFrame, let window = view.window
-        else { return }
-        let pressScale = ContextPressTransform.minScale(forWidth: rect.width)
-        let inCell = cell.contentView.convert(location, from: collectionView)
-        let message = cell.albumMessage(at: inCell) ?? rowMessage
-        if let url = cell.link(at: inCell) {
+        let cachedSnapshot = pressedBubbleSnapshot
+        pressedBubbleSnapshot = nil
+        guard let window = view.window else {
+            releasePressedBubble(animated: true)
+            return
+        }
+        // Hit-test bubble, album tiles and links without the squeeze transform so presses near a bubble edge still hit.
+        // Restoring `sublayerTransform` in the same non-animating transaction avoids any visible flash.
+        let heldCell = pressedBubbleCell
+        let savedTransform = heldCell?.contentView.layer.sublayerTransform
+        if let heldCell {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            heldCell.contentView.layer.sublayerTransform = CATransform3DIdentity
+        }
+        let hitCell = bubble(at: location)
+        let unclippedRect = hitCell?.bubbleFrame
+        let inCell = hitCell.map { $0.contentView.convert(location, from: collectionView) }
+        let albumHit = hitCell.flatMap { cell in inCell.flatMap { cell.albumMessage(at: $0) } }
+        let linkHit = hitCell.flatMap { cell in inCell.flatMap { cell.link(at: $0) } }
+        if let heldCell, let savedTransform {
+            heldCell.contentView.layer.sublayerTransform = savedTransform
+            CATransaction.commit()
+        }
+        guard let cell = hitCell, let rowMessage = cell.message, let unclippedRect, let inCell else {
+            releasePressedBubble(animated: true)
+            return
+        }
+        let pressScale = ContextPressTransform.minScale(forWidth: unclippedRect.width)
+        let message = albumHit ?? rowMessage
+        if let url = linkHit {
+            releasePressedBubble(animated: true)
             showLinkSheet(url, from: cell, at: inCell)
             return
         }
         // Keep the visible silhouette, including its tail. Bound the snapshot by the viewport for long messages.
-        rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
-        guard rect.width > 0, rect.height > 0 else { return }
-        // After updates, so the press squeeze that was just reset is not in the picture and it lands at full size.
-        let snapshot = UIGraphicsImageRenderer(bounds: rect).image { _ in
-            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: true)
+        let rect = unclippedRect.intersection(cell.contentView.convert(window.bounds, from: window))
+        guard rect.width > 0, rect.height > 0 else {
+            releasePressedBubble(animated: true)
+            return
+        }
+        let snapshotMatches =
+            cachedSnapshot.map {
+                $0.messageId == rowMessage.id
+                    && abs($0.rect.minX - rect.minX) < 0.5 && abs($0.rect.minY - rect.minY) < 0.5
+                    && abs($0.rect.width - rect.width) < 0.5 && abs($0.rect.height - rect.height) < 0.5
+            } ?? false
+        let snapshot: UIImage
+        if snapshotMatches, let cachedSnapshot {
+            snapshot = cachedSnapshot.image
+        } else {
+            ContextPressTransform.resetImmediately(cell.contentView.layer)
+            snapshot = UIGraphicsImageRenderer(bounds: rect).image { _ in
+                cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: true)
+            }
         }
         let source = cell.contentView.convert(rect, to: window)
         let origin = collectionView.convert(location, to: window)
         let present = { [weak self, weak cell, weak gesture] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
+            let activePressScale = self.pressedBubbleCell === cell ? pressScale : 1
             let menu = HistoryMessageMenu(
                 message: message, actions: actions, receipts: receipts, readCount: readCount, snapshot: snapshot,
-                pressScale: pressScale,
+                pressScale: activePressScale,
                 originalFrame: { [weak cell] in
                     guard let cell, cell.message?.id == rowMessage.id else { return source }
                     return cell.contentView.convert(rect, to: window)
                 },
-                setExtracted: { [weak cell] extracted in
+                setExtracted: { [weak self, weak cell] extracted in
                     guard let cell, cell.message?.id == rowMessage.id else { return }
+                    if extracted {
+                        if self?.pressedBubbleCell === cell { self?.pressedBubbleCell = nil }
+                        ContextPressTransform.resetImmediately(cell.contentView.layer)
+                    }
                     cell.setExtracted(extracted ? cell.bubbleFrame : nil)
                 })
             scrubbing = false
@@ -2017,7 +2094,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard needsReceipts else { return present([], nil) }
         // The menu waits for the read status so its status row never changes while it is open.
         let request = menuRequest
-        Task { [weak self, actions] in
+        Task { [weak self, weak cell, actions] in
             let receipts: [MessageReadReceipt]
             let readCount: Int?
             if isMultiUser {
@@ -2028,6 +2105,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 readCount = nil
             }
             guard let self, request == menuRequest, menu == nil, view.window != nil, presentedViewController == nil else {
+                if let cell { self?.releasePressedBubble(cell: cell, animated: true) }
                 return
             }
             present(receipts, readCount)

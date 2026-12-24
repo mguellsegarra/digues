@@ -28,6 +28,7 @@ final class ContextBackdropView: UIView {
         dimView.alpha = 0
         dimView.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
         addSubview(dimView)
+        ensureBlurView()
         updateDimColor()
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitHorizontalSizeClass.self]) { (view: Self, _) in
             view.updateDimColor()
@@ -74,8 +75,8 @@ final class ContextBackdropView: UIView {
         let wasVisible = isVisible
         effectView?.removeFromSuperview()
         effectView = nil
+        ensureBlurView()
         if wasVisible {
-            ensureBlurView()
             effectView?.effect = UIBlurEffect(style: .systemUltraThinMaterial)
         }
     }

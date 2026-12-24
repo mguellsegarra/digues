@@ -467,11 +467,14 @@ final class HistoryMessageMenu: UIViewController {
         actionScroll.isScrollEnabled = cardHeight < fullCardHeight
         actionScroll.contentSize = CGSize(width: cardWidth, height: fullCardHeight)
         rows.frame = CGRect(x: 0, y: 8, width: cardWidth, height: fullCardHeight - 16)
-        stripGrowsFromLeading = !incoming
+        stripIsIncoming = incoming
+        stripAnchorFraction = min(max(anchor / max(stripWidth, 1), 0), 1)
     }
 
-    /// Which end of the strip sits over the bubble; the strip unfolds from there.
-    private var stripGrowsFromLeading = false
+    /// Whether the reaction strip is anchored to the bubble's trailing edge (`incoming == true`) or leading edge.
+    private var stripIsIncoming = false
+    /// Normalized horizontal position (0...1) of the thought-bubble drops along the reaction strip.
+    private var stripAnchorFraction: CGFloat = 0.5
 
     private func place(_ view: UIView, _ rect: CGRect) {
         view.bounds = CGRect(origin: .zero, size: rect.size)
@@ -503,24 +506,24 @@ final class HistoryMessageMenu: UIViewController {
         UIApplication.shared.dismissKeyboard()
         if !reduceMotion {
             UIView.animate(
-                springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]
+                springDuration: 0.38, bounce: 0.08, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]
             ) {
                 for movingView in [self.imageView, self.card, self.stripContainer, self.smallDropContainer] {
                     movingView.transform = .identity
                 }
             }
-            let anchorX = stripGrowsFromLeading ? 0 : strip.bounds.width
+            let anchorX = stripAnchorFraction * strip.bounds.width
             let stripWidth = max(strip.bounds.width, 1)
             for subview in emojiStack.arrangedSubviews {
                 let distance = abs(subview.center.x - anchorX)
-                let delay = 0.01 + Double(distance / stripWidth) * 0.3
+                let delay = Double(distance / stripWidth) * 0.12
                 subview.layer.animateContextSpring(
-                    from: 0.01 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4, delay: delay,
-                    damping: 104)
+                    from: 0.25 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.32, delay: delay,
+                    damping: 96)
             }
         }
-        backdrop.setVisible(true, animated: true, duration: 0.2)
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
+        backdrop.setVisible(true, animated: true, duration: 0.22)
+        UIView.animate(withDuration: 0.14, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 1 }
             self.imageView.alpha = 1
         }
@@ -534,20 +537,42 @@ final class HistoryMessageMenu: UIViewController {
         didMove(toParent: host)
     }
 
-    /// Keep the panels attached to the message throughout both the lift and its return.
+    /// Keep the panels attached to the message's actual top and bottom edges throughout both the lift and its return,
+    /// even when a tall image is scaled down to fit between the reaction strip and action card.
     private func positionAtSource(scale: CGFloat = 1) {
         let source = view.convert(originalFrame(), from: view.window)
-        let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
-        imageView.transform = shift.scaledBy(
-            x: scale * source.width / max(1, imageView.bounds.width),
-            y: scale * source.height / max(1, imageView.bounds.height))
-        card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
-            .concatenating(shift)
+        let bubbleSize = imageView.bounds.size
+        let bubbleFrame = CGRect(
+            x: imageView.center.x - bubbleSize.width / 2,
+            y: imageView.center.y - bubbleSize.height / 2,
+            width: bubbleSize.width,
+            height: bubbleSize.height)
+        let sourceScaledWidth = source.width * scale
+        let sourceScaledHeight = source.height * scale
+        let sourceTop = source.midY - sourceScaledHeight / 2
+        let sourceBottom = source.midY + sourceScaledHeight / 2
+        let sourceLeading = source.midX - sourceScaledWidth / 2
+        let sourceTrailing = source.midX + sourceScaledWidth / 2
+
+        let centerShift = CGAffineTransform(
+            translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
+        imageView.transform = centerShift.scaledBy(
+            x: scale * source.width / max(1, bubbleSize.width),
+            y: scale * source.height / max(1, bubbleSize.height))
+
+        let cardShift = CGAffineTransform(
+            translationX: message.isOutgoing ? sourceTrailing - bubbleFrame.maxX : sourceLeading - bubbleFrame.minX,
+            y: sourceBottom - bubbleFrame.maxY)
+        card.transform = Self.grow(card.bounds.size, scale: 0.55, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
+            .concatenating(cardShift)
+
+        let stripShift = CGAffineTransform(
+            translationX: stripIsIncoming ? sourceTrailing - bubbleFrame.maxX : sourceLeading - bubbleFrame.minX,
+            y: sourceTop - bubbleFrame.minY)
         stripContainer.transform = Self.grow(
-            stripContainer.bounds.size, scale: 0.3,
-            anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1
-        ).concatenating(shift)
-        smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01).concatenating(shift)
+            stripContainer.bounds.size, scale: 0.55, anchorX: stripAnchorFraction, anchorY: 1
+        ).concatenating(stripShift)
+        smallDropContainer.transform = CGAffineTransform(scaleX: 0.2, y: 0.2).concatenating(stripShift)
     }
 
     /// A scale about a point given in unit coordinates of the view (0,0 top-left).
@@ -563,11 +588,15 @@ final class HistoryMessageMenu: UIViewController {
         guard !closing else { return }
         closing = true
         for control in [card, stripContainer, backdrop] { control.isUserInteractionEnabled = false }
-        let duration: TimeInterval = reaction ? 0.25 : 0.2
+        let duration: TimeInterval = reaction ? 0.26 : 0.22
         backdrop.setVisible(false, animated: true, duration: duration)
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            if Self.reducesMotion { self.imageView.alpha = 0 } else { self.positionAtSource() }
+        UIView.animate(withDuration: min(0.14, duration), delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
+        }
+        UIView.animate(
+            withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]
+        ) {
+            if Self.reducesMotion { self.imageView.alpha = 0 } else { self.positionAtSource() }
         } completion: { _ in
             guard self.isShown else { return }
             self.removeFromConversation()
