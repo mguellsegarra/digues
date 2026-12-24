@@ -466,15 +466,18 @@ struct MessageRow: View {
         case .text:
             textColumn {
                 if let preview = shownPreview {
-                    // Link preview layout: text, the block 3pt (less a pixel) under it, the date on its own line
-                    // 3pt (plus a pixel) under the block. The block takes the full column, so a preview widens the
-                    // bubble to its maximum.
-                    VStack(alignment: .leading, spacing: 0) {
-                        textView(bodyText).fixedSize(horizontal: false, vertical: true)
-                        LinkPreviewBlock(preview: preview, isOutgoing: message.isOutgoing)
-                            .padding(.top, 3 - hairline).padding(.bottom, 3 + hairline)
-                        bodyAndFooter(text: nil)
+                    // Link preview sits above the message text at an 8pt concentric inset, with the text and
+                    // inline timestamp cleanly below it.
+                    VStack(alignment: .leading, spacing: 6) {
+                        LinkPreviewBlock(
+                            preview: preview, isOutgoing: message.isOutgoing,
+                            maxWidth: max(0, maxBubbleWidth - 16 - tailGutter)
+                        )
+                        .padding(.horizontal, -4)
+                        .padding(.top, hasHeader ? 0 : 2)
+                        bodyAndFooter(text: bodyText, fillsWidth: true)
                     }
+                    .padding(.bottom, 2)
                 } else {
                     bodyAndFooter(text: bodyText, fillsWidth: false)
                 }
@@ -522,9 +525,12 @@ struct MessageRow: View {
             }
             if isForwarded { ForwardedHeaderView(isOutgoing: message.isOutgoing) }
             if let quote {
-                ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, kind == .text ? -4 : 0)
+                ReplyQuoteView(
+                    quote: quote, isOutgoing: message.isOutgoing,
+                    sharpTop: showsName || isForwarded, sharpBottom: true
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, kind == .text ? -4 : 0)
             }
         }
     }
@@ -547,7 +553,7 @@ struct MessageRow: View {
                             MessageMarkup.format(text), base: bodySize, mentions: mentions,
                             linksCommands: linksCommands, useInter: true),
                         inlineGap: metrics.timestampInlineGap,
-                        wrappedSpacing: 2,
+                        wrappedSpacing: 3,
                         baselineOffset: -1, fillsWidth: fillsWidth,
                         stretchesWhenPlaced: !fillsWidth && hasHeader
                     ) {
@@ -700,9 +706,9 @@ private struct BubbleMetrics {
 
     func textContentInsets(for direction: BubbleDirection) -> EdgeInsets {
         EdgeInsets(
-            top: 7,
+            top: 10,
             leading: 12 + (direction == .incoming ? tailGutter : 0),
-            bottom: 7,
+            bottom: 10,
             trailing: 12 + (direction == .outgoing ? tailGutter : 0)
         )
     }

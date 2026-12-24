@@ -90,9 +90,14 @@ struct ComposerStickerToggle: UIViewRepresentable {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            iconArea = CGRect(x: 0, y: 0, width: 32, height: 40)
             for icon in [keyboard, sticker] { content.addSubview(icon) }
             keyboard.alpha = 0
+        }
+
+        override func layoutSubviews() {
+            let x: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? 4 : 0
+            iconArea = CGRect(x: x, y: 0, width: 32, height: 40)
+            super.layoutSubviews()
         }
 
         /// `StickerGlyph` on its 24pt grid, tinted like the keyboard symbol.
@@ -280,9 +285,10 @@ struct ComposerExpandButton: UIViewRepresentable {
 /// paperclip.
 struct ComposerAttachButton: UIViewRepresentable {
     let enabled: Bool
+    var isEditing: Bool = false
     let color: Color
     let glassTint: Color?
-    /// When a recording was discarded; nil shows the paperclip.
+    /// When a recording was discarded; nil shows the plus.
     let discardedAt: Date?
     let reduceMotion: Bool
     let action: () -> Void
@@ -292,12 +298,14 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
         static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
+        static let cancelSymbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
         let paperclip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
         let trash = UIImageView(image: UIImage(systemName: "trash", withConfiguration: Box.symbol))
         let fadingClip = UIImageView(image: UIImage(systemName: "plus", withConfiguration: Box.symbol))
         var discardedAt: Date?
+        var isEditing = false
 
         init() {
             super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size)))
@@ -369,7 +377,14 @@ struct ComposerAttachButton: UIViewRepresentable {
         box.control.isEnabled = enabled
         box.isUserInteractionEnabled = enabled
         box.paperclip.alpha = enabled ? 1 : 0.5
-        box.control.accessibilityLabel = String(localized: "Attach")
+        if box.isEditing != isEditing {
+            box.isEditing = isEditing
+            box.paperclip.image = UIImage(
+                systemName: isEditing ? "xmark" : "plus",
+                withConfiguration: isEditing ? Box.cancelSymbol : Box.symbol)
+            box.control.setNeedsLayout()
+        }
+        box.control.accessibilityLabel = isEditing ? String(localized: "Cancel editing") : String(localized: "Attach")
         box.control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
         let activeDiscard = reduceMotion ? nil : discardedAt
         guard box.discardedAt != activeDiscard else { return }

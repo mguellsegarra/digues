@@ -11,7 +11,7 @@ struct OutsideReactionsLayout: Layout {
     static let modernTopOverlap: CGFloat = -5
     static let modernBottomGap: CGFloat = 4
     static let modernEdgeInset: CGFloat = 8
-    static let modernChipSpacing: CGFloat = 2
+    static let modernChipSpacing: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let bubble = subviews[0].sizeThatFits(proposal)

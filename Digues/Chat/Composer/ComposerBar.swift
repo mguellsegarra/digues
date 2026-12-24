@@ -157,7 +157,12 @@ struct ComposerBar: View {
         if showSend && inlineQuery != nil {
             return Self.sendSlotWidth
         }
-        return externalTrailingButton ? 0 : 40
+        return ComposerSettings.innerTrailingPadding(
+            showVoiceMessage: !externalTrailingButton && reservesVoiceSlot,
+            showDictation: showDictationButton,
+            showCamera: showCameraButton,
+            showStickers: showEmojiToggle
+        )
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
@@ -204,11 +209,15 @@ struct ComposerBar: View {
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !panelActive {
                 ComposerAttachButton(
-                    enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
-                    discardedAt: discardedAt, reduceMotion: reduceMotion
+                    enabled: true, isEditing: isEditing, color: theme.composer.inputText,
+                    glassTint: theme.chrome.glassPanelTint, discardedAt: discardedAt, reduceMotion: reduceMotion
                 ) {
                     DiguesHaptics.impact(.light)
-                    onAttach(isEditing ? "" : text)
+                    if isEditing {
+                        self.mode = nil
+                    } else {
+                        onAttach(text)
+                    }
                 }
             }
             VStack(spacing: 0) {
@@ -736,7 +745,7 @@ struct ComposerBar: View {
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
     /// The send or clear button's slot inside the card (40 + 2 × 3).
-    static let sendSlotWidth: CGFloat = 46
+    static let sendSlotWidth: CGFloat = DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
     /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
     private var trailingButtonsWidth: CGFloat {
         let inlineWidth: CGFloat = (showEmojiToggle ? 36 : 0) + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)

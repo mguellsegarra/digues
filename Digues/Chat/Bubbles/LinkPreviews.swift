@@ -28,6 +28,7 @@ extension LinkPreview {
 struct LinkPreviewBlock: View {
     let preview: LinkPreview
     let isOutgoing: Bool
+    var maxWidth: CGFloat? = nil
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -42,51 +43,58 @@ struct LinkPreviewBlock: View {
     }
 
     private var modernBody: some View {
-        let cardFill = isOutgoing ? Color.black.opacity(0.20) : theme.list.primaryText.opacity(0.06)
-        let secondary = isOutgoing ? theme.bubbles.outgoingText.opacity(0.75) : theme.list.secondaryText
-        let descriptionColor = isOutgoing ? theme.bubbles.outgoingText.opacity(0.85) : theme.list.secondaryText
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let cardFill: Color =
+            isOutgoing
+            ? Color.white.opacity(theme.isDark ? 0.48 : 0.60)
+            : (theme.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.65))
+        let titleColor: Color = isOutgoing ? Color.black.opacity(0.92) : theme.bubbles.incomingText
+        let descriptionColor: Color =
+            isOutgoing ? Color.black.opacity(0.78) : theme.bubbles.incomingText.opacity(0.75)
+        let domainColor: Color =
+            isOutgoing ? Color.black.opacity(0.65) : theme.bubbles.incomingText.opacity(0.60)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
         return Group {
             if isLargeImage, let image = preview.image {
+                let heroWidth = maxWidth ?? 290
+                let ratio = preview.imageHeight / max(1, preview.imageWidth)
+                let heroHeight = min(heroWidth, max(heroWidth * 0.5, heroWidth * ratio)).rounded(.up)
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear
-                        .aspectRatio(max(1.3, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
+                        .frame(width: maxWidth, height: heroHeight)
+                        .frame(maxWidth: .infinity)
                         .overlay { Image(uiImage: image).resizable().scaledToFill() }
                         .clipped()
-                    modernMetadata(secondary: secondary, descriptionColor: descriptionColor)
+                    modernMetadata(titleColor: titleColor, descriptionColor: descriptionColor, domainColor: domainColor)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                 }
             } else {
                 HStack(alignment: .center, spacing: 10) {
-                    modernMetadata(secondary: secondary, descriptionColor: descriptionColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let image = preview.image {
                         Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: 52, height: 52)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
+                    modernMetadata(titleColor: titleColor, descriptionColor: descriptionColor, domainColor: domainColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(10)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: maxWidth, alignment: .leading)
+        .frame(maxWidth: maxWidth == nil ? .infinity : nil, alignment: .leading)
         .background(cardFill)
         .clipShape(shape)
         .contentShape(shape)
     }
 
-    private func modernMetadata(secondary: Color, descriptionColor: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(preview.site)
-                .font(DiguesFont(size: 12))
-                .foregroundStyle(secondary)
-                .lineLimit(1)
+    private func modernMetadata(titleColor: Color, descriptionColor: Color, domainColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             if let title = preview.title {
                 Text(title)
-                    .font(DiguesFont(size: 15, weight: .bold))
-                    .foregroundStyle(text)
+                    .font(DiguesFont(size: 15, weight: .semibold))
+                    .foregroundStyle(titleColor)
                     .lineLimit(2)
             }
             if let description = preview.description {
@@ -95,6 +103,10 @@ struct LinkPreviewBlock: View {
                     .foregroundStyle(descriptionColor)
                     .lineLimit(2)
             }
+            Text(preview.site)
+                .font(DiguesFont(size: 12))
+                .foregroundStyle(domainColor)
+                .lineLimit(1)
         }
     }
 }

@@ -160,8 +160,8 @@ struct BubbleLayoutTests {
     @Test func outsideReactionsWrapAtTheBubbleWidth() {
         let chip = CGSize(width: 50, height: 30)
         let r = OutsideReactionsLayout.pack([chip, chip, chip], width: 115)
-        #expect(r.positions == [CGPoint(x: 0, y: 0), CGPoint(x: 52, y: 0), CGPoint(x: 0, y: 32)])
-        #expect(r.height == 62)
+        #expect(r.positions == [CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0), CGPoint(x: 0, y: 30)])
+        #expect(r.height == 60)
         #expect(OutsideReactionsLayout.pack([], width: 115).height == 0)
     }
 

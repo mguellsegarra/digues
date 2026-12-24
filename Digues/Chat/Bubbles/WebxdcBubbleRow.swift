@@ -125,7 +125,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
                     stickerPackIcon.frame(width: 56, height: 56).accessibilityHidden(true)
                 } else {
                     WebxdcIcon(
-                        image: WebxdcStore.shared.icon(accountId: actions.accountId, messageId: message.id), name: title, size: 56
+                        image: WebxdcStore.shared.icon(accountId: actions.accountId, messageId: message.id), name: title,
+                        size: 56,
+                        isOutgoing: isOutgoing
                     )
                 }
                 VStack(alignment: .leading, spacing: 2) {

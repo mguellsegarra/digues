@@ -61,7 +61,7 @@ extension DiguesMetrics {
         public static let buttonSize: CGFloat = 40
         public static let pillCornerRadius: CGFloat = 20
         public static let horizontalEdgeInset: CGFloat = 12
-        public static let elementGap: CGFloat = 6
+        public static let elementGap: CGFloat = 10
         public static let actionBarSideInset: CGFloat = 16
         public static let actionBarButtonHeight: CGFloat = 44
         public static let readOnlyBarHeight: CGFloat = 40

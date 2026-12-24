@@ -100,10 +100,12 @@ struct WebxdcIcon: View {
     let image: UIImage?
     let name: String
     let size: CGFloat
+    var isOutgoing = false
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
+        let placeholderTint = isOutgoing ? Color.white : theme.list.secondaryText
         Group {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -111,9 +113,9 @@ struct WebxdcIcon: View {
                 Text(String(name.first.map { String($0).uppercased() } ?? "")).font(
                     DiguesInterFont.font(size: size * 0.45, weight: .semibold)
                 )
-                .foregroundStyle(theme.list.secondaryText)
+                .foregroundStyle(placeholderTint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.list.secondaryText.opacity(0.15))
+                .background(placeholderTint.opacity(isOutgoing ? 0.22 : 0.15))
             }
         }
         .frame(width: size, height: size)

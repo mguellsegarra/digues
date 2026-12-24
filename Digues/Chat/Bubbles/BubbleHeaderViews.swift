@@ -5,6 +5,8 @@ import SwiftUI
 struct ReplyQuoteView: View {
     let quote: MessageQuote
     let isOutgoing: Bool
+    var sharpTop = false
+    var sharpBottom = true
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
@@ -18,7 +20,15 @@ struct ReplyQuoteView: View {
     }
 
     private var modernBody: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let topR: CGFloat = sharpTop ? 4 : 10
+        let bottomR: CGFloat = sharpBottom ? 4 : 10
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: topR,
+            bottomLeadingRadius: bottomR,
+            bottomTrailingRadius: bottomR,
+            topTrailingRadius: topR,
+            style: .continuous
+        )
         let stripeColor: Color =
             isOutgoing
             ? Color.white.opacity(0.80)
@@ -152,11 +162,19 @@ struct ReactionChip: View {
 
     private func modernBody(avatars: [ContactInfo]?) -> some View {
         let cutoutColor = theme.wallpaper.baseBackground
-        let pillFill =
-            reaction.isFromSelf
-            ? theme.accentFill
-            : theme.bubbles.incomingFill
-        return HStack(spacing: avatars == nil ? 3 : 4) {
+        let pillFill: Color =
+            if reaction.isFromSelf {
+                theme.isDark ? Color(hex: 0x5E5E66) : Color(hex: 0xB9B9BF)
+            } else {
+                theme.isDark ? Color(hex: 0x242426) : Color(hex: 0xEFEFF1)
+            }
+        let countColor: Color =
+            if reaction.isFromSelf {
+                theme.isDark ? Color(hex: 0xE5E5EA) : Color(hex: 0x1B1B1D)
+            } else {
+                theme.list.secondaryText
+            }
+        return HStack(spacing: avatars == nil ? 2 : 4) {
             Text(reaction.emoji)
                 .font(.system(size: 14))
                 .fixedSize()
@@ -165,13 +183,13 @@ struct ReactionChip: View {
                 avatarStack(avatars, size: Self.modernAvatarSize, step: Self.modernAvatarStep)
             } else if reaction.count > 1 {
                 Text(BubbleFormat.compactCount(Int(reaction.count)))
-                    .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
-                    .foregroundStyle(reaction.isFromSelf ? Color.white : theme.list.primaryText)
+                    .font(DiguesFont(size: 12, weight: .bold, monospacedDigit: true))
+                    .foregroundStyle(countColor)
             }
         }
-        .padding(.leading, reaction.count > 1 || avatars != nil ? 8 : 6)
-        .padding(.trailing, avatars != nil ? 4 : (reaction.count > 1 ? 8 : 6))
-        .frame(minWidth: 28, minHeight: 24)
+        .padding(.leading, 7)
+        .padding(.trailing, avatars != nil ? 4 : 7)
+        .frame(minHeight: 24)
         .background {
             Capsule()
                 .fill(cutoutColor)
