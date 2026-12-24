@@ -538,7 +538,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
         titleLabel.font = DiguesInterFont.uiFont(size: titleSize, weight: .medium)
         previewLabel.font = DiguesInterFont.uiFont(size: previewSize, weight: .regular, italic: italicPreview)
         timeLabel.font = DiguesInterFont.uiFont(size: timeSize, weight: .regular)
-        unreadBadge.font = DiguesInterFont.uiFont(size: 12, weight: .semibold, monospacedDigit: true)
+        unreadBadge.font = DiguesInterFont.uiFont(size: 12, weight: .semibold)
         requestBadge.font = DiguesInterFont.uiFont(size: 11, weight: .semibold)
         avatarInitials.font = DiguesInterFont.uiFont(size: 21, weight: .semibold)
     }

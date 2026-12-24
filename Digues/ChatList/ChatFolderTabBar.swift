@@ -411,7 +411,7 @@ private final class FolderTabCellView: UIControl {
         badgeBackground.isHidden = true
         addSubview(badgeBackground)
 
-        badgeLabel.font = DiguesInterFont.uiFont(size: 12, weight: .semibold, monospacedDigit: true)
+        badgeLabel.font = DiguesInterFont.uiFont(size: 12, weight: .semibold)
         badgeLabel.textAlignment = .center
         badgeLabel.isUserInteractionEnabled = false
         badgeBackground.addSubview(badgeLabel)

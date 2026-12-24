@@ -361,8 +361,8 @@ public enum DiguesTypography {
     public static let chatListPreview = DiguesFont(size: 15)
     public static let chatListServicePreview = DiguesFont(size: 15, italic: true)
     public static let chatListTimestamp = DiguesFont(size: 14)
-    public static let unreadBadge: Font = DiguesInterFont.font(size: 12, weight: .semibold, monospacedDigit: true)
-    public static let scrollBadge: Font = DiguesInterFont.font(size: 13, weight: .regular, monospacedDigit: true)
+    public static let unreadBadge: Font = DiguesInterFont.font(size: 12, weight: .semibold)
+    public static let scrollBadge: Font = DiguesInterFont.font(size: 13, weight: .regular)
     public static let swipeActionLabel: Font = DiguesInterFont.font(size: 11, weight: .regular)
 
     // MARK: Lists, Settings, Contacts & Onboarding
