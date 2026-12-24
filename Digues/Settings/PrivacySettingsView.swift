@@ -17,10 +17,13 @@ struct PrivacySettingsView: View {
     @Environment(\.diguesTheme) private var theme
 
     @Environment(AppModel.self) private var model
+    private let screenshotBlocking = ScreenshotBlockingManager.shared
     @State private var editingFilter = false
     @State private var filterURL = ""
     @State private var filterError: String?
     @State private var download: Task<Void, Never>?
+    @State private var confirmingDisableScreenshots = false
+    @State private var showingAppSwitcherLockedInfo = false
 
     var body: some View {
         List {
@@ -37,10 +40,10 @@ struct PrivacySettingsView: View {
                     }
                 }
                 Section {
-                    Toggle(isOn: $hidesInAppSwitcher) {
-                        SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
-                    }
-                    .tint(theme.list.switchOn)
+                    hideInAppSwitcherRow
+                    blockScreenshotsRow
+                }
+                Section {
                     Toggle(isOn: $relayCalls) {
                         SettingsRowText(
                             "Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
@@ -124,12 +127,76 @@ struct PrivacySettingsView: View {
         } message: {
             Text("Enter a filter list URL, or clear it to use the built-in rules")
         }
+        .confirmationDialog(
+            "Allow Screenshots?", isPresented: $confirmingDisableScreenshots, titleVisibility: .visible
+        ) {
+            Button("Allow Screenshots", role: .destructive) {
+                screenshotBlocking.setPreference(.doNotBlockScreenshots)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "If allowed, screenshots can be taken in Digues and the app will appear in the App Switcher unless hidden separately."
+            )
+        }
+        .alert("Block Screenshots is On", isPresented: $showingAppSwitcherLockedInfo) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(
+                "To protect your privacy, your screen is always hidden in the App Switcher when Block Screenshots is on. Turning off Block Screenshots will unlock this setting."
+            )
+        }
         .onDisappear { download?.cancel() }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)
         .navigationTitle("Privacy and Security")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var hideInAppSwitcherRow: some View {
+        let locked = screenshotBlocking.isBlockingScreenshots
+        return Toggle(
+            isOn: Binding(
+                get: { locked || hidesInAppSwitcher },
+                set: { if !locked { hidesInAppSwitcher = $0 } }
+            )
+        ) {
+            SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
+        }
+        .tint(theme.list.switchOn)
+        .disabled(locked)
+        .overlay {
+            if locked {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { showingAppSwitcherLockedInfo = true }
+            }
+        }
+    }
+
+    private var blockScreenshotsRow: some View {
+        let isBlocking = screenshotBlocking.isBlockingScreenshots
+        let isPaused = screenshotBlocking.preference == .doNotBlockScreenshotsForTenMinutes
+        return Toggle(
+            isOn: Binding(
+                get: { isBlocking },
+                set: { on in
+                    if on {
+                        screenshotBlocking.setPreference(.blockScreenshots)
+                    } else {
+                        confirmingDisableScreenshots = true
+                    }
+                }
+            )
+        ) {
+            SettingsRowText(
+                "Block Screenshots",
+                detail: isPaused
+                    ? "Off for 10 Minutes"
+                    : "Prevent screenshots and screen recordings in Digues. This also hides your chats in the App Switcher.")
+        }
+        .tint(theme.list.switchOn)
     }
 
     /// Which rules clean pasted and received links; the spinner takes the value's place while a list downloads.

@@ -462,6 +462,16 @@ nonisolated enum SettingsSearchEngine {
         )
         items.append(
             SettingsSearchItem(
+                id: "privacy/block-screenshots",
+                title: String(localized: "Block Screenshots"),
+                alternate: ["screenshot", "screen recording", "capture", "privacy"],
+                icon: .privacy,
+                breadcrumbs: [privacyTitle],
+                action: .privacy
+            )
+        )
+        items.append(
+            SettingsSearchItem(
                 id: "privacy/relay-calls",
                 title: String(localized: "Always Relay Calls"),
                 alternate: ["ip", "turn", "voice", "video", "calls"],
