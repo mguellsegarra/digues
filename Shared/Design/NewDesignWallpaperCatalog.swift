@@ -15,6 +15,7 @@ struct NewDesignWallpaperPreset: Identifiable, Sendable {
     let style: Style
     let lightColors: [UInt32]
     let darkColors: [UInt32]
+    let defaultAccentId: String?
 
     init(
         id: String,
@@ -22,7 +23,8 @@ struct NewDesignWallpaperPreset: Identifiable, Sendable {
         isAdaptive: Bool,
         style: Style,
         lightColors: [UInt32] = [],
-        darkColors: [UInt32] = []
+        darkColors: [UInt32] = [],
+        defaultAccentId: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -30,6 +32,7 @@ struct NewDesignWallpaperPreset: Identifiable, Sendable {
         self.style = style
         self.lightColors = lightColors
         self.darkColors = darkColors
+        self.defaultAccentId = defaultAccentId
     }
 
     func colors(isDark: Bool) -> [UInt32] {
@@ -53,34 +56,44 @@ enum NewDesignWallpaperCatalog {
         .init(id: themeSolidId, name: "Solid", isAdaptive: true, style: .solidTint),
         .init(
             id: "warm-sand", name: "Sand", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF5ECDC, 0xE6D7BC], darkColors: [0x2B241B, 0x1A1610]),
+            lightColors: [0xF5ECDC, 0xE6D7BC], darkColors: [0x2B241B, 0x1A1610],
+            defaultAccentId: "gradient-sand"),
         .init(
             id: "ochre-dust", name: "Ochre", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xFBF1D4, 0xEEDBA8], darkColors: [0x362B16, 0x1E180C]),
+            lightColors: [0xFBF1D4, 0xEEDBA8], darkColors: [0x362B16, 0x1E180C],
+            defaultAccentId: "amber"),
         .init(
             id: "terracotta-dust", name: "Terracotta", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xFAE8E2, 0xEED0C5], darkColors: [0x38201B, 0x201210]),
+            lightColors: [0xFAE8E2, 0xEED0C5], darkColors: [0x38201B, 0x201210],
+            defaultAccentId: "gradient-terracotta"),
         .init(
             id: "rose-dust", name: "Rose", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF9E9EE, 0xEED3DC], darkColors: [0x351E28, 0x1E1117]),
+            lightColors: [0xF9E9EE, 0xEED3DC], darkColors: [0x351E28, 0x1E1117],
+            defaultAccentId: "gradient-rose"),
         .init(
             id: "plum-dust", name: "Plum", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF0E8F9, 0xDFD0F0], darkColors: [0x281D36, 0x16101F]),
+            lightColors: [0xF0E8F9, 0xDFD0F0], darkColors: [0x281D36, 0x16101F],
+            defaultAccentId: "gradient-plum"),
         .init(
             id: "cobalt-slate", name: "Slate", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE8F0FC, 0xD3E1F8], darkColors: [0x1B2742, 0x0F1729]),
+            lightColors: [0xE8F0FC, 0xD3E1F8], darkColors: [0x1B2742, 0x0F1729],
+            defaultAccentId: "gradient-slate"),
         .init(
             id: "ocean-mist", name: "Ocean", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE4F3F5, 0xCCE6EA], darkColors: [0x152E35, 0x0C1C21]),
+            lightColors: [0xE4F3F5, 0xCCE6EA], darkColors: [0x152E35, 0x0C1C21],
+            defaultAccentId: "gradient-ocean"),
         .init(
             id: "sage-dust", name: "Sage", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE7F3EC, 0xD3E8DC], darkColors: [0x1D2F27, 0x111D18]),
+            lightColors: [0xE7F3EC, 0xD3E8DC], darkColors: [0x1D2F27, 0x111D18],
+            defaultAccentId: "gradient-sage"),
         .init(
             id: "graphite-chrome", name: "Graphite", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF1F2F6, 0xD9DDE6], darkColors: [0x292C34, 0x141519]),
+            lightColors: [0xF1F2F6, 0xD9DDE6], darkColors: [0x292C34, 0x141519],
+            defaultAccentId: "indigo"),
         .init(
             id: "synthwave-dusk", name: "Synthwave", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xECE4FA, 0xD3EDEF], darkColors: [0x2C1B4A, 0x0C2430]),
+            lightColors: [0xECE4FA, 0xD3EDEF], darkColors: [0x2C1B4A, 0x0C2430],
+            defaultAccentId: "gradient-synthwave"),
     ]
 
     private static let byId: [String: NewDesignWallpaperPreset] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
@@ -95,6 +108,11 @@ enum NewDesignWallpaperCatalog {
 
     static func preset(id: String) -> NewDesignWallpaperPreset? {
         byId[canonicalId(id)]
+    }
+
+    static func defaultAccentId(for choice: NewDesignWallpaperChoice?) -> String? {
+        guard case .preset(let id) = choice else { return nil }
+        return preset(id: id)?.defaultAccentId
     }
 
     static func defaultWallpaperId(for flavour: NewDesignThemeFlavour) -> String {

@@ -396,6 +396,124 @@ struct NewDesignThemeTests {
         #expect(chatTheme.bubbles.outgoingFillColors.map(\.rgbHex) == [0xA42BC2, 0x067185])
     }
 
+    @Test(arguments: NewDesignThemeFlavour.allCases)
+    func everyFixedWallpaperDefaultAccentExistsAndMeetsWCAGAA(flavour: NewDesignThemeFlavour) throws {
+        let fixedPresets = NewDesignWallpaperCatalog.all.filter { !$0.isAdaptive }
+        #expect(fixedPresets.count == 10)
+        for preset in fixedPresets {
+            let accentId = try #require(preset.defaultAccentId, "Missing defaultAccentId for \(preset.id)")
+            let option = try #require(NewDesignThemeCatalog.accentOption(id: accentId))
+            let wallpaper = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour, accentDeep: option.deep)
+            let theme = flavour.theme(accentPair: option.pair, wallpaper: wallpaper)
+            for stop in theme.bubbles.outgoingFillColors.map(\.rgbHex) {
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, stop) >= 5.5)
+            }
+            let bg = theme.bubbles.incomingFill.rgbHex
+            #expect(NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingAccentText.rgbHex, bg) >= 4.5)
+            #expect(NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingSecondaryText.rgbHex, bg) >= 4.5)
+            for color in theme.bubbles.groupAuthorPalette {
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(color.rgbHex, bg) >= 4.5)
+            }
+        }
+
+        for adaptive in NewDesignWallpaperCatalog.all where adaptive.isAdaptive {
+            #expect(adaptive.defaultAccentId == nil)
+            #expect(NewDesignWallpaperCatalog.defaultAccentId(for: .preset(adaptive.id)) == nil)
+        }
+        #expect(NewDesignWallpaperCatalog.defaultAccentId(for: nil) == nil)
+        #expect(NewDesignWallpaperCatalog.defaultAccentId(for: .plain) == nil)
+        #expect(NewDesignWallpaperCatalog.defaultAccentId(for: .photo(file: "a.jpg", blurred: false, dimmed: false)) == nil)
+    }
+
+    @Test func automaticAccentPriorityChain() throws {
+        let chatKey = AppearanceSettings.chatKey(accountId: 1, chatId: 12)
+        var settings = AppearanceSettings()
+        settings.designMode = .modern
+
+        func expectedFill(_ id: String) throws -> [UInt32] {
+            let pair = try #require(NewDesignThemeCatalog.accentOption(id: id)?.pair)
+            return pair.bubbleFillColors.map(\.rgbHex)
+        }
+
+        // 5. Default when accent and wallpaper are unset -> Magenta.
+        #expect(try settings.chatTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex) == expectedFill("magenta"))
+        #expect(try settings.appTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex) == expectedFill("magenta"))
+
+        // 4. Global fixed wallpaper with Automatic accent -> matches wallpaper on both chat and app chrome.
+        settings.newDesign = NewDesignAppearance(mode: .dark, wallpaper: .preset("ocean-mist"))
+        #expect(
+            try settings.chatTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-ocean"))
+        #expect(
+            try settings.appTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-ocean"))
+
+        // Retired aliases resolve through canonicalId.
+        settings.newDesign?.wallpaper = .preset("neon-cyan")
+        #expect(
+            try settings.chatTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-ocean"))
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(wallpaper: .preset("midnight-neon"))]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-plum"))
+
+        // 3. Explicit global Magenta stays Magenta over a fixed wallpaper instead of falling back to Automatic.
+        settings.newDesign = NewDesignAppearance(mode: .dark, accentId: "magenta", wallpaper: .preset("ocean-mist"))
+        settings.newDesignChats = nil
+        #expect(try settings.chatTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex) == expectedFill("magenta"))
+        #expect(try settings.appTheme(isDark: true).bubbles.outgoingFillColors.map(\.rgbHex) == expectedFill("magenta"))
+
+        // 2. Per-chat fixed wallpaper with Automatic chat accent overrides global explicit accent.
+        settings.newDesign = NewDesignAppearance(mode: .dark, accentId: "amber")
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(wallpaper: .preset("warm-sand"))]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-sand"))
+
+        // Per-chat plain/photo with Automatic chat accent falls back to global explicit accent.
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(wallpaper: .plain)]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("amber"))
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(wallpaper: .photo(file: "p.jpg", blurred: false, dimmed: false))]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("amber"))
+
+        // When global is also Automatic over a fixed wallpaper, per-chat plain falls back to global wallpaper match.
+        settings.newDesign = NewDesignAppearance(mode: .dark, wallpaper: .preset("ocean-mist"))
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(wallpaper: .plain)]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("gradient-ocean"))
+
+        // 1. Per-chat explicit accent overrides per-chat fixed wallpaper.
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(accentId: "rose", wallpaper: .preset("warm-sand"))]
+        #expect(
+            try settings.chatTheme(isDark: true, chat: chatKey).bubbles.outgoingFillColors.map(\.rgbHex)
+                == expectedFill("rose"))
+    }
+
+    @Test func viewportGradientPointsMath() {
+        let topBubble = ViewportGradientUIView.gradientPoints(localTopY: -150, localBottomY: 702, boundsHeight: 40)
+        #expect(topBubble.start == CGPoint(x: 0.5, y: -3.75))
+        #expect(topBubble.end == CGPoint(x: 0.5, y: 17.55))
+
+        let bottomBubble = ViewportGradientUIView.gradientPoints(localTopY: -650, localBottomY: 202, boundsHeight: 40)
+        #expect(bottomBubble.start == CGPoint(x: 0.5, y: -16.25))
+        #expect(bottomBubble.end == CGPoint(x: 0.5, y: 5.05))
+        #expect(bottomBubble.start.y < topBubble.start.y)
+
+        let zeroHeight = ViewportGradientUIView.gradientPoints(localTopY: 0, localBottomY: 800, boundsHeight: 0)
+        #expect(zeroHeight.start == CGPoint(x: 0.5, y: 0))
+        #expect(zeroHeight.end == CGPoint(x: 0.5, y: 1))
+
+        let degenerateViewport = ViewportGradientUIView.gradientPoints(localTopY: 10, localBottomY: 10.5, boundsHeight: 40)
+        #expect(degenerateViewport.start == CGPoint(x: 0.5, y: 0))
+        #expect(degenerateViewport.end == CGPoint(x: 0.5, y: 1))
+    }
+
     private func makeSolidImage(color: UIColor) throws -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8))
         return renderer.image { ctx in

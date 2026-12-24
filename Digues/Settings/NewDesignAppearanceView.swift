@@ -72,17 +72,26 @@ struct NewDesignAppearanceView: View {
 
             Section {
                 NewDesignAccentRow(
-                    selectedAccentId: config.customAccentHex == nil
-                        ? (config.accentId ?? NewDesignThemeCatalog.defaultAccentOption.id) : nil,
+                    isAutoSelected: !config.hasExplicitAccent,
+                    autoAccentPair: config.globalAutoAccentPair(),
+                    selectedAccentId: config.customAccentHex == nil ? config.accentId : nil,
                     customHex: config.customAccentHex,
                     pickerSeedHex: activeAccentPair.deep,
                     ringColor: theme.list.primaryText,
                     resetRevision: resetRevision,
-                    onSelectOption: { option in
-                        let defaultId = NewDesignThemeCatalog.defaultAccentOption.id
+                    onSelectAuto: {
                         withAnimation(.easeInOut(duration: 0.22)) {
                             appearance.updateNewDesign {
-                                $0.accentId = option.id == defaultId ? nil : option.id
+                                $0.accentId = nil
+                                $0.customAccentHex = nil
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    },
+                    onSelectOption: { option in
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateNewDesign {
+                                $0.accentId = option.id
                                 $0.customAccentHex = nil
                             }
                         }
@@ -174,16 +183,24 @@ struct NewDesignChatThemeView: View {
         appearance.settings.resolvedNewDesign
     }
 
-    private var effective: NewDesignAppearance {
-        globalConfig.applying(appearance.settings.newDesignChats?[chat])
+    private var chatStyle: NewDesignChatStyle? {
+        appearance.settings.newDesignChats?[chat]
+    }
+
+    private var effectiveWallpaper: NewDesignWallpaperChoice? {
+        chatStyle?.wallpaper ?? globalConfig.wallpaper
     }
 
     private var activeFlavour: NewDesignThemeFlavour {
-        effective.resolvedFlavour(systemIsDark: colorScheme == .dark)
+        globalConfig.resolvedFlavour(systemIsDark: colorScheme == .dark)
+    }
+
+    private var autoAccentPair: NewDesignAccentPair {
+        globalConfig.chatAutoAccentPair(for: chatStyle)
     }
 
     private var activeAccentPair: NewDesignAccentPair {
-        effective.resolvedAccentPair()
+        globalConfig.resolvedChatAccentPair(for: chatStyle)
     }
 
     var body: some View {
@@ -198,12 +215,22 @@ struct NewDesignChatThemeView: View {
 
             Section {
                 NewDesignAccentRow(
-                    selectedAccentId: effective.customAccentHex == nil
-                        ? (effective.accentId ?? NewDesignThemeCatalog.defaultAccentOption.id) : nil,
-                    customHex: effective.customAccentHex,
+                    isAutoSelected: !(chatStyle?.hasExplicitAccent ?? false),
+                    autoAccentPair: autoAccentPair,
+                    selectedAccentId: chatStyle?.customAccentHex == nil ? chatStyle?.accentId : nil,
+                    customHex: chatStyle?.customAccentHex,
                     pickerSeedHex: activeAccentPair.deep,
                     ringColor: theme.list.primaryText,
                     resetRevision: resetRevision,
+                    onSelectAuto: {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateNewDesignChat(chat) {
+                                $0.accentId = nil
+                                $0.customAccentHex = nil
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    },
                     onSelectOption: { option in
                         withAnimation(.easeInOut(duration: 0.22)) {
                             appearance.updateNewDesignChat(chat) {
@@ -226,7 +253,7 @@ struct NewDesignChatThemeView: View {
             }
 
             NewDesignWallpaperSection(
-                wallpaper: effective.wallpaper,
+                wallpaper: effectiveWallpaper,
                 flavour: activeFlavour,
                 accentDeep: activeAccentPair.deep,
                 selectionBorder: theme.accent,
@@ -335,11 +362,14 @@ private struct NewDesignPhotoImportModifier: ViewModifier {
 }
 
 private struct NewDesignAccentRow: View {
+    let isAutoSelected: Bool
+    let autoAccentPair: NewDesignAccentPair
     let selectedAccentId: String?
     let customHex: UInt32?
     let pickerSeedHex: UInt32
     let ringColor: Color
     let resetRevision: Int
+    let onSelectAuto: () -> Void
     let onSelectOption: (NewDesignAccentOption) -> Void
     let onCommitCustomHex: (UInt32) -> Void
 
@@ -352,6 +382,7 @@ private struct NewDesignAccentRow: View {
             HStack(spacing: 8) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
+                        autoSwatchButton
                         ForEach(NewDesignThemeCatalog.solidAccents) { option in
                             swatchButton(for: option)
                         }
@@ -386,7 +417,7 @@ private struct NewDesignAccentRow: View {
                 .labelsHidden()
                 .frame(width: 44, height: 44)
                 .overlay {
-                    if customHex != nil {
+                    if !isAutoSelected && customHex != nil {
                         Circle()
                             .strokeBorder(ringColor, lineWidth: 2)
                             .frame(width: 38, height: 38)
@@ -426,8 +457,51 @@ private struct NewDesignAccentRow: View {
         }
     }
 
+    private var autoSwatchButton: some View {
+        Button {
+            commitTask?.cancel()
+            commitTask = nil
+            draftCustomColor = Color(hex: autoAccentPair.deep)
+            onSelectAuto()
+        } label: {
+            Text("Automatic")
+                .font(DiguesTypography.listSectionHeaderBold)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .background {
+                    if let gradientBottom = autoAccentPair.gradientBottom {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(hex: autoAccentPair.deep), Color(hex: gradientBottom)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    } else {
+                        Capsule()
+                            .fill(Color(hex: autoAccentPair.deep))
+                    }
+                }
+                .padding(4)
+                .overlay {
+                    if isAutoSelected {
+                        Capsule().strokeBorder(ringColor, lineWidth: 2)
+                    }
+                }
+                .padding(.horizontal, 3)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Automatic"))
+        .accessibilityAddTraits(isAutoSelected ? [.isSelected] : [])
+    }
+
     private func swatchButton(for option: NewDesignAccentOption) -> some View {
-        let isSelected = customHex == nil && option.id == selectedAccentId
+        let isSelected = !isAutoSelected && customHex == nil && option.id == selectedAccentId
         return Button {
             commitTask?.cancel()
             commitTask = nil

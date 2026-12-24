@@ -175,12 +175,14 @@ struct AppearanceSettings: Codable, Hashable {
         photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
         guard usesNewDesign else { return theme(preset(isDark: isDark), chat: chat, photo: photo) }
-        let effective = resolvedNewDesign.applying(chat.flatMap { newDesignChats?[$0] })
-        let flavour = effective.resolvedFlavour(systemIsDark: isDark)
-        let accentPair = effective.resolvedAccentPair()
+        let base = resolvedNewDesign
+        let chatStyle = chat.flatMap { newDesignChats?[$0] }
+        let flavour = base.resolvedFlavour(systemIsDark: isDark)
+        let accentPair = chat == nil ? base.resolvedAccentPair() : base.resolvedChatAccentPair(for: chatStyle)
+        let effectiveWallpaper = chatStyle?.wallpaper ?? base.wallpaper
         let defaultWallpaperId = NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
         let wallpaper: DiguesTheme.WallpaperPalette
-        switch effective.wallpaper {
+        switch effectiveWallpaper {
         case nil:
             wallpaper = NewDesignWallpaperCatalog.palette(
                 forId: defaultWallpaperId, flavour: flavour, accentDeep: accentPair.deep)
@@ -312,27 +314,48 @@ struct NewDesignAppearance: Codable, Hashable, Sendable {
         return .light
     }
 
-    func resolvedAccentPair() -> NewDesignAccentPair {
+    func explicitAccentPair() -> NewDesignAccentPair? {
         if let customAccentHex {
             return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
         }
         if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
             return option.pair
         }
+        return nil
+    }
+
+    var hasExplicitAccent: Bool {
+        explicitAccentPair() != nil
+    }
+
+    /// What `Automatic` resolves to globally (fixed wallpaper match, else Digues default).
+    func globalAutoAccentPair() -> NewDesignAccentPair {
+        if let id = NewDesignWallpaperCatalog.defaultAccentId(for: wallpaper),
+            let option = NewDesignThemeCatalog.accentOption(id: id)
+        {
+            return option.pair
+        }
         return NewDesignThemeCatalog.defaultAccentPair
     }
 
-    func applying(_ chat: NewDesignChatStyle?) -> NewDesignAppearance {
-        guard let chat else { return self }
-        var result = self
-        if chat.accentId != nil || chat.customAccentHex != nil {
-            result.accentId = chat.accentId
-            result.customAccentHex = chat.customAccentHex
+    /// Effective global accent (explicit pick, else global `Automatic`).
+    func resolvedAccentPair() -> NewDesignAccentPair {
+        explicitAccentPair() ?? globalAutoAccentPair()
+    }
+
+    /// What `Automatic` resolves to for a chat: chat fixed wallpaper match, else the global effective accent.
+    func chatAutoAccentPair(for chat: NewDesignChatStyle?) -> NewDesignAccentPair {
+        if let id = NewDesignWallpaperCatalog.defaultAccentId(for: chat?.wallpaper),
+            let option = NewDesignThemeCatalog.accentOption(id: id)
+        {
+            return option.pair
         }
-        if let wallpaper = chat.wallpaper {
-            result.wallpaper = wallpaper
-        }
-        return result
+        return resolvedAccentPair()
+    }
+
+    /// Priority: chat explicit -> chat fixed wallpaper -> global explicit -> global fixed wallpaper -> default.
+    func resolvedChatAccentPair(for chat: NewDesignChatStyle?) -> NewDesignAccentPair {
+        chat?.explicitAccentPair() ?? chatAutoAccentPair(for: chat)
     }
 }
 
@@ -381,6 +404,20 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
         self.accentId = accentId
         self.customAccentHex = customAccentHex
         self.wallpaper = wallpaper
+    }
+
+    func explicitAccentPair() -> NewDesignAccentPair? {
+        if let customAccentHex {
+            return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
+        }
+        if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
+            return option.pair
+        }
+        return nil
+    }
+
+    var hasExplicitAccent: Bool {
+        explicitAccentPair() != nil
     }
 
     private enum CodingKeys: String, CodingKey {

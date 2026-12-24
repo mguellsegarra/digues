@@ -299,6 +299,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var stickyFlashTimer: Timer?
     /// Subtle two-band progressive blur over the status bar and nav buttons in Modern mode.
     private let topEdgeBackdrop = SubtleTopBlurView()
+    private let gradientHost = ViewportGradientHost()
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
     /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
@@ -337,6 +338,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
         topEdgeBackdrop.isHidden = true
         view.addSubview(topEdgeBackdrop)
+        gradientHost.referenceView = view
 
         collectionView.willScrollForAccessibility = { [weak self] in self?.releaseUnreadOpening() }
         collectionView.didScrollForAccessibility = { [weak self] in self?.requestPageEdge(userScroll: true) }
@@ -344,6 +346,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             self?.restoreAnchor()
             self?.updateStickyDate()
             self?.updateTopEdgeBackdrop()
+            self?.gradientHost.updateAll()
         }
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
@@ -610,6 +613,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                             self?.updateHeight(height, for: id, geometry: geometry)
                         }
                         .environment(entrance)
+                        .environment(\.viewportGradientHost, gradientHost)
                         .environment(
                             \.openURL,
                             OpenURLAction { [weak self] url in
@@ -1656,6 +1660,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateStickyDate(animated: true)
         updateTopEdgeBackdrop()
+        gradientHost.updateAll()
         updateNewestButton()
         requestPageEdge()
     }
