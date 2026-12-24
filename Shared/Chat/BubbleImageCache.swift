@@ -38,6 +38,13 @@ enum BubbleImageCache {
         paths.withLock { _ = $0.insert(destinationPath) }
     }
 
+    /// Drops a single cached picture (for example, when a View Once media message is deleted).
+    static func remove(_ path: String) {
+        paths.withLock { _ = $0.remove(path) }
+        cache.removeObject(forKey: path as NSString)
+        videoSizes.removeObject(forKey: path as NSString)
+    }
+
     /// Drops pictures of files whose bytes were replaced (a sticker pack update).
     static func forget(pathsStartingWith prefix: String) {
         let dropped = paths.withLock { paths in

@@ -309,17 +309,29 @@ struct SpoilerRenderer: TextRenderer {
                     shown.opacity = progress
                     shown.draw(run)
                 }
-                if progress < 1 { drawDust(in: run.typographicBounds.rect, context: context) }
+                if progress < 1 {
+                    SpoilerDust.draw(
+                        in: run.typographicBounds.rect, time: time, color: dust, opacity: 1 - progress,
+                        density: 0.3, maxParticles: 1500, particleSize: 1.2, context: context)
+                }
             }
         }
     }
+}
 
-    private func drawDust(in rect: CGRect, context: GraphicsContext) {
-        guard rect.width > 0, rect.height > 0 else { return }
+/// Shared particle field used by both inline text spoilers and media spoiler covers.
+enum SpoilerDust {
+    static func draw(
+        in rect: CGRect, time: Double, color: Color, opacity: Double,
+        density: Double = 0.3, maxParticles: Int = 1500, particleSize: CGFloat = 1.2,
+        context: GraphicsContext
+    ) {
+        guard rect.width > 0, rect.height > 0, opacity > 0 else { return }
         func noise(_ x: Double) -> Double { let v = sin(x) * 43758.5453; return v - v.rounded(.down) }
         let seed = Double(rect.minX * 0.37 + rect.minY * 1.91)
-        let count = min(1500, Int(rect.width * rect.height * 0.3))
-        // Four alpha levels, one fill each: a fill per particle is too slow for long spoilers.
+        let count = min(maxParticles, Int(rect.width * rect.height * density))
+        let half = particleSize / 2
+        // Four alpha levels, one fill each: a fill per particle is too slow for large areas.
         var paths = [Path](repeating: Path(), count: 4)
         for i in 0..<count {
             let s = Double(i) + seed
@@ -328,10 +340,10 @@ struct SpoilerRenderer: TextRenderer {
             let x = rect.minX + rx * rect.width + cos(time * speed + phase) * 1.6
             let y = rect.minY + ry * rect.height + sin(time * speed * 1.3 + phase) * 1.6
             let level = min(3, Int(abs(sin(time * 1.7 * speed + phase)) * 4))
-            paths[level].addEllipse(in: CGRect(x: x - 0.6, y: y - 0.6, width: 1.2, height: 1.2))
+            paths[level].addEllipse(in: CGRect(x: x - half, y: y - half, width: particleSize, height: particleSize))
         }
         for (level, path) in paths.enumerated() {
-            context.fill(path, with: .color(dust.opacity((0.3 + 0.7 * Double(level) / 3) * (1 - progress))))
+            context.fill(path, with: .color(color.opacity((0.3 + 0.7 * Double(level) / 3) * opacity)))
         }
     }
 }

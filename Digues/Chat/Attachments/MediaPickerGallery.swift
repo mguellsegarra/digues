@@ -13,10 +13,12 @@ struct MediaPickerGallery: View {
     let thumbnails: [String: UIImage]
     /// The grid's selection in order; the order gives the check numbers.
     let selected: [PHAsset]
+    @Binding var concealments: [String: MediaConcealment]
     @Binding var caption: String
     let onToggle: (String) -> Void
     /// Told the photo on screen, so the closing zoom lands on its cell.
     let onPageChange: (String) -> Void
+    let confirmSpoilerSend: () async -> Bool
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
@@ -46,17 +48,21 @@ struct MediaPickerGallery: View {
 
     init(
         assets: AnyRandomAccessCollection<PHAsset>, start: String, imageManager: PHCachingImageManager,
-        thumbnails: [String: UIImage], selected: [PHAsset], caption: Binding<String>, onToggle: @escaping (String) -> Void,
+        thumbnails: [String: UIImage], selected: [PHAsset], concealments: Binding<[String: MediaConcealment]>,
+        caption: Binding<String>, onToggle: @escaping (String) -> Void,
         onPageChange: @escaping (String) -> Void,
+        confirmSpoilerSend: @escaping () async -> Bool = { true },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.assets = assets
         self.imageManager = imageManager
         self.thumbnails = thumbnails
         self.selected = selected
+        _concealments = concealments
         _caption = caption
         self.onToggle = onToggle
         self.onPageChange = onPageChange
+        self.confirmSpoilerSend = confirmSpoilerSend
         self.onSend = onSend
         _page = State(initialValue: start)
         _current = State(initialValue: assets.first { $0.localIdentifier == start })
@@ -106,7 +112,8 @@ struct MediaPickerGallery: View {
                 ForEach(assets, id: \.localIdentifier) { asset in
                     GalleryPage(
                         asset: asset, imageManager: imageManager, placeholder: thumbnails[asset.localIdentifier],
-                        edited: edited[asset.localIdentifier], isCurrent: page == asset.localIdentifier,
+                        edited: edited[asset.localIdentifier], concealment: concealments[asset.localIdentifier] ?? .none,
+                        isCurrent: page == asset.localIdentifier,
                         dismissEnabled: !isBusy && !captionFocused,
                         onTap: { if !isBusy && !captionFocused { onToggle(asset.localIdentifier) } },
                         onDrag: { offset, animated in withAnimation(animated ? .spring(duration: 0.3) : nil) { swipe = offset } },
@@ -138,26 +145,48 @@ struct MediaPickerGallery: View {
                 }
                 .glassEffect(.regular.interactive(), in: Circle()).accessibilityLabel("Back")
                 Spacer(minLength: 4)
-                if current?.mediaType == .image {
+                if let current {
+                    let mode = concealments[current.localIdentifier] ?? .none
                     HStack(spacing: 0) {
-                        Button {
-                            edit(.crop)
-                        } label: {
-                            Image("PhotoCrop").resizable().scaledToFit().frame(width: 25, height: 25).frame(width: 46, height: 44)
+                        if current.mediaType == .image {
+                            Button {
+                                edit(.crop)
+                            } label: {
+                                Image("PhotoCrop").resizable().scaledToFit().frame(width: 25, height: 25)
+                                    .frame(width: 46, height: 44)
+                            }
+                            .accessibilityLabel("Crop")
+                            Button {
+                                edit(.markup)
+                            } label: {
+                                Image(systemName: "pencil.tip.crop.circle").frame(width: 46, height: 44)
+                            }
+                            .accessibilityLabel("Draw")
+                            Button {
+                                edit(.adjustments)
+                            } label: {
+                                Image(systemName: "slider.horizontal.3").frame(width: 46, height: 44)
+                            }
+                            .accessibilityLabel("Adjustments")
                         }
-                        .accessibilityLabel("Crop")
                         Button {
-                            edit(.markup)
+                            toggleConcealment(.spoiler, for: current)
                         } label: {
-                            Image(systemName: "pencil.tip.crop.circle").frame(width: 46, height: 44)
+                            Image(systemName: mode == .spoiler ? "eye.slash.fill" : "eye.slash")
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 46, height: 44)
                         }
-                        .accessibilityLabel("Draw")
+                        .accessibilityLabel(mode == .spoiler ? "Remove Spoiler" : "Hide with Spoiler")
+                        .accessibilityAddTraits(mode == .spoiler ? .isSelected : [])
                         Button {
-                            edit(.adjustments)
+                            toggleConcealment(.viewOnce, for: current)
                         } label: {
-                            Image(systemName: "slider.horizontal.3").frame(width: 46, height: 44)
+                            Image(systemName: mode == .viewOnce ? "1.circle.fill" : "1.circle")
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 46, height: 44)
                         }
-                        .accessibilityLabel("Adjustments")
+                        .accessibilityLabel(mode == .viewOnce ? "Remove View Once" : "View Once")
+                        .accessibilityAddTraits(mode == .viewOnce ? .isSelected : [])
                     }
                     .glassEffect(.regular.interactive(), in: Capsule())
                 }
@@ -259,16 +288,34 @@ struct MediaPickerGallery: View {
         return copy
     }
 
+    private func toggleConcealment(_ target: MediaConcealment, for asset: PHAsset) {
+        DiguesHaptics.tap()
+        let id = asset.localIdentifier
+        if concealments[id] == target {
+            concealments[id] = nil
+        } else {
+            concealments[id] = target
+            if number(of: asset) == nil { onToggle(id) }
+        }
+    }
+
     private func send() {
         guard !isBusy, let current else { return }
         let outgoing = selected.isEmpty ? [current] : selected
+        let map = concealments
         isBusy = true
         let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             defer { isBusy = false }
+            if outgoing.contains(where: { (map[$0.localIdentifier] ?? .none).isHidden }) {
+                guard await confirmSpoilerSend() else { return }
+            }
             var items: [OutgoingAttachment] = []
             do {
-                for asset in outgoing { items.append(try await copy(of: asset)) }
+                for asset in outgoing {
+                    let exported = try await copy(of: asset)
+                    items.append(exported.withConcealment(map[asset.localIdentifier] ?? .none))
+                }
             } catch {
                 showsError = true
                 return
@@ -294,15 +341,19 @@ private struct GalleryPage: View {
     let imageManager: PHCachingImageManager
     let placeholder: UIImage?
     let edited: UIImage?
+    let concealment: MediaConcealment
     let isCurrent: Bool
     let dismissEnabled: Bool
     let onTap: () -> Void
     let onDrag: (CGFloat, Bool) -> Void
     let onDismiss: () -> Void
     @State private var image: UIImage?
+    @State private var spoilerCover: UIImage?
     @State private var player: AVPlayer?
     @State private var isPlaying = false
     @State private var loading: Task<Void, Never>?
+
+    private var isHidden: Bool { concealment.isHidden }
 
     var body: some View {
         ZStack {
@@ -310,11 +361,24 @@ private struct GalleryPage: View {
             if let content {
                 ZoomableMediaView(
                     content: content,
-                    naturalSize: player != nil
+                    naturalSize: !isHidden && player != nil
                         ? .zero : edited?.size ?? CGSize(width: asset.pixelWidth, height: asset.pixelHeight),
                     onTap: { _ in tapped() }, editorDismissEnabled: dismissEnabled, onDrag: onDrag, onDismiss: onDismiss)
             }
-            if asset.mediaType == .video, !isPlaying {
+            if isHidden {
+                Image(systemName: concealment == .viewOnce ? "1.circle.fill" : "eye.slash.fill")
+                    .font(.system(size: concealment == .viewOnce ? 32 : 28))
+                    .frame(width: 64, height: 64)
+                    .glassEffect(.regular, in: Circle())
+                    .overlay {
+                        if concealment == .viewOnce {
+                            Circle()
+                                .strokeBorder(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                                .padding(2)
+                        }
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            } else if asset.mediaType == .video, !isPlaying {
                 // The zoom view takes the touches; a tap on the page plays.
                 Image(systemName: "play.fill").font(.system(size: 28)).offset(x: 2)  // the triangle's mass sits left
                     .frame(width: 64, height: 64)
@@ -324,6 +388,16 @@ private struct GalleryPage: View {
         .task(id: asset.localIdentifier) {
             image = await MediaPickerCell.thumbnail(asset, manager: imageManager, size: CGSize(width: 2048, height: 2048))
         }
+        .task(id: [asset.localIdentifier, String(isHidden), String(edited != nil), String(image != nil)]) {
+            guard isHidden, let source = edited ?? image ?? placeholder else {
+                spoilerCover = nil
+                return
+            }
+            let blurred = await SpoilerCoverCache.cover(for: source)
+            guard !Task.isCancelled else { return }
+            spoilerCover = blurred
+        }
+        .onChange(of: isHidden) { _, on in if on { pause() } }
         .onChange(of: isCurrent) { _, isCurrent in if !isCurrent { pause() } }
         .onReceive(
             NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: player?.currentItem)
@@ -339,11 +413,15 @@ private struct GalleryPage: View {
     }
 
     private var content: ZoomableMediaView.Content? {
+        if isHidden {
+            return (spoilerCover ?? edited ?? image ?? placeholder).map { .image($0) }
+        }
         if let player { return .player(player) }
         return (edited ?? image ?? placeholder).map { .image($0) }
     }
 
     private func tapped() {
+        if isHidden { return onTap() }
         guard asset.mediaType == .video else { return onTap() }
         if isPlaying { pause() } else { play() }
     }

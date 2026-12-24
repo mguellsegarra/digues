@@ -1527,12 +1527,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 let messages = album.isEmpty ? [message] : album
                 for msg in messages {
                     guard !Task.isCancelled else { break }
-                    guard let file = msg.file, msg.downloadState ?? "Done" == "Done", !msg.isLottieSticker,
-                        BubbleImageCache.cached(file) == nil
-                    else { continue }
+                    guard let file = msg.file, msg.downloadState ?? "Done" == "Done", !msg.isLottieSticker else { continue }
                     let kind = BubbleContentKind(msg)
                     guard kind == .media || kind == .sticker else { continue }
-                    _ = await BubbleImageCache.load(file, isVideo: msg.viewType == "Video")
+                    let isVideo = msg.viewType == "Video"
+                    if msg.isSpoiler, SpoilerCoverCache.cached(file) == nil {
+                        _ = await SpoilerCoverCache.load(file, isVideo: isVideo)
+                    }
+                    if BubbleImageCache.cached(file) == nil {
+                        _ = await BubbleImageCache.load(file, isVideo: isVideo)
+                    }
                 }
             }
             self?.prefetchWorker = nil

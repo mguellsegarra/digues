@@ -336,7 +336,13 @@ private struct StorageItemRow: View {
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(theme.list.secondaryText)
                     } else if kind == .media {
-                        if let image = BubbleImageCache.entry(entry, for: item.message.file)?.image {
+                        if item.message.isSpoiler {
+                            MediaSpoilerCover(
+                                file: item.message.file, isVideo: item.message.viewType == "Video",
+                                concealment: item.message.mediaConcealment, isRevealed: false, isViewed: false,
+                                needsDownload: false, showsViewedPill: false, animatesDust: false,
+                                iconSize: 22, symbolSize: 10)
+                        } else if let image = BubbleImageCache.entry(entry, for: item.message.file)?.image {
                             Image(uiImage: image).resizable().scaledToFill()
                         }
                     } else {
@@ -345,7 +351,7 @@ private struct StorageItemRow: View {
                 }
                 .clipShape(.rect(cornerRadius: 6, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
-                    if !isLocked, item.message.viewType == "Video" {
+                    if !isLocked, item.message.viewType == "Video", !item.message.isSpoiler {
                         Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.5), radius: 2).padding(3)
                     }

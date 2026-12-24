@@ -145,6 +145,7 @@ struct MediaPickerGrid: View {
     let imageManager: PHCachingImageManager
     var thumbnails: [String: UIImage] = [:]
     let selection: [String]
+    var concealments: [String: MediaConcealment] = [:]
     let showsCamera: Bool
     var isCameraPreviewActive = true
     var showsLimitedBanner = false
@@ -198,9 +199,11 @@ struct MediaPickerGrid: View {
 
     private func cells(_ slice: AnyRandomAccessCollection<PHAsset>, side: CGFloat) -> some View {
         ForEach(slice, id: \.localIdentifier) { asset in
+            let number = selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 }
             MediaPickerCell(
                 asset: asset, imageManager: imageManager, side: side,
-                number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
+                number: number,
+                concealment: number != nil ? (concealments[asset.localIdentifier] ?? .none) : .none,
                 cached: thumbnails[asset.localIdentifier]
             )
             .matchedTransitionSource(id: asset.localIdentifier, in: photos)
@@ -209,7 +212,7 @@ struct MediaPickerGrid: View {
                 Button {
                     onToggle(asset)
                 } label: {
-                    SelectionCheck(number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 }).padding(3)
+                    SelectionCheck(number: number).padding(3)
                         .frame(width: 44, height: 44, alignment: .topTrailing).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Change Selection")
             }
@@ -222,16 +225,24 @@ struct MediaPickerCell: View {
     let imageManager: PHCachingImageManager
     let side: CGFloat
     let number: Int?
+    let concealment: MediaConcealment
     @State private var image: UIImage?
+    @State private var cover: UIImage?
     @Environment(\.displayScale) private var scale
 
-    init(asset: PHAsset, imageManager: PHCachingImageManager, side: CGFloat, number: Int?, cached: UIImage? = nil) {
+    init(
+        asset: PHAsset, imageManager: PHCachingImageManager, side: CGFloat, number: Int?,
+        concealment: MediaConcealment = .none, cached: UIImage? = nil
+    ) {
         self.asset = asset
         self.imageManager = imageManager
         self.side = side
         self.number = number
+        self.concealment = concealment
         _image = State(initialValue: cached)
     }
+
+    private var isHidden: Bool { concealment.isHidden }
 
     var body: some View {
         Color(uiColor: .secondarySystemFill)
@@ -239,15 +250,43 @@ struct MediaPickerCell: View {
                 if let image { Image(uiImage: image).resizable().scaledToFill() }
             }
             .overlay {
+                if isHidden {
+                    ZStack {
+                        if let cover {
+                            Image(uiImage: cover).resizable().scaledToFill()
+                        } else {
+                            Color.black.opacity(0.6)
+                        }
+                        Color.black.opacity(concealment == .viewOnce ? 0.28 : 0.2)
+                        Canvas { context, size in
+                            SpoilerDust.draw(
+                                in: CGRect(origin: .zero, size: size), time: 0, color: .white, opacity: 1,
+                                density: 0.012, maxParticles: 400, particleSize: 1.4, context: context)
+                        }
+                        Image(systemName: concealment == .viewOnce ? "1.circle.fill" : "eye.slash.fill")
+                            .font(.system(size: concealment == .viewOnce ? 24 : 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: concealment)
+            .overlay {
                 if asset.mediaType == .video { videoDecorations }
             }
             .frame(width: side, height: side)
             .clipped()
-            .background { MediaSourceMarker(id: asset.localIdentifier, image: image) }
+            .background { MediaSourceMarker(id: asset.localIdentifier, image: isHidden ? (cover ?? image) : image) }
 
             .contentShape(Rectangle())
             .accessibilityElement()
             .accessibilityLabel(asset.mediaType == .video ? "Video" : "Photo")
+            .accessibilityValue(
+                concealment == .viewOnce
+                    ? String(localized: "View Once") : (concealment == .spoiler ? String(localized: "Spoiler") : "")
+            )
             .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
             .task(id: asset.localIdentifier) {
                 // A prepared thumbnail is replaced by the same picture at the exact cell size, never by a placeholder.
@@ -255,7 +294,14 @@ struct MediaPickerCell: View {
                     asset, manager: imageManager, size: CGSize(width: side * scale, height: side * scale))
                 {
                     image = sharp
+                    if isHidden { cover = await SpoilerCoverCache.cover(for: sharp) }
                 }
+            }
+            .task(id: isHidden) {
+                guard isHidden, cover == nil, let image else { return }
+                let blurred = await SpoilerCoverCache.cover(for: image)
+                guard !Task.isCancelled else { return }
+                cover = blurred
             }
     }
 

@@ -82,10 +82,14 @@ struct ReplyQuoteView: View {
     }
 
     private func quoteThumbnail(path: String, maxPixelSize: Int) -> some View {
-        // Keep the same slot while a quoted image is unavailable.
+        // Keep the same slot while a quoted image is unavailable or hidden as a spoiler.
         accent.opacity(0.12)
             .overlay {
-                if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
+                if actions.isQuoteSpoiler(quote) {
+                    Image(systemName: "eye.slash")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? Color.black.opacity(0.65) : accent)
+                } else if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
                     LottieStickerView(path: path, motion: .still)
                 } else if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: maxPixelSize) {
                     Image(uiImage: image).resizable().scaledToFill()

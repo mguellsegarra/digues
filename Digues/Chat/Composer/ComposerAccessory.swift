@@ -49,8 +49,8 @@ struct ComposerAccessory: View {
                     .background(SendSourceMarker(kind: .replyTitle))
                 Text(
                     message.text.isEmpty
-                        ? ((BubbleContentKind(message) == .sticker ? message.kindName : nil) ?? message.fileName
-                            ?? message.kindName ?? String(localized: "Message"))
+                        ? (([BubbleContentKind.media, .sticker].contains(BubbleContentKind(message)) ? message.kindName : nil)
+                            ?? message.fileName ?? message.kindName ?? String(localized: "Message"))
                         : MessageMarkup.preview(message.text)
                 )
                 .font(DiguesTypography.replySnippet)

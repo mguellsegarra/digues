@@ -22,9 +22,28 @@ enum ComposerMode: Equatable {
 
 /// A file picked to send. `url` is a private copy the app may hand to core (core moves/deduplicates it).
 struct OutgoingAttachment: Identifiable, Sendable {
-    let id = UUID()
+    let id: UUID
     let url: URL
     /// Core viewtype: "Image", "Gif", "Sticker", "Video", "File", "Audio", "Voice".
     let viewtype: String
     let filename: String
+    var concealment: MediaConcealment
+
+    var isSpoiler: Bool { concealment.isHidden }
+
+    init(
+        id: UUID = UUID(), url: URL, viewtype: String, filename: String,
+        concealment: MediaConcealment = .none
+    ) {
+        self.id = id
+        self.url = url
+        self.viewtype = viewtype
+        self.filename = filename
+        self.concealment = concealment
+    }
+
+    /// Returns a copy with `concealment` updated while preserving `id` for retry matching.
+    func withConcealment(_ concealment: MediaConcealment) -> OutgoingAttachment {
+        OutgoingAttachment(id: id, url: url, viewtype: viewtype, filename: filename, concealment: concealment)
+    }
 }

@@ -77,7 +77,11 @@ struct ChatSearchResults: View {
         let shown =
             PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
             ?? message.text
-        let text = shown.isEmpty ? message.stickerSummary() ?? message.fileName ?? message.kindName ?? "" : shown
+        let fallback =
+            BubbleContentKind(message) == .media
+            ? (message.kindName ?? message.fileName ?? "")
+            : (message.stickerSummary() ?? message.fileName ?? message.kindName ?? "")
+        let text = shown.isEmpty ? fallback : shown
         return ChatListRowLayout(
             avatar: {
                 AvatarView(

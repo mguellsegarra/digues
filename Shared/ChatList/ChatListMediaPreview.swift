@@ -125,7 +125,7 @@ enum ChatListMediaSummary {
     nonisolated static func preview(
         for message: ChatMessage, coreSummary: String, bundle: Bundle = .main
     ) -> (text: String, media: ChatListMediaPreview)? {
-        guard let file = message.file, !file.isEmpty, (message.downloadState ?? "Done") == "Done" else {
+        guard !message.isSpoiler, let file = message.file, !file.isEmpty, (message.downloadState ?? "Done") == "Done" else {
             return nil
         }
 

@@ -40,8 +40,12 @@ extension ChatStore {
                     }
                 case .media, .sticker:
                     let isVideo = message.viewType == "Video"
-                    if BubbleImageCache.cached(file) == nil {
-                        group.addTask { _ = await BubbleImageCache.load(file, isVideo: isVideo) }
+                    let isSpoiler = message.isSpoiler
+                    if BubbleImageCache.cached(file) == nil || (isSpoiler && SpoilerCoverCache.cached(file) == nil) {
+                        group.addTask {
+                            if isSpoiler { _ = await SpoilerCoverCache.load(file, isVideo: isVideo) }
+                            _ = await BubbleImageCache.load(file, isVideo: isVideo)
+                        }
                         running += 1
                     }
                 case .voice:

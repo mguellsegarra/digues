@@ -151,6 +151,8 @@ final class ChatStore {
     private(set) var calls: [Int: CallInfo] = [:]
     /// Parsed vCard payloads for loaded contact-card messages, by message id.
     private(set) var vcards: [Int: VCardMessageData] = [:]
+    /// Resolved spoiler state for quoted message ids that carry a thumbnail (`true` hides the thumbnail).
+    private(set) var quoteSpoilerState: [Int: Bool] = [:]
     /// Who reacted to the loaded messages whose chips show avatars, by message id.
     private(set) var reactors: [Int: MessageReactors] = [:]
     private let client: any CoreClient
@@ -481,17 +483,38 @@ final class ChatStore {
         resetPage(to: nil)  // What is sent belongs after the newest message.
         let batching = attachments.count > 1
         if batching { batchReloadDepth += 1 }
+        let needsSpoilerQuality = attachments.contains { $0.isSpoiler && $0.viewtype == "Image" }
+        let mediaQuality: Int =
+            if needsSpoilerQuality {
+                Int((try? await client.getConfig(accountId: accountId, key: "media_quality")) ?? "") ?? 0
+            } else {
+                0
+            }
         let done = await perform {
             for (index, item) in attachments.enumerated() {
                 let isLast = index == attachments.count - 1
                 // Core copies the file while sending, so the clean copy can go right after.
+                // Always clean with the real viewtype so spoiler images lose all EXIF/XMP, not just GPS.
                 let clean = try await ImageMetadata.cleanCopy(of: item.url, viewtype: item.viewtype)
                 defer { if let clean { ImageMetadata.discard(clean) } }
+                let resized =
+                    item.isSpoiler
+                    ? try await MediaSpoiler.prepareForSend(
+                        of: clean ?? item.url, viewtype: item.viewtype, mediaQuality: mediaQuality)
+                    : nil
+                defer { if let resized { ImageMetadata.discard(resized) } }
+                let wireViewtype = MediaSpoiler.wireViewtype(for: item)
+                let wireFilename =
+                    item.concealment.isHidden
+                    ? MediaSpoiler.wireFilename(
+                        for: item.viewtype, sourceFilename: item.filename, concealment: item.concealment,
+                        recodedToJPEG: resized != nil)
+                    : item.filename
                 _ = try await sendMessage(
                     fragment: index == 0 ? fragment : nil,
                     data: MessageData(
-                        text: isLast ? caption : nil, viewtype: item.viewtype, file: (clean ?? item.url).path,
-                        filename: item.filename, quotedMessageId: index == 0 ? quoting?.id : nil))
+                        text: isLast ? caption : nil, viewtype: wireViewtype, file: (resized ?? clean ?? item.url).path,
+                        filename: wireFilename, quotedMessageId: index == 0 ? quoting?.id : nil))
                 sent += 1
             }
         }
@@ -1162,15 +1185,19 @@ final class ChatStore {
             let pinnedIds = try? await pinnedIdsTask
             let knownLoaded = Dictionary(loaded.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let missingPins = (pinnedIds ?? []).filter { knownLoaded[$0] == nil }
+            let quotedImageIds = Set(loaded.compactMap { $0.quote?.image != nil ? $0.quote?.messageId : nil })
+            let missingQuotes = Array(quotedImageIds.filter { knownLoaded[$0] == nil && quoteSpoilerState[$0] == nil })
             async let mediaPrep: Void = prepare(warmSlice)
             async let callsTask = readCalls(of: loaded)
             async let reactorsTask = readReactors(of: loaded)
             async let vcardsTask = readVCards(of: loaded)
             async let fetchedPinsTask =
                 missingPins.isEmpty ? [:] : (try? await client.getMessages(accountId: accountId, messageIds: missingPins))
+            async let fetchedQuotesTask =
+                missingQuotes.isEmpty ? [:] : (try? await client.getMessages(accountId: accountId, messageIds: missingQuotes))
 
-            let (_, calls, reactors, vcards, fetchedPins, resolvedMembers) = await (
-                mediaPrep, callsTask, reactorsTask, vcardsTask, fetchedPinsTask, membersTask
+            let (_, calls, reactors, vcards, fetchedPins, fetchedQuotes, resolvedMembers) = await (
+                mediaPrep, callsTask, reactorsTask, vcardsTask, fetchedPinsTask, fetchedQuotesTask, membersTask
             )
             let resolvedPins: [ChatMessage]? = pinnedIds.flatMap { ids in
                 guard let fetchedPins else { return nil }
@@ -1178,6 +1205,18 @@ final class ChatStore {
                     if let hit = knownLoaded[$0] { return hit }
                     if case .message(let message) = fetchedPins[$0] { return message }
                     return nil
+                }
+            }
+            var nextQuoteSpoilers = quoteSpoilerState
+            for id in quotedImageIds {
+                if let hit = knownLoaded[id] {
+                    nextQuoteSpoilers[id] = hit.isSpoiler
+                } else if let fetchedQuotes {
+                    if case .message(let message) = fetchedQuotes[id] {
+                        nextQuoteSpoilers[id] = message.isSpoiler
+                    } else if nextQuoteSpoilers[id] == nil {
+                        nextQuoteSpoilers[id] = true
+                    }
                 }
             }
             // A send or a second jump supersedes the page that was being prepared.
@@ -1190,6 +1229,7 @@ final class ChatStore {
             self.calls = calls
             self.reactors = reactors
             self.vcards = vcards
+            self.quoteSpoilerState = nextQuoteSpoilers
             self.saveLinks = fetchedSaveLinks.filter { loadedIds.contains($0.key) }
             hasNewer = range.upperBound < ids.count
             newestId = ids.last

@@ -46,6 +46,20 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
 
     private var playsGifs: Bool { PowerSaving.shared.allows(.autoplayGifs) }
     private var isVideo: Bool { message.viewType == "Video" }
+    private var concealment: MediaConcealment { message.mediaConcealment }
+    private var isSpoilerRevealed: Bool {
+        concealment == .spoiler && actions.mediaSpoilers.isRevealed(accountId: actions.accountId, messageId: message.id)
+    }
+    private var isViewOnceViewed: Bool {
+        concealment == .viewOnce && actions.mediaSpoilers.isViewed(accountId: actions.accountId, messageId: message.id)
+    }
+    private var isCovered: Bool {
+        switch concealment {
+        case .none: false
+        case .spoiler: !isSpoilerRevealed
+        case .viewOnce: true
+        }
+    }
     private var picture: BubbleImageCache.Entry? { BubbleImageCache.entry(entry, for: message.file) }
     private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
 
@@ -88,7 +102,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
             }
         }
         .frame(width: size.width)
-        .task(id: [message.file, String(playsGifs)]) {
+        .task(id: [message.file, String(playsGifs), String(isSpoilerRevealed)]) {
             guard let file = message.file else {
                 animated = nil
                 return
@@ -109,7 +123,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                     entry = loaded
                 }
             }
-            guard message.viewType == "Gif", playsGifs else { return }
+            guard message.viewType == "Gif", playsGifs, !isCovered else { return }
             let frames = await Task.detached(priority: .userInitiated) {
                 UIImage.gallery(contentsOfFile: file, maxFrameSide: 640)
             }.value
@@ -120,16 +134,29 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     private func media(_ size: CGSize) -> some View {
         // On the tail side the picture runs on under the clip's flare, into the bubble tail.
         let drawnWidth = size.width + (clip.tail == nil ? 0 : MediaClipShape.flareWidth)
+        let covered = isCovered
+        let viewed = isViewOnceViewed
         return ZStack {
             theme.bubbles.mediaOverlayPillBackground.opacity(0.4)
-            if let image = picture?.image {
+            if !covered, let image = picture?.image {
                 FadingStillImage(image: image, fadeIn: asyncLoadedFile == message.file)
                     .frame(width: drawnWidth, height: size.height)
                     .clipped()
                     .id(message.file)
             }
-            if playsGifs, let gif = Self.animatedImage(for: animated, file: message.file, viewType: message.viewType) {
+            if !covered, playsGifs,
+                let gif = Self.animatedImage(for: animated, file: message.file, viewType: message.viewType)
+            {
                 AnimatedImageView(image: gif).frame(width: drawnWidth, height: size.height)
+            }
+            if concealment.isHidden {
+                MediaSpoilerCover(
+                    file: message.file, isVideo: isVideo, concealment: concealment,
+                    isRevealed: isSpoilerRevealed, isViewed: viewed, needsDownload: needsDownload
+                )
+                .frame(width: drawnWidth, height: size.height)
+                .clipped()
+                .id(message.id)
             }
         }
         .frame(width: drawnWidth, height: size.height)
@@ -138,7 +165,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         .overlay {
             if needsDownload {
                 overlayButton(message.downloadState == "InProgress" ? nil : "arrow.down")
-            } else if isVideo || (message.viewType == "Gif" && !playsGifs) {
+            } else if !covered, isVideo || (message.viewType == "Gif" && !playsGifs) {
                 overlayButton("play.fill")
             }
         }
@@ -168,11 +195,35 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         .contentShape(clip)
         .onTapGesture {
             actions.lastBubbleActionAt = CACurrentMediaTime()
-            needsDownload ? actions.download(message) : actions.openMedia(message)
+            if needsDownload {
+                actions.download(message)
+            } else if concealment == .spoiler && !isSpoilerRevealed {
+                DiguesHaptics.impact(.soft)
+                actions.mediaSpoilers.reveal(accountId: actions.accountId, messageId: message.id)
+            } else if concealment == .viewOnce {
+                guard !viewed else { return }
+                actions.revealSpoiler(message)
+            } else {
+                actions.openMedia(message)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isVideo ? "Video" : message.viewType == "Gif" ? "GIF" : "Photo")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(
+            concealment == .viewOnce
+                ? (viewed ? String(localized: "Viewed") : String(localized: "View Once"))
+                : (concealment == .spoiler && !isSpoilerRevealed ? String(localized: "Spoiler") : "")
+        )
+        .accessibilityAddTraits(viewed ? [] : .isButton)
+        .accessibilityAction(named: covered && !viewed ? String(localized: "Reveal Spoiler") : "") {
+            guard covered && !viewed else { return }
+            if concealment == .spoiler {
+                DiguesHaptics.impact(.soft)
+                actions.mediaSpoilers.reveal(accountId: actions.accountId, messageId: message.id)
+            } else {
+                actions.revealSpoiler(message)
+            }
+        }
     }
 
     /// 50pt translucent media control (download arrow, play glyph, or a spinner while fetching).

@@ -8,6 +8,7 @@ struct PastedMediaSheet: View {
     let providers: [NSItemProvider]
     let prepared: [OutgoingAttachment]
     let fromCamera: Bool
+    let confirmSpoilerSend: () async -> Bool
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
@@ -23,6 +24,8 @@ struct PastedMediaSheet: View {
     @State private var markup: Prepared?
     @State private var adjustments: Prepared?
     @State private var excluded: Set<UUID> = []
+    @State private var concealments: [UUID: MediaConcealment] = [:]
+    @State private var spoilerCovers: [UUID: UIImage] = [:]
     @State private var cropHistory: [UUID: (original: UIImage, state: MediaCropState)] = [:]
     @State private var cropItem: Prepared?
     @State private var swipe: CGFloat = 0
@@ -37,12 +40,13 @@ struct PastedMediaSheet: View {
 
     init(
         providers: [NSItemProvider] = [], prepared: [OutgoingAttachment] = [], caption: String = "",
-        fromCamera: Bool = false,
+        fromCamera: Bool = false, confirmSpoilerSend: @escaping () async -> Bool = { true },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.providers = providers
         self.prepared = prepared
         self.fromCamera = fromCamera
+        self.confirmSpoilerSend = confirmSpoilerSend
         self.onSend = onSend
         _caption = State(initialValue: caption)
     }
@@ -64,34 +68,55 @@ struct PastedMediaSheet: View {
                     }
                     .glassEffect(.regular.interactive(), in: Circle()).accessibilityLabel("Back")
                     Spacer(minLength: 4)
-                    if let current, current.attachment.viewtype == "Image" {
+                    if let current, MediaSpoiler.supportedViewTypes.contains(current.attachment.viewtype) {
+                        let mode = concealments[current.id] ?? .none
                         HStack(spacing: 0) {
-                            Button {
-                                crop(current)
-                            } label: {
-                                Image("PhotoCrop").resizable().scaledToFit().frame(width: 25, height: 25).frame(
-                                    width: 46, height: 44)
-                            }
-                            .accessibilityLabel("Crop")
-                            Button {
-                                isSending = true
-                                Task {
-                                    if let original = await Self.original(current.attachment.url) {
-                                        markup = Prepared(attachment: current.attachment, preview: original)
-                                    } else {
-                                        showsError = true
-                                    }
-                                    isSending = false
+                            if current.attachment.viewtype == "Image" {
+                                Button {
+                                    crop(current)
+                                } label: {
+                                    Image("PhotoCrop").resizable().scaledToFit().frame(width: 25, height: 25).frame(
+                                        width: 46, height: 44)
                                 }
-                            } label: {
-                                Image(systemName: "pencil.tip.crop.circle").frame(width: 46, height: 44)
-                            }.accessibilityLabel("Draw")
-                            Button {
-                                adjustments = current
-                            } label: {
-                                Image(systemName: "slider.horizontal.3").frame(width: 46, height: 44)
+                                .accessibilityLabel("Crop")
+                                Button {
+                                    isSending = true
+                                    Task {
+                                        if let original = await Self.original(current.attachment.url) {
+                                            markup = Prepared(attachment: current.attachment, preview: original)
+                                        } else {
+                                            showsError = true
+                                        }
+                                        isSending = false
+                                    }
+                                } label: {
+                                    Image(systemName: "pencil.tip.crop.circle").frame(width: 46, height: 44)
+                                }.accessibilityLabel("Draw")
+                                Button {
+                                    adjustments = current
+                                } label: {
+                                    Image(systemName: "slider.horizontal.3").frame(width: 46, height: 44)
+                                }
+                                .accessibilityLabel("Adjustments")
                             }
-                            .accessibilityLabel("Adjustments")
+                            Button {
+                                toggleConcealment(.spoiler, for: current)
+                            } label: {
+                                Image(systemName: mode == .spoiler ? "eye.slash.fill" : "eye.slash")
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .frame(width: 46, height: 44)
+                            }
+                            .accessibilityLabel(mode == .spoiler ? "Remove Spoiler" : "Hide with Spoiler")
+                            .accessibilityAddTraits(mode == .spoiler ? .isSelected : [])
+                            Button {
+                                toggleConcealment(.viewOnce, for: current)
+                            } label: {
+                                Image(systemName: mode == .viewOnce ? "1.circle.fill" : "1.circle")
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .frame(width: 46, height: 44)
+                            }
+                            .accessibilityLabel(mode == .viewOnce ? "Remove View Once" : "View Once")
+                            .accessibilityAddTraits(mode == .viewOnce ? .isSelected : [])
                         }.glassEffect(.regular.interactive(), in: Capsule())
                     }
                     Spacer(minLength: 4)
@@ -193,10 +218,12 @@ struct PastedMediaSheet: View {
         if let items {
             TabView(selection: Binding(get: { current?.id }, set: { page = $0 })) {
                 ForEach(items) { item in
-                    Group {
+                    let mode = concealments[item.id] ?? .none
+                    ZStack {
                         if let preview = item.preview {
                             ZoomableMediaView(
-                                content: .image(preview), naturalSize: preview.size,
+                                content: .image(mode.isHidden ? (spoilerCovers[item.id] ?? preview) : preview),
+                                naturalSize: preview.size,
                                 onTap: { _ in if !isSending && !captionFocused { toggle(item) } },
                                 editorDismissEnabled: !fromCamera && !isSending && !captionFocused,
                                 onDrag: { offset, animated in
@@ -204,6 +231,22 @@ struct PastedMediaSheet: View {
                                 }, onDismiss: { dismiss() })
                         } else {
                             Text(item.attachment.filename)
+                        }
+                        if mode.isHidden {
+                            Image(systemName: mode == .viewOnce ? "1.circle.fill" : "eye.slash.fill")
+                                .font(.system(size: mode == .viewOnce ? 32 : 28))
+                                .frame(width: 64, height: 64)
+                                .glassEffect(.regular, in: Circle())
+                                .overlay {
+                                    if mode == .viewOnce {
+                                        Circle()
+                                            .strokeBorder(
+                                                Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [5, 3])
+                                            )
+                                            .padding(2)
+                                    }
+                                }
+                                .allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).tag(Optional(item.id))
                 }
@@ -222,11 +265,38 @@ struct PastedMediaSheet: View {
         DiguesHaptics.tap()
     }
 
+    private func toggleConcealment(_ target: MediaConcealment, for item: Prepared) {
+        DiguesHaptics.tap()
+        if concealments[item.id] == target {
+            concealments[item.id] = nil
+        } else {
+            concealments[item.id] = target
+            excluded.remove(item.id)
+            if spoilerCovers[item.id] == nil, let preview = item.preview {
+                let id = item.id
+                Task {
+                    if let cover = await SpoilerCoverCache.cover(for: preview) {
+                        spoilerCovers[id] = cover
+                    }
+                }
+            }
+        }
+    }
+
     private func update(_ item: Prepared, _ edited: UIImage) {
         excluded.remove(item.id)
         cropHistory[item.id] = nil
+        spoilerCovers[item.id] = nil
         if let index = items?.firstIndex(where: { $0.id == item.id }) {
             items?[index] = Prepared(attachment: item.attachment, preview: edited)
+        }
+        if (concealments[item.id] ?? .none).isHidden {
+            let id = item.id
+            Task {
+                if let cover = await SpoilerCoverCache.cover(for: edited) {
+                    spoilerCovers[id] = cover
+                }
+            }
         }
     }
 
@@ -275,8 +345,15 @@ struct PastedMediaSheet: View {
         guard !items.isEmpty else { return }
         isSending = true
         let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let map = concealments
         Task {
-            let outgoing = items.map(\.attachment)
+            if items.contains(where: { (map[$0.id] ?? .none).isHidden }) {
+                guard await confirmSpoilerSend() else {
+                    isSending = false
+                    return
+                }
+            }
+            let outgoing = items.map { $0.attachment.withConcealment(map[$0.id] ?? .none) }
             let rest = await onSend(outgoing, text.isEmpty ? nil : text)
             isSending = false
             let left = Set(rest.map(\.id))

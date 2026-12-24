@@ -27,6 +27,7 @@ struct AttachmentSheet: View {
     /// The chat a place or live location goes to; nil hides the Location tab.
     var locationChat: LocationSharing.ChatKey?
     var onSendLocation: (CLLocationCoordinate2D) async -> Bool = { _ in false }
+    var confirmSpoilerSend: () async -> Bool = { true }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
@@ -35,6 +36,10 @@ struct AttachmentSheet: View {
     @State private var tab = Tab.gallery
     /// Local identifiers in selection order; the order gives the check numbers.
     @State private var selection: [String] = []
+    /// Per-asset concealment (Spoiler or View Once); kept across deselect/reselect so reordering never uncovers a photo.
+    @State private var concealments: [String: MediaConcealment] = [:]
+    /// Concealment for the PhotosUI fallback picker (when PhotoKit isn't active).
+    @State private var fallbackConcealment: MediaConcealment = .none
     @State private var showsSelectedOnly = false
     /// PhotosUI fallback while the app lacks NSPhotoLibraryUsageDescription.
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -93,9 +98,11 @@ struct AttachmentSheet: View {
         loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
         fetchApp: @escaping AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) },
         onSendPoll: @escaping (OutgoingAttachment, PollDraft) async -> Bool = { _, _ in false },
+        confirmSpoilerSend: @escaping () async -> Bool = { true },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.onSend = onSend
+        self.confirmSpoilerSend = confirmSpoilerSend
         _caption = State(initialValue: caption)
         self.locationChat = locationChat
         self.onSendLocation = onSendLocation
@@ -124,6 +131,21 @@ struct AttachmentSheet: View {
     }
     private var isPollTab: Bool { selectedEntry?.isPoll == true }
     private var isSelecting: Bool { tab == .gallery && selectedCount > 0 }
+    private var allSelectedAreSpoilers: Bool {
+        usesPhotoKit
+            ? (!selection.isEmpty && selection.allSatisfy { concealments[$0] == .spoiler })
+            : fallbackConcealment == .spoiler
+    }
+    private var allSelectedAreViewOnce: Bool {
+        usesPhotoKit
+            ? (!selection.isEmpty && selection.allSatisfy { concealments[$0] == .viewOnce })
+            : fallbackConcealment == .viewOnce
+    }
+    private var anySelectedIsHidden: Bool {
+        usesPhotoKit
+            ? selection.contains { (concealments[$0] ?? .none).isHidden }
+            : fallbackConcealment.isHidden
+    }
 
     /// The edge fades in past 5pt of scroll and turns dark (white title) past 30pt.
     private var topEdgeVisible: Bool { tab == .gallery && gridOffset >= 5 }
@@ -190,7 +212,10 @@ struct AttachmentSheet: View {
             send { try await load(items, asFile: true) }
         }
         .fullScreenCover(item: $review) { review in
-            PastedMediaSheet(prepared: review.items, caption: caption, fromCamera: review.fromCamera) { items, caption in
+            PastedMediaSheet(
+                prepared: review.items, caption: caption, fromCamera: review.fromCamera,
+                confirmSpoilerSend: confirmSpoilerSend
+            ) { items, caption in
                 let rest = await onSend(items, caption)
                 // Closing the sheet takes the cover with it in one animation; closing both waits for the cover first.
                 if rest.isEmpty {
@@ -205,7 +230,8 @@ struct AttachmentSheet: View {
         .fullScreenCover(item: $opened) { start in
             MediaPickerGallery(
                 assets: start.assets, start: start.id, imageManager: library.imageManager, thumbnails: library.thumbnails,
-                selected: selectedAssets, caption: $caption, onToggle: toggle, onPageChange: { galleryPage = $0 }
+                selected: selectedAssets, concealments: $concealments, caption: $caption, onToggle: toggle,
+                onPageChange: { galleryPage = $0 }, confirmSpoilerSend: confirmSpoilerSend
             ) { items, caption in
                 let rest = await onSend(items, caption)
                 if rest.isEmpty {
@@ -294,10 +320,27 @@ struct AttachmentSheet: View {
                 } else if isSelecting {
                     Menu {
                         Button {
+                            toggleSelectionConcealment(.spoiler)
+                        } label: {
+                            Label(
+                                allSelectedAreSpoilers ? "Remove Spoiler" : "Hide with Spoiler",
+                                systemImage: allSelectedAreSpoilers ? "eye" : "eye.slash")
+                        }
+                        .disabled(unsent != nil)
+                        Button {
+                            toggleSelectionConcealment(.viewOnce)
+                        } label: {
+                            Label(
+                                allSelectedAreViewOnce ? "Remove View Once" : "View Once",
+                                systemImage: allSelectedAreViewOnce ? "1.circle.fill" : "1.circle")
+                        }
+                        .disabled(unsent != nil)
+                        Button {
                             send(asFile: true)
                         } label: {
                             Label(selectedCount > 1 ? "Send as Files" : "Send as File", systemImage: "doc")
                         }
+                        .disabled(anySelectedIsHidden)
                     } label: {
                         glassIcon("ellipsis")
                     }
@@ -523,6 +566,7 @@ struct AttachmentSheet: View {
                     imageManager: library.imageManager,
                     thumbnails: library.thumbnails,
                     selection: selection,
+                    concealments: concealments,
                     showsCamera: !showsSelectedOnly && library.album == nil,
                     isCameraPreviewActive: !showsCamera && opened == nil && review == nil,
                     showsLimitedBanner: library.status == .limited && !showsSelectedOnly,
@@ -752,28 +796,64 @@ struct AttachmentSheet: View {
         }
     }
 
+    private func toggleSelectionConcealment(_ target: MediaConcealment) {
+        DiguesHaptics.tap()
+        if usesPhotoKit {
+            let allSet = !selection.isEmpty && selection.allSatisfy { concealments[$0] == target }
+            for id in selection {
+                concealments[id] = allSet ? nil : target
+            }
+        } else {
+            fallbackConcealment = fallbackConcealment == target ? .none : target
+        }
+    }
+
     private func send(asFile: Bool) {
+        let willSendHidden = !asFile && (unsent?.contains(where: \.isSpoiler) ?? anySelectedIsHidden)
+        if willSendHidden {
+            guard !isSending else { return }
+            isSending = true
+            Task {
+                let confirmed = await confirmSpoilerSend()
+                isSending = false
+                guard confirmed else { return }
+                performSend(asFile: asFile)
+            }
+            return
+        }
+        performSend(asFile: asFile)
+    }
+
+    private func performSend(asFile: Bool) {
         if let unsent {
             send(keepingUnsent: true) { unsent }
         } else if usesPhotoKit {
             let assets = selectedAssets
+            let map = asFile ? [:] : concealments
             send(keepingUnsent: true) {
                 var items: [OutgoingAttachment] = []
-                for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
+                for asset in assets {
+                    let exported = try await AttachmentExport.export(asset, asFile: asFile)
+                    items.append(exported.withConcealment(map[asset.localIdentifier] ?? .none))
+                }
                 MediaFlight.prepare(zip(assets.map(\.localIdentifier), items).map { ($0, $1) })
                 return items
             }
         } else {
             let items = pickerItems
-            send(keepingUnsent: true) { try await load(items, asFile: asFile) }
+            let mode: MediaConcealment = asFile ? .none : fallbackConcealment
+            send(keepingUnsent: true) { try await load(items, asFile: asFile, concealment: mode) }
         }
     }
 
-    private func load(_ items: [PhotosPickerItem], asFile: Bool) async throws -> [OutgoingAttachment] {
+    private func load(
+        _ items: [PhotosPickerItem], asFile: Bool, concealment: MediaConcealment = .none
+    ) async throws -> [OutgoingAttachment] {
         var result: [OutgoingAttachment] = []
         for item in items {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw AttachmentExport.ExportError.noData }
-            result.append(try await AttachmentExport.write(data, type: item.supportedContentTypes.first, asFile: asFile))
+            let exported = try await AttachmentExport.write(data, type: item.supportedContentTypes.first, asFile: asFile)
+            result.append(exported.withConcealment(concealment))
         }
         return result
     }

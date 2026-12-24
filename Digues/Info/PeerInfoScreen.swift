@@ -23,6 +23,8 @@ struct PeerInfoScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var viewerMessage: ChatMessage?
+    @State private var spoilerViewerMessage: ChatMessage?
+    @State private var spoilerPrompt = SpoilerPromptState()
     @State private var confirmation: Confirmation?
     @State private var choosingPhoto = false
     @State private var pickingPhoto = false
@@ -236,8 +238,26 @@ struct PeerInfoScreen: View {
         }
         .onChange(of: photoPath) { store.settlePhotoChange(path: photoPath, loadedPath: loadedPhoto?.path) }
         .fullScreenCover(item: $viewerMessage) { message in
-            MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
+            let visible = MediaSpoilerState.shared.visibleViewerMessages(
+                from: (store.media[.media] ?? []).reversed(), accountId: chatStore.accountId)
+            MediaViewer(messages: visible, initialId: message.id)
         }
+        .fullScreenCover(item: $spoilerViewerMessage) { message in
+            MediaViewer(
+                messages: [message], initialId: message.id,
+                onClose: {
+                    spoilerViewerMessage = nil
+                    MediaSpoilerState.purgeLocalCaches(for: message.file)
+                    Task { await chatStore.delete([message.id], forAll: false) }
+                })
+        }
+        .modifier(
+            SpoilerRevealAlertModifier(prompt: spoilerPrompt) { message in
+                MediaSpoilerState.shared.markViewed(accountId: chatStore.accountId, messageId: message.id)
+                DiguesHaptics.impact(.soft)
+                spoilerViewerMessage = message
+            }
+        )
         .diguesAlert(item: $confirmation) { kind in
             DiguesAlertModel(
                 title: confirmationTitle,
@@ -1122,8 +1142,35 @@ struct PeerInfoScreen: View {
     private var mediaGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
             ForEach(store.media[.media] ?? []) { message in
-                PeerInfoMediaCell(message: message)
-                    .onTapGesture { viewerMessage = message }
+                let concealment = message.mediaConcealment
+                let isRevealed =
+                    concealment == .spoiler
+                    && MediaSpoilerState.shared.isRevealed(accountId: chatStore.accountId, messageId: message.id)
+                let isViewed =
+                    concealment == .viewOnce
+                    && MediaSpoilerState.shared.isViewed(accountId: chatStore.accountId, messageId: message.id)
+                PeerInfoMediaCell(message: message, isRevealed: isRevealed, isViewed: isViewed)
+                    .onTapGesture {
+                        switch concealment {
+                        case .none:
+                            viewerMessage = message
+                        case .spoiler:
+                            if !isRevealed {
+                                DiguesHaptics.impact(.soft)
+                                MediaSpoilerState.shared.reveal(accountId: chatStore.accountId, messageId: message.id)
+                            } else {
+                                viewerMessage = message
+                            }
+                        case .viewOnce:
+                            guard !isViewed else { return }
+                            let accountId = chatStore.accountId
+                            Task {
+                                if await MediaSpoilerState.shared.requestReveal(message, accountId: accountId) {
+                                    spoilerPrompt.pending = message
+                                }
+                            }
+                        }
+                    }
             }
         }
     }
@@ -1552,23 +1599,38 @@ private struct HeaderSnapBehavior: ScrollTargetBehavior {
 /// A square shared-media thumbnail; videos show their length bottom-right.
 private struct PeerInfoMediaCell: View {
     let message: ChatMessage
+    let isRevealed: Bool
+    let isViewed: Bool
     @State private var entry: BubbleImageCache.Entry?
     /// The file `entry` shows; the old picture stays until a replacement has decoded.
     @State private var entryFile: String?
 
-    init(message: ChatMessage) {
+    init(message: ChatMessage, isRevealed: Bool, isViewed: Bool) {
         self.message = message
+        self.isRevealed = isRevealed
+        self.isViewed = isViewed
         let cached = message.file.flatMap(BubbleImageCache.cached)
         _entry = State(initialValue: cached)
         _entryFile = State(initialValue: cached == nil ? nil : message.file)
     }
 
     var body: some View {
+        let concealment = message.mediaConcealment
+        let covered = concealment == .viewOnce || (concealment == .spoiler && !isRevealed)
         Color.gray.opacity(0.15)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image = entry?.image {
+                if !covered, let image = entry?.image {
                     Image(uiImage: image).resizable().scaledToFill()
+                }
+                if concealment.isHidden {
+                    MediaSpoilerCover(
+                        file: message.file, isVideo: message.viewType == "Video",
+                        concealment: concealment, isRevealed: isRevealed, isViewed: isViewed,
+                        needsDownload: false, showsViewedPill: false, animatesDust: false,
+                        iconSize: 32, symbolSize: 15
+                    )
+                    .id(message.id)
                 }
             }
             .clipped()
@@ -1591,7 +1653,12 @@ private struct PeerInfoMediaCell: View {
             }
             .accessibilityElement()
             .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")
-            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(
+                concealment == .viewOnce
+                    ? (isViewed ? String(localized: "Viewed") : String(localized: "View Once"))
+                    : (covered ? String(localized: "Spoiler") : "")
+            )
+            .accessibilityAddTraits(isViewed ? [] : .isButton)
     }
 }
 

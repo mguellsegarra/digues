@@ -508,6 +508,11 @@ private struct ChatScreenContent: View {
                     $addingSticker, previewingPack: $previewingStickerPack, browsingCatalog: $browsingStickerCatalog,
                     session: session, actions: actions
                 )
+                .modifier(
+                    SpoilerRevealAlertModifier(prompt: actions.spoilerPrompt) { message in
+                        actions.openViewedSpoiler(message)
+                    }
+                )
                 .sheet(isPresented: $showsAttachments) {
                     let initialCaption = attachmentCaption
                     AttachmentSheet(
@@ -529,7 +534,8 @@ private struct ChatScreenContent: View {
                             let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
                             if sent { composerMode = nil }
                             return sent
-                        }
+                        },
+                        confirmSpoilerSend: { await actions.confirmSpoilerSend() }
                     ) { items, caption in
                         let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                         // The reply went with the first attachment; keep it while nothing was sent.
@@ -556,7 +562,10 @@ private struct ChatScreenContent: View {
                     .ignoresSafeArea()
                 }
                 .fullScreenCover(item: $preparedPhoto) { review in
-                    PastedMediaSheet(prepared: review.items, caption: review.caption, fromCamera: review.fromCamera) {
+                    PastedMediaSheet(
+                        prepared: review.items, caption: review.caption, fromCamera: review.fromCamera,
+                        confirmSpoilerSend: { await actions.confirmSpoilerSend() }
+                    ) {
                         items, caption in
                         let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                         if unsent.count < items.count {
@@ -575,7 +584,10 @@ private struct ChatScreenContent: View {
                     Text(mediaError ?? "")
                 }
                 .fullScreenCover(item: $pasted) { media in
-                    PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
+                    PastedMediaSheet(
+                        providers: media.providers, caption: media.caption,
+                        confirmSpoilerSend: { await actions.confirmSpoilerSend() }
+                    ) { items, caption in
                         let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                         if unsent.count < items.count {
                             composerMode = nil
@@ -1201,15 +1213,54 @@ private struct ChatScreenContent: View {
         actions.deleteForMe = { [weak store] message in Task { await store?.delete([message.id], forAll: false) } }
         actions.deleteForAll = { [weak store] message in Task { await store?.delete([message.id], forAll: true) } }
         // The viewer grows out of the bubble itself, so the cover must not slide up.
-        actions.openMedia = { [weak store, theme] message in
+        actions.openMedia = { [weak store, actions, theme] message in
             guard let store else { return }
+            let visible = actions.mediaSpoilers.visibleViewerMessages(
+                from: store.messages.filter(\.isViewerMedia), accountId: store.accountId)
             MediaViewerPresenter.present { close in
                 MediaViewer(
-                    messages: store.messages.filter(\.isViewerMedia), initialId: message.id,
+                    messages: visible, initialId: message.id,
                     source: .history, onClose: close
                 )
                 .environment(\.diguesTheme, theme)
             }
+        }
+        actions.revealSpoiler = { [weak store, actions] message in
+            guard let store else { return }
+            let accountId = store.accountId
+            Task {
+                if await actions.mediaSpoilers.requestReveal(message, accountId: accountId) {
+                    actions.spoilerPrompt.pending = message
+                }
+            }
+        }
+        actions.openViewedSpoiler = { [weak store, actions, theme] message in
+            guard let store else { return }
+            actions.mediaSpoilers.markViewed(accountId: store.accountId, messageId: message.id)
+            DiguesHaptics.impact(.soft)
+            MediaViewerPresenter.present { close in
+                MediaViewer(
+                    messages: [message], initialId: message.id,
+                    source: .history,
+                    onClose: {
+                        close()
+                        MediaSpoilerState.purgeLocalCaches(for: message.file)
+                        Task { await store.delete([message.id], forAll: false) }
+                    }
+                )
+                .environment(\.diguesTheme, theme)
+            }
+        }
+        actions.confirmSpoilerSend = { [weak store, actions] in
+            guard let store else { return false }
+            guard store.chat?.isSelfTalk != true,
+                !actions.mediaSpoilers.hasWarnedSend(accountId: store.accountId, chatId: store.chatId)
+            else { return true }
+            let confirmed = await actions.spoilerPrompt.confirmSendWarning()
+            if confirmed {
+                actions.mediaSpoilers.markSendWarned(accountId: store.accountId, chatId: store.chatId)
+            }
+            return confirmed
         }
         actions.openFile = { message in
             UIApplication.shared.dismissKeyboard()
@@ -1297,6 +1348,13 @@ private struct ChatScreenContent: View {
             store?.messages.last { $0.isLiveLocationStart && $0.fromId == message.fromId }?.id == message.id
         }
         actions.jumpTo = { jump.wrappedValue = $0 }
+        actions.isQuoteSpoiler = { [weak store] quote in
+            guard quote.image != nil, let id = quote.messageId else { return false }
+            guard let store else { return true }
+            if let known = store.quoteSpoilerState[id] { return known }
+            if let loaded = store.messages.first(where: { $0.id == id }) { return loaded.isSpoiler }
+            return true
+        }
         actions.jumpToQuote = { [weak store, model, navigationTask] quote in
             guard let messageId = quote.messageId else { return }
             if let quoteChatId = quote.chatId, let store, quoteChatId != store.chatId {
