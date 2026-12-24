@@ -97,13 +97,11 @@ struct SettingsSearchTests {
         #expect(item.formattedBreadcrumbs(isRTL: true) == "Appearance ← Chat Wallpaper")
     }
 
-    @Test func catalogIncludesAccentColorAndPureBlackWithoutDesignToggle() {
+    @Test func catalogIncludesAccentColorWithoutDesignToggle() {
         let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
         #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
         #expect(SettingsSearchEngine.search(items: items, query: "accent").first?.id == "appearance/accent")
         #expect(!items.contains { $0.id == "settings/new-design" })
-        #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance/wallpaper")
-        #expect(SettingsSearchEngine.search(items: items, query: "oled").first?.id == "appearance/wallpaper")
     }
 
     @Test func catalogIncludesChatListButtons() {

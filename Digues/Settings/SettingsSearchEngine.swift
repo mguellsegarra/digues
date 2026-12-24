@@ -579,7 +579,7 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "appearance/wallpaper",
                 title: String(localized: "Chat Wallpaper"),
-                alternate: ["background", "pattern", "photo", "pure black", "oled"],
+                alternate: ["background", "pattern", "photo"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .chatWallpaper
