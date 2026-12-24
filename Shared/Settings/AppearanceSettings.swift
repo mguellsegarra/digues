@@ -435,12 +435,12 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
 
     private static func defaultAccent(forClassicStyle baseStyle: String) -> String? {
         switch baseStyle {
-        case "spring": "gradient-sage"
-        case "snow": "gradient-ocean"
-        case "gem": "gradient-synthwave"
+        case "spring": "green"
+        case "snow": "teal"
+        case "gem": "purple"
         case "studio": "teal"
-        case "tulip": "gradient-terracotta"
-        case "heart": "gradient-plum"
+        case "tulip": "amber"
+        case "heart": "purple"
         case "forest": "amber"
         case "arcade": "purple"
         default: nil
@@ -892,15 +892,33 @@ final class AppearanceStore {
     @ObservationIgnored private let defaults: UserDefaults
     /// Pruning deletes unknown files here, so tests pass their own directory.
     @ObservationIgnored private let photoDirectory: URL
+    /// Only prune orphaned files when stored settings existed and decoded cleanly.
+    @ObservationIgnored private let canPruneOrphanedPhotos: Bool
     @ObservationIgnored private var photos: [String: WallpaperImage] = [:]
     @ObservationIgnored private var draftPhotos: [String: Data] = [:]
 
     init(defaults: UserDefaults = .standard, photoDirectory: URL = AppearanceStore.photoDirectory) {
         self.defaults = defaults
         self.photoDirectory = photoDirectory
-        settings =
-            defaults.data(forKey: Self.defaultsKey)
-            .flatMap { try? JSONDecoder().decode(AppearanceSettings.self, from: $0) } ?? AppearanceSettings()
+        let decoded = defaults.data(forKey: Self.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(AppearanceSettings.self, from: $0) }
+        settings = decoded ?? AppearanceSettings()
+        canPruneOrphanedPhotos = decoded != nil
+        if canPruneOrphanedPhotos {
+            Task { [weak self] in
+                await self?.pruneOrphanedPhotos()
+            }
+        }
+    }
+
+    func pruneOrphanedPhotos() async {
+        guard canPruneOrphanedPhotos else { return }
+        let existing = await Self.listPhotoFiles(in: photoDirectory)
+        guard !existing.isEmpty else { return }
+        let referenced = settings.wallpaperFiles.union(photos.keys).union(draftPhotos.keys)
+        let orphans = existing.subtracting(referenced)
+        guard !orphans.isEmpty else { return }
+        await Self.removePhotos(orphans, directory: photoDirectory)
     }
 
     func update(_ change: (inout AppearanceSettings) -> Void) {
@@ -1004,6 +1022,19 @@ final class AppearanceStore {
         for file in files {
             try? FileManager.default.removeItem(at: directory.appending(path: file))
         }
+    }
+
+    @concurrent private static func listPhotoFiles(in directory: URL) async -> Set<String> {
+        guard
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+        else { return [] }
+        var files: Set<String> = []
+        for url in entries {
+            let isRegular = (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? false
+            if isRegular { files.insert(url.lastPathComponent) }
+        }
+        return files
     }
 
     private nonisolated static func isFileName(_ value: String) -> Bool {

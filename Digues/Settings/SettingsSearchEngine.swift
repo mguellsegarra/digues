@@ -569,7 +569,7 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "appearance/accent",
                 title: String(localized: "Accent Color"),
-                alternate: ["color", "accent", "bubble", "theme", "custom", "gradient"],
+                alternate: ["color", "accent", "bubble", "theme", "custom"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .accentColor
@@ -579,7 +579,7 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "appearance/wallpaper",
                 title: String(localized: "Chat Wallpaper"),
-                alternate: ["background", "pattern", "photo"],
+                alternate: ["background", "pattern", "photo", "gradient"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .chatWallpaper

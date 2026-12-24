@@ -496,7 +496,7 @@ final class PanelSearchHostView: UIView {}
 
     private func applyDynamicTraits() {
         let footerSize = DiguesTypography.scaled(13, compatibleWith: traitCollection)
-        emptyLabel.font = DiguesInterFont.uiFont(size: footerSize)
+        emptyLabel.font = DiguesSystemFont.uiFont(size: footerSize)
         for header in visibleHeaders.values {
             header.updatePalette(isDark: isDark)
         }
@@ -595,7 +595,7 @@ final class PanelSearchHostView: UIView {}
             ? UIColor(white: 0.553, alpha: 1)
             : UIColor(red: 0.565, green: 0.6, blue: 0.635, alpha: 1)
         let headerSize = DiguesTypography.scaled(13, compatibleWith: traitCollection)
-        label.font = DiguesInterFont.uiFont(size: headerSize, weight: .semibold)
+        label.font = DiguesSystemFont.uiFont(size: headerSize, weight: .semibold)
         label.textColor = color
         clearButton.tintColor = color
     }

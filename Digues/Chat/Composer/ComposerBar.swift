@@ -747,7 +747,7 @@ struct ComposerBar: View {
 
     /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
     private var fieldRow: CGFloat {
-        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize, useInter: true))
+        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize))
     }
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
@@ -882,9 +882,7 @@ struct ComposerBar: View {
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
             color: theme.composer.sendButtonIcon,
-            background: theme.accentFill,
-            height: fieldRow,
-            animateEntrance: false
+            background: theme.accentFill
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }

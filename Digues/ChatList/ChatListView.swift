@@ -862,7 +862,7 @@ private struct ChatListPreviewLine: View {
                     isDark: theme.isDark,
                     placeholder: UIColor(theme.chatList.previewText).withAlphaComponent(0.12)
                 )
-                let capHeight = DiguesInterFont.uiFont(size: fontSize).capHeight
+                let capHeight = DiguesSystemFont.uiFont(size: fontSize).capHeight
                 // Shift down by half the excess over cap height so the square sits centered in the line box.
                 let baselineShift = -((side - capHeight) / 2)
                 let thumbText = Text(Image(uiImage: thumb)).baselineOffset(baselineShift)
@@ -1036,24 +1036,6 @@ struct ChatListAvatar: View {
             AvatarView(
                 id: item.id, name: item.name, coreColor: item.avatarContactColor,
                 image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
-        }
-    }
-}
-
-/// Shows `title` in the size of the largest of `titles`, so swapping them never resizes the control.
-struct StableTitle: View {
-    let title: String
-    let titles: [String]
-
-    init(_ title: String, among titles: [String]) {
-        self.title = title
-        self.titles = titles
-    }
-
-    var body: some View {
-        ZStack {
-            ForEach(titles, id: \.self) { Text($0).hidden() }
-            Text(title)
         }
     }
 }

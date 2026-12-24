@@ -11,7 +11,7 @@ extension MessageLinks {
     ) -> URL? {
         link(
             at: point, in: MessageTextStyle.measure(MessageMarkup.inline(text), base: fontSize), width: width,
-            lineSpacing: DiguesTypography.messageLineSpacing(for: DiguesInterFont.uiFont(size: fontSize)))
+            lineSpacing: DiguesTypography.messageLineSpacing(for: DiguesSystemFont.uiFont(size: fontSize)))
     }
 }
 
@@ -32,7 +32,6 @@ struct LinkPreviewBlock: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
-    private var text: Color { isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText }
     private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 1.3 }
 
     var body: some View {

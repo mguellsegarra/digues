@@ -136,10 +136,13 @@ final class ModernFilterBar: UIView {
             applyProgressAppearance(scrollIntoView: false)
             setNeedsLayout()
         } else if contentChanged || selectionChanged {
-            if !tracksPagerProgress, selectionChanged, let index = pills.firstIndex(where: { $0.id == selectedId }) {
+            let shouldScroll = !tracksPagerProgress && selectionChanged
+            if shouldScroll, let index = pills.firstIndex(where: { $0.id == selectedId }) {
                 progress = CGFloat(index)
             }
-            applyProgressAppearance(scrollIntoView: false)
+            applyProgressAppearance(
+                scrollIntoView: shouldScroll,
+                animated: shouldScroll && !UIAccessibility.isReduceMotionEnabled)
             setNeedsLayout()
         }
     }
@@ -159,7 +162,7 @@ final class ModernFilterBar: UIView {
         setNeedsLayout()
     }
 
-    private func applyProgressAppearance(scrollIntoView: Bool) {
+    private func applyProgressAppearance(scrollIntoView: Bool, animated: Bool = false) {
         let activeBackground = UIColor(currentTheme.list.primaryText).resolvedColor(with: traitCollection)
         let activeText = UIColor(currentTheme.chatList.background).resolvedColor(with: traitCollection)
         let inactiveBackground = UIColor(currentTheme.list.blockCardBackground).resolvedColor(with: traitCollection)
@@ -175,7 +178,7 @@ final class ModernFilterBar: UIView {
             let button = orderedButtons[index]
             let weightFactor = max(0, 1 - abs(progress - CGFloat(index)))
             let color = Self.lerpColor(from: inactiveText, to: activeText, fraction: weightFactor)
-            let font = DiguesInterFont.uiFont(size: fontSize, weight: weightFactor > 0.5 ? .semibold : .medium)
+            let font = DiguesSystemFont.uiFont(size: fontSize, weight: weightFactor > 0.5 ? .semibold : .medium)
             let label = pill.unreadCount > 0 ? "\(pill.title)  \(pill.unreadCount)" : pill.title
             var config = button.configuration ?? UIButton.Configuration.plain()
             config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
@@ -193,11 +196,18 @@ final class ModernFilterBar: UIView {
                 config.imagePadding = 0
             }
             button.configuration = config
+            button.accessibilityLabel = pill.title
+            button.accessibilityValue = pill.unreadCount > 0 ? String(localized: "\(pill.unreadCount) unread") : nil
+            if pill.id == selectedId {
+                button.accessibilityTraits.insert(.selected)
+            } else {
+                button.accessibilityTraits.remove(.selected)
+            }
         }
 
         layoutBackingsAndLens()
         if scrollIntoView {
-            scrollLensIntoView()
+            scrollLensIntoView(animated: animated)
         }
     }
 
@@ -227,7 +237,7 @@ final class ModernFilterBar: UIView {
         activeLensView.layer.cornerRadius = fromFrame.height / 2
     }
 
-    private func scrollLensIntoView() {
+    private func scrollLensIntoView(animated: Bool = false) {
         let visibleWidth = scrollView.bounds.width
         let contentWidth = scrollView.contentSize.width
         let insets = scrollView.adjustedContentInset
@@ -235,18 +245,9 @@ final class ModernFilterBar: UIView {
         guard maxOffsetX > -insets.left else { return }
 
         let lens = activeLensView.frame
-        let padding: CGFloat = 24
-        var targetX = scrollView.contentOffset.x
-        let visibleMinX = targetX + insets.left
-        let visibleMaxX = targetX + visibleWidth - insets.right
-        if lens.minX - padding < visibleMinX {
-            targetX = lens.minX - padding - insets.left
-        } else if lens.maxX + padding > visibleMaxX {
-            targetX = lens.maxX + padding - visibleWidth + insets.right
-        }
-        targetX = min(max(targetX, -insets.left), maxOffsetX)
+        let targetX = min(max(lens.midX - visibleWidth / 2, -insets.left), maxOffsetX)
         if abs(targetX - scrollView.contentOffset.x) > 0.5 {
-            scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+            scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: animated)
         }
     }
 

@@ -14,13 +14,10 @@ public enum DiguesMetrics {
         public static let regularMaxWidthRatio: CGFloat = 0.65
         public static let minWidth: CGFloat = 40
         public static let minHeight: CGFloat = 35
-        /// Extra space at each end of a cluster, in addition to one display pixel.
-        public static let clusterEndInset: CGFloat = 2
         public static let mergeTimeWindow: TimeInterval = 600
         public static let textTopInset: CGFloat = 7
         public static let textBottomInset: CGFloat = 8
         public static let textHorizontalInset: CGFloat = 12
-        public static let regularTextHorizontalInset: CGFloat = 10
         public static let timestampInlineGap: CGFloat = 5
         public static let timestampItemSpacing: CGFloat = 3
         public static let groupAvatarSize: CGFloat = 28

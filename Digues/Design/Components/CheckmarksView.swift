@@ -196,7 +196,7 @@ private struct FailedIndicatorView: View {
             Circle()
                 .fill(color)
             Text("!")
-                .font(DiguesInterFont.font(size: (size * 0.72).rounded(), weight: .bold))
+                .font(DiguesSystemFont.font(size: (size * 0.72).rounded(), weight: .bold))
                 .foregroundStyle(.white)
         }
         .frame(width: size, height: size)

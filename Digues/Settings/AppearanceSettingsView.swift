@@ -180,7 +180,10 @@ struct ChatThemeView: View {
 
                     ThemeStrip(
                         selectedThemeId: globalConfig.selectedChatThemeId(for: chatStyle),
-                        defaultBubble: globalConfig.resolvedAccentPair()
+                        defaultBubble: globalConfig.resolvedAccentPair(),
+                        omittedAccentId: (globalConfig.customAccentHex == nil
+                            && chatStyle?.accentId != globalConfig.effectiveAccentId)
+                            ? globalConfig.effectiveAccentId : nil
                     ) { themeId in
                         withAnimation(.easeInOut(duration: 0.22)) {
                             appearance.updateChat(chat) { $0.selectTheme(themeId) }
@@ -335,8 +338,18 @@ struct AccentColorPickerView: View {
         .appearanceList(topInset: 22)
         .navigationTitle("Accent Color")
         .onDisappear {
-            commitTask?.cancel()
-            commitTask = nil
+            if commitTask != nil, let hex = solidDraft?.rgbHex {
+                commitTask?.cancel()
+                commitTask = nil
+                if let chat {
+                    appearance.updateChat(chat) { $0.selectCustomAccent(hex) }
+                } else {
+                    appearance.update { $0.selectCustomAccent(hex) }
+                }
+            } else {
+                commitTask?.cancel()
+                commitTask = nil
+            }
         }
     }
 
@@ -354,6 +367,7 @@ struct AccentColorPickerView: View {
             } catch {
                 return
             }
+            commitTask = nil
             if let chat {
                 appearance.updateChat(chat) { $0.selectCustomAccent(hex) }
             } else {
@@ -525,7 +539,13 @@ private struct WallpaperValueRow: View {
 private struct ThemeStrip: View {
     let selectedThemeId: String?
     let defaultBubble: NewDesignAccentPair
+    var omittedAccentId: String? = NewDesignThemeCatalog.defaultAccentOption.id
     let onSelect: (String?) -> Void
+
+    private var options: [NewDesignAccentOption] {
+        guard let omittedAccentId else { return NewDesignThemeCatalog.solidAccents }
+        return NewDesignThemeCatalog.solidAccents.filter { $0.id != omittedAccentId }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -543,7 +563,7 @@ private struct ThemeStrip: View {
                     }
                     .id(AppearanceSettings.defaultThemeId)
 
-                    ForEach(NewDesignThemeCatalog.solidAccents.dropFirst()) { option in
+                    ForEach(options) { option in
                         ThemePill(
                             name: option.name,
                             pair: option.pair,

@@ -136,7 +136,7 @@ private struct ComposerSettingsPreviewCard: View {
 
             HStack(spacing: 0) {
                 Text("Message")
-                    .font(DiguesInterFont.font(size: 17, weight: .regular))
+                    .font(DiguesSystemFont.font(size: 17, weight: .regular))
                     .foregroundStyle(theme.composer.placeholderText)
                     .lineLimit(1)
                     .padding(.leading, ComposerTextView.insets.left)

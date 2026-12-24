@@ -138,7 +138,6 @@ struct ForwardedHeaderView: View {
 /// Reaction button: 24pt cutout capsule.
 struct ReactionChip: View {
     let reaction: MessageReactions.Reaction
-    let isOutgoing: Bool
     var reactors: MessageReactors?
     let action: () -> Void
     @Environment(\.diguesTheme) private var theme
@@ -232,7 +231,7 @@ struct DeliveryFailedMarker: View {
             .fill(theme.bubbles.failedIndicator)
             .frame(width: 22, height: 22)
             .overlay {
-                Text("!").font(DiguesInterFont.font(size: 15, weight: .bold)).foregroundStyle(.white)
+                Text("!").font(DiguesSystemFont.font(size: 15, weight: .bold)).foregroundStyle(.white)
             }
             .accessibilityLabel("Not sent")
     }

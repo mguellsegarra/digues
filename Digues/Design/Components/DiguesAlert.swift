@@ -511,7 +511,7 @@ private struct DiguesAlertOverlay: View {
             && model.actions.allSatisfy { action in
                 let isBold = action.style == .default || action.style == .defaultDestructive
                 let fontSize = (isBold ? Self.boldButtonFont : Self.buttonFont).pointSize(for: dynamicTypeSize)
-                let uiFont = DiguesInterFont.uiFont(size: fontSize, weight: isBold ? .semibold : .medium)
+                let uiFont = DiguesSystemFont.uiFont(size: fontSize, weight: isBold ? .semibold : .medium)
                 let width = (action.title as NSString).size(withAttributes: [.font: uiFont]).width
                 return width <= availableTextWidth
             }

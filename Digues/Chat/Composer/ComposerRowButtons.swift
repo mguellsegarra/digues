@@ -430,8 +430,6 @@ struct ComposerSendButton: UIViewRepresentable {
     let label: String
     let color: Color
     let background: Color
-    let height: CGFloat
-    let animateEntrance: Bool
     let action: () -> Void
 
     private static let preferredSize = CGSize(width: 40, height: 40)
@@ -441,8 +439,6 @@ struct ComposerSendButton: UIViewRepresentable {
         let icon = UIImageView()
         var editing: Bool?
         var glassTint: Color?
-        var animateEntrance = false
-        private var didAnimateEntrance = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -455,13 +451,6 @@ struct ComposerSendButton: UIViewRepresentable {
             for view in [glass, icon] { content.addSubview(view) }
         }
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil, !didAnimateEntrance else { return }
-            didAnimateEntrance = true
-            if animateEntrance { ComposerSendEntrance.animateIconEntrance(on: icon.layer) }
-        }
-
         override func layoutSubviews() {
             glass.frame = bounds
             iconArea = bounds
@@ -470,14 +459,11 @@ struct ComposerSendButton: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> Control {
-        let control = Control(frame: CGRect(origin: .zero, size: Self.preferredSize))
-        control.animateEntrance = animateEntrance
-        return control
+        Control(frame: CGRect(origin: .zero, size: Self.preferredSize))
     }
 
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
-        control.animateEntrance = animateEntrance
         control.icon.tintColor = UIColor(color)
         if control.glassTint != background {
             control.glassTint = background

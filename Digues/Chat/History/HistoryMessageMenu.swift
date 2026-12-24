@@ -337,7 +337,7 @@ final class HistoryMessageMenu: UIViewController {
         button.accessibilityLabel = title
         let color: UIColor = destructive || red ? .systemRed : secondary ? .secondaryLabel : .label
         let label = UILabel()
-        label.font = DiguesInterFont.uiFont(size: secondary ? 14 : 17)
+        label.font = DiguesSystemFont.uiFont(size: secondary ? 14 : 17)
         label.text = title
         label.textColor = color
         if secondary {

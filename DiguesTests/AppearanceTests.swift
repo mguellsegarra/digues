@@ -276,7 +276,7 @@ struct AppearanceTests {
             """.utf8)
         let migratedSpring = try JSONDecoder().decode(AppearanceSettings.self, from: springWithPhoto)
         #expect(migratedSpring.wallpaper == .photo(file: "spring-photo.jpg", blurred: false, dimmed: false))
-        #expect(migratedSpring.accentId == "gradient-sage")
+        #expect(migratedSpring.accentId == "green")
 
         // Explicit Digues Magenta accent over a migrated pattern wallpaper stays Magenta instead of adopting the wallpaper's accent.
         let magentaWithPattern = Data(
@@ -297,5 +297,51 @@ struct AppearanceTests {
         #expect(migratedMagenta.accentId == "magenta")
         #expect(migratedMagenta.wallpaper != nil)
         #expect(migratedMagenta.resolvedAccentPair() == NewDesignThemeCatalog.defaultAccentPair)
+    }
+
+    @Test @MainActor func pruneOrphanedPhotosDeletesUnreferencedFilesOnly() async throws {
+        let suiteName = "digues.tests.pruneOrphans.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let tempDir = FileManager.default.temporaryDirectory.appending(path: "digues-orphans-\(UUID().uuidString)")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let keptURL = tempDir.appending(path: "kept.jpg")
+        let orphanURL = tempDir.appending(path: "orphan.jpg")
+        try Data("kept".utf8).write(to: keptURL)
+        try Data("orphan".utf8).write(to: orphanURL)
+
+        var settings = AppearanceSettings()
+        settings.wallpaper = .photo(file: "kept.jpg", blurred: false, dimmed: false)
+        defaults.set(try JSONEncoder().encode(settings), forKey: AppearanceStore.defaultsKey)
+
+        let store = AppearanceStore(defaults: defaults, photoDirectory: tempDir)
+        await store.pruneOrphanedPhotos()
+
+        #expect(FileManager.default.fileExists(atPath: keptURL.path))
+        #expect(!FileManager.default.fileExists(atPath: orphanURL.path))
+    }
+
+    @Test @MainActor func corruptSettingsDoNotPruneWallpaperPhotos() async throws {
+        let suiteName = "digues.tests.corruptNoPrune.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let tempDir = FileManager.default.temporaryDirectory.appending(path: "digues-corrupt-\(UUID().uuidString)")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let photoURL = tempDir.appending(path: "private.jpg")
+        try Data("photo".utf8).write(to: photoURL)
+        defaults.set(Data("not-json".utf8), forKey: AppearanceStore.defaultsKey)
+
+        let store = AppearanceStore(defaults: defaults, photoDirectory: tempDir)
+        await store.pruneOrphanedPhotos()
+
+        #expect(FileManager.default.fileExists(atPath: photoURL.path))
     }
 }

@@ -13,7 +13,6 @@ struct SettingsView: View {
     let folderStore: ChatFolderStore
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
-    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile

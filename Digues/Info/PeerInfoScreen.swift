@@ -52,7 +52,6 @@ struct PeerInfoScreen: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(AppModel.self) private var model
-    @Environment(AppearanceStore.self) private var appearance
 
     private enum Confirmation: Identifiable, Hashable {
         case clear, block, leave, remove(PeerContact)
@@ -1353,14 +1352,14 @@ struct PeerInfoScreen: View {
             ZStack {
                 RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accentFill)
                 if let icon { Image(systemName: icon).font(.system(size: 18, weight: .medium)) }
-                if let letter { Text(letter).font(DiguesInterFont.font(size: 20, weight: .medium)) }
+                if let letter { Text(letter).font(DiguesSystemFont.font(size: 20, weight: .medium)) }
             }
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(DiguesInterFont.font(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText)
+                Text(title).font(DiguesSystemFont.font(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText)
                     .lineLimit(1)
-                Text(detail).font(DiguesInterFont.font(size: 14))
+                Text(detail).font(DiguesSystemFont.font(size: 14))
                     .foregroundStyle(detailAccent ? theme.accent : theme.list.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -1524,7 +1523,7 @@ private struct PeerInfoMediaCell: View {
             .overlay(alignment: .bottomTrailing) {
                 if message.viewType == "Video", let seconds = entry?.durationSeconds {
                     Text(BubbleFormat.duration(seconds: seconds))
-                        .font(DiguesInterFont.font(size: 11, weight: .semibold, monospacedDigit: true))
+                        .font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.5), radius: 2)
                         .padding(4)

@@ -18,8 +18,9 @@ struct MessageAppearanceEditor: View {
     var body: some View {
         AppearanceConversation()
             .messageAppearance(draft)
+            .chatPreviewTheme()
             .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-            .background { ChatWallpaperView().ignoresSafeArea() }
+            .background { ChatWallpaperView().chatPreviewTheme().ignoresSafeArea() }
             .navigationTitle(Text("Text Size"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden()

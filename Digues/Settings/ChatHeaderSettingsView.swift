@@ -204,11 +204,11 @@ private struct ChatHeaderPreviewCard: View {
     private func titleStack(centered: Bool) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
             Text(verbatim: "Marta")
-                .font(DiguesInterFont.font(size: 14, weight: .semibold))
+                .font(DiguesSystemFont.font(size: 14, weight: .semibold))
                 .foregroundStyle(theme.chrome.navBarPrimaryText)
                 .lineLimit(1)
             Text("online")
-                .font(DiguesInterFont.font(size: 11, weight: .medium))
+                .font(DiguesSystemFont.font(size: 11, weight: .medium))
                 .foregroundStyle(theme.chrome.navBarSecondaryText)
                 .lineLimit(1)
         }

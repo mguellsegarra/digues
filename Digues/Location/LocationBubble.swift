@@ -142,7 +142,7 @@ private struct RemainingRing: View {
             Circle().stroke(tint.opacity(0.2), lineWidth: 2)
             Circle().trim(from: 0, to: fraction).stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(label).font(DiguesInterFont.font(size: 11, weight: .semibold, monospacedDigit: true)).foregroundStyle(tint)
+            Text(label).font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true)).foregroundStyle(tint)
         }
         .frame(width: 30, height: 30)
     }

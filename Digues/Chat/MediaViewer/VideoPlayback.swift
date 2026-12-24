@@ -117,7 +117,7 @@ struct VideoScrubber: View {
                 Spacer(minLength: 0)
                 Text(right)
             }
-            .font(DiguesInterFont.font(size: 13, monospacedDigit: true))
+            .font(DiguesSystemFont.font(size: 13, monospacedDigit: true))
             .foregroundStyle(.white)
             .padding(.horizontal, 16)
             .allowsHitTesting(false)
@@ -137,7 +137,7 @@ struct VideoScrubber: View {
     /// 58pt, or min(100, 16 + text width + 8) for strings longer than 4 characters ("10:00", "1:00:00").
     nonisolated static func trackInset(_ text: String) -> CGFloat {
         guard text.count > 4 else { return 58 }
-        let width = (text as NSString).size(withAttributes: [.font: DiguesInterFont.uiFont(size: 13, monospacedDigit: true)])
+        let width = (text as NSString).size(withAttributes: [.font: DiguesSystemFont.uiFont(size: 13, monospacedDigit: true)])
             .width
         return min(100, 16 + width + 8)
     }

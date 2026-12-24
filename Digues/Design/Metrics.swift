@@ -49,7 +49,7 @@ extension DiguesMetrics {
         public static let datePillHorizontalPadding: CGFloat = 12
         public static let servicePillHorizontalPadding: CGFloat = 7
         /// Each service line is 22pt tall, its 13pt text centred.
-        public static let servicePillVerticalPadding = (22 - DiguesInterFont.uiFont(size: 13).lineHeight) / 2
+        public static let servicePillVerticalPadding = (22 - DiguesSystemFont.uiFont(size: 13).lineHeight) / 2
         public static let unreadBannerHeight: CGFloat = 25
         /// Above and below the unread strip, on screen.
         public static let unreadBannerTopMargin: CGFloat = 5

@@ -275,7 +275,7 @@ struct MediaPickerCell: View {
                 .offset(y: 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Text(Duration.seconds(asset.duration.rounded()).formatted(.time(pattern: .minuteSecond)))
-                .font(DiguesInterFont.font(size: 11, weight: .semibold, monospacedDigit: true))
+                .font(DiguesSystemFont.font(size: 11, weight: .semibold, monospacedDigit: true))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.4), radius: 2)
                 .padding(6)
@@ -327,7 +327,7 @@ struct SelectionCheck: View {
             if let number {
                 Circle().fill(theme.accentFill).padding(3.5)
                 Text(number, format: .number)
-                    .font(DiguesInterFont.font(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium))
+                    .font(DiguesSystemFont.font(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium))
                     .foregroundStyle(.white)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
@@ -368,7 +368,6 @@ private struct CameraTilePreview: UIViewRepresentable {
     let isActive: Bool
 
     final class Coordinator {
-        var permission: Task<Void, Never>?
         var wantsActive = false
     }
 
@@ -390,36 +389,21 @@ private struct CameraTilePreview: UIViewRepresentable {
         if isActive {
             startIfAuthorized(view: view, coordinator: context.coordinator)
         } else {
-            context.coordinator.permission?.cancel()
-            context.coordinator.permission = nil
             view.stop()
         }
     }
 
     static func dismantleUIView(_ view: PreviewView, coordinator: Coordinator) {
-        coordinator.permission?.cancel()
-        coordinator.permission = nil
         view.teardown()
     }
 
     @MainActor
     private func startIfAuthorized(view: PreviewView, coordinator: Coordinator) {
         guard coordinator.wantsActive else { return }
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
+        // Only start the live tile preview when camera access is already granted;
+        // undecided users are prompted only when they tap the camera tile.
+        if AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
             view.start()
-        case .notDetermined:
-            guard coordinator.permission == nil else { return }
-            coordinator.permission = Task {
-                let granted = await AVCaptureDevice.requestAccess(for: .video)
-                coordinator.permission = nil
-                guard granted, !Task.isCancelled, coordinator.wantsActive else { return }
-                view.start()
-            }
-        case .denied, .restricted:
-            break
-        @unknown default:
-            break
         }
     }
 
@@ -433,8 +417,11 @@ private struct CameraTilePreview: UIViewRepresentable {
         private var previewingObservation: NSKeyValueObservation?
         private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
         private var rotationObservation: NSKeyValueObservation?
+        private var sessionObservers: [NSObjectProtocol] = []
+        private var isActive = false
 
         func start() {
+            isActive = true
             guard
                 let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
                     ?? AVCaptureDevice.default(for: .video)
@@ -444,11 +431,34 @@ private struct CameraTilePreview: UIViewRepresentable {
                 preview.session = session
                 preview.videoGravity = .resizeAspectFill
             }
+            if sessionObservers.isEmpty {
+                let center = NotificationCenter.default
+                sessionObservers = [
+                    center.addObserver(
+                        forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in self?.alpha = 0 }
+                    },
+                    center.addObserver(
+                        forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in self?.alpha = 0 }
+                    },
+                    center.addObserver(
+                        forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isActive, self.previewLayer.isPreviewing else { return }
+                            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+                        }
+                    },
+                ]
+            }
             if previewingObservation == nil {
                 previewingObservation = preview.observe(\.isPreviewing, options: [.initial, .new]) { [weak self] layer, _ in
                     let isPreviewing = layer.isPreviewing
                     Task { @MainActor [weak self] in
-                        guard let self, isPreviewing else { return }
+                        guard let self, self.isActive, isPreviewing else { return }
                         self.applyRotation()
                         if self.alpha < 1 {
                             UIView.animate(withDuration: 0.2) { self.alpha = 1 }
@@ -483,6 +493,8 @@ private struct CameraTilePreview: UIViewRepresentable {
         }
 
         func stop() {
+            isActive = false
+            alpha = 0
             let session = session
             sessionQueue.async {
                 if session.isRunning { session.stopRunning() }
@@ -490,6 +502,10 @@ private struct CameraTilePreview: UIViewRepresentable {
         }
 
         func teardown() {
+            for observer in sessionObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            sessionObservers.removeAll()
             previewingObservation?.invalidate()
             previewingObservation = nil
             rotationObservation?.invalidate()
@@ -516,14 +532,14 @@ struct LimitedAccessBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Text("You have limited Digues from accessing all of your photos.")
-                .font(DiguesInterFont.font(size: 15))
+                .font(DiguesSystemFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 showsOptions = true
             } label: {
                 Text("MANAGE")
-                    .font(DiguesInterFont.font(size: 15, weight: .semibold))
+                    .font(DiguesSystemFont.font(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -561,16 +577,16 @@ struct MediaAccessPlaceholder: View {
                 .frame(width: 144, height: 144)
                 .padding(.bottom, 12)
             Text("Access Your Photos and Videos")
-                .font(DiguesInterFont.font(size: 17, weight: .medium))
+                .font(DiguesSystemFont.font(size: 17, weight: .medium))
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.bottom, 8)
             Text("Share an unlimited number of photos and videos.")
-                .font(DiguesInterFont.font(size: 15))
+                .font(DiguesSystemFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .padding(.bottom, 24)
             Button(action: openSettings) {
                 Text("Go to Settings")
-                    .font(DiguesInterFont.font(size: 17, weight: .semibold))
+                    .font(DiguesSystemFont.font(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)

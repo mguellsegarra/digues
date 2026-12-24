@@ -238199,10 +238199,22 @@
     },
     "Alerts start once your contacts' apps pick up the new relay": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستبدأ التنبيهات بمجرد أن تتعرف تطبيقات جهات اتصالك على المرحّل الجديد"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Les alertes començaran quan les apps dels teus contactes detectin el nou retransmissor"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinweise starten, sobald die Apps deiner Kontakte das neue Relay erkennen"
           }
         },
         "es": {
@@ -238217,16 +238229,10 @@
             "value": "Alertak zure kontaktuen aplikazioek relay berria detektatzen dutenean hasiko dira"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "As alertas comezarán cando as apps dos teus contactos detecten o novo relay"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las alèrtas començaràn quand las apps de vòstres contactes detectaràn lo relay novèl"
+            "value": "به‌محض اینکه برنامه‌های مخاطبان شما رله جدید را شناسایی کنند، هشدارها شروع می‌شوند"
           }
         },
         "fr": {
@@ -238235,46 +238241,16 @@
             "value": "Les alertes commenceront dès que les apps de vos contacts détecteront le nouveau relais"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gli avvisi inizieranno appena le app dei tuoi contatti rileveranno il nuovo relay"
+            "value": "As alertas comezarán cando as apps dos teus contactos detecten o novo relay"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alertele vor începe odată ce aplicațiile contactelor tale detectează noul relay"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os alertas começarão quando os apps dos seus contatos detectarem o novo relay"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hinweise starten, sobald die Apps deiner Kontakte das neue Relay erkennen"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldingen starten zodra de apps van je contacten de nieuwe relay oppikken"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Powiadomienia zaczną działać, gdy aplikacje Twoich kontaktów wykryją nowy przekaźnik"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kişilerinizin uygulamaları yeni aktarıcıyı algıladığında uyarılar başlayacak"
+            "value": "आपके संपर्कों के ऐप नया रिले पहचानते ही अलर्ट शुरू हो जाएंगे"
           }
         },
         "id": {
@@ -238283,16 +238259,76 @@
             "value": "Peringatan akan mulai setelah aplikasi kontak Anda mengenali relay baru"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli avvisi inizieranno appena le app dei tuoi contatti rileveranno il nuovo relay"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連絡先のアプリが新しいリレーを認識すると通知が始まります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연락처의 앱이 새 릴레이를 인식하면 알림이 시작됩니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen starten zodra de apps van je contacten de nieuwe relay oppikken"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las alèrtas començaràn quand las apps de vòstres contactes detectaràn lo relay novèl"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia zaczną działać, gdy aplikacje Twoich kontaktów wykryją nowy przekaźnik"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os alertas começarão quando os apps dos seus contatos detectarem o novo relay"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alertele vor începe odată ce aplicațiile contactelor tale detectează noul relay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления начнут приходить, как только приложения ваших контактов увидят новое реле"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kişilerinizin uygulamaları yeni aktarıcıyı algıladığında uyarılar başlayacak"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сповіщення почнуть надходити, щойно застосунки ваших контактів виявлять нове реле"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Cảnh báo sẽ bắt đầu khi ứng dụng của các liên hệ nhận diện relay mới"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "आपके संपर्कों के ऐप नया रिले पहचानते ही अलर्ट शुरू हो जाएंगे"
           }
         },
         "zh-Hans": {
@@ -238306,51 +238342,27 @@
             "state": "translated",
             "value": "聯絡人的應用程式辨識到新中繼後，提醒就會開始生效"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連絡先のアプリが新しいリレーを認識すると通知が始まります"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сповіщення почнуть надходити, щойно застосунки ваших контактів виявлять нове реле"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Уведомления начнут приходить, как только приложения ваших контактов увидят новое реле"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연락처의 앱이 새 릴레이를 인식하면 알림이 시작됩니다"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ستبدأ التنبيهات بمجرد أن تتعرف تطبيقات جهات اتصالك على المرحّل الجديد"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "به‌محض اینکه برنامه‌های مخاطبان شما رله جدید را شناسایی کنند، هشدارها شروع می‌شوند"
-          }
         }
       }
     },
     "Delete %lld Messages?": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف %lld رسائل؟"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Eliminar %lld missatges?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Nachrichten löschen?"
           }
         },
         "es": {
@@ -238365,16 +238377,10 @@
             "value": "%lld mezu ezabatu?"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eliminar %lld mensaxes?"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suprimir %lld messatges ?"
+            "value": "%lld پیام حذف شود؟"
           }
         },
         "fr": {
@@ -238383,46 +238389,16 @@
             "value": "Supprimer %lld messages ?"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eliminare %lld messaggi?"
+            "value": "Eliminar %lld mensaxes?"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ștergi %lld mesaje?"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apagar %lld mensagens?"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Nachrichten löschen?"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld berichten verwijderen?"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usunąć %lld wiadomości?"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld mesaj silinsin mi?"
+            "value": "%lld संदेश हटाएं?"
           }
         },
         "id": {
@@ -238431,16 +238407,76 @@
             "value": "Hapus %lld Pesan?"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminare %lld messaggi?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件のメッセージを削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지 %lld개를 삭제할까요?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld berichten verwijderen?"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suprimir %lld messatges ?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć %lld wiadomości?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar %lld mensagens?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi %lld mesaje?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %lld сообщений?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld mesaj silinsin mi?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видалити %lld повідомлень?"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Xóa %lld tin nhắn?"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld संदेश हटाएं?"
           }
         },
         "zh-Hans": {
@@ -238454,51 +238490,27 @@
             "state": "translated",
             "value": "刪除 %lld 則訊息？"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld件のメッセージを削除しますか？"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Видалити %lld повідомлень?"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Удалить %lld сообщений?"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메시지 %lld개를 삭제할까요?"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حذف %lld رسائل؟"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld پیام حذف شود؟"
-          }
         }
       }
     },
     "Deletes all messages in this chat on all your devices. You can't undo this.": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحذف جميع الرسائل في هذه المحادثة على كل أجهزتك. لا يمكن التراجع عن ذلك."
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Elimina tots els missatges d'aquest xat de tots els teus dispositius. No es pot desfer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht alle Nachrichten dieses Chats auf all deinen Geräten. Dies kann nicht rückgängig gemacht werden."
           }
         },
         "es": {
@@ -238513,16 +238525,10 @@
             "value": "Txat honetako mezu guztiak zure gailu guztietatik ezabatzen ditu. Ezin da desegin."
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elimina todas as mensaxes deste chat en todos os teus dispositivos. Non se pode desfacer."
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suprimís totes los messatges d'aqueste chat sus totes vòstres aparelhs. Se pòt pas anullar."
+            "value": "همه پیام‌های این گفتگو را در همه دستگاه‌های شما حذف می‌کند. این کار قابل بازگشت نیست."
           }
         },
         "fr": {
@@ -238531,46 +238537,16 @@
             "value": "Supprime tous les messages de cette discussion sur tous vos appareils. Cette action est irréversible."
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elimina tutti i messaggi di questa chat su tutti i tuoi dispositivi. Questa azione è irreversibile."
+            "value": "Elimina todas as mensaxes deste chat en todos os teus dispositivos. Non se pode desfacer."
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Șterge toate mesajele din acest chat de pe toate dispozitivele tale. Acțiunea este ireversibilă."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apaga todas as mensagens desta conversa em todos os seus dispositivos. Não é possível desfazer."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Löscht alle Nachrichten dieses Chats auf all deinen Geräten. Dies kann nicht rückgängig gemacht werden."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verwijdert alle berichten in deze chat op al je apparaten. Dit kan niet ongedaan worden gemaakt."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuwa wszystkie wiadomości z tego czatu na wszystkich Twoich urządzeniach. Tego nie można cofnąć."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu sohbetteki tüm mesajları tüm cihazlarınızdan siler. Bu işlem geri alınamaz."
+            "value": "आपके सभी डिवाइस से इस चैट के सभी संदेश हटा देता है। इसे पूर्ववत नहीं किया जा सकता।"
           }
         },
         "id": {
@@ -238579,16 +238555,76 @@
             "value": "Menghapus semua pesan di obrolan ini di semua perangkat Anda. Tindakan ini tidak dapat dibatalkan."
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina tutti i messaggi di questa chat su tutti i tuoi dispositivi. Questa azione è irreversibile."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのデバイスからこのチャットのメッセージを削除します。元に戻せません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 기기에서 이 채팅의 모든 메시지를 삭제합니다. 이 작업은 되돌릴 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijdert alle berichten in deze chat op al je apparaten. Dit kan niet ongedaan worden gemaakt."
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suprimís totes los messatges d'aqueste chat sus totes vòstres aparelhs. Se pòt pas anullar."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa wszystkie wiadomości z tego czatu na wszystkich Twoich urządzeniach. Tego nie można cofnąć."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apaga todas as mensagens desta conversa em todos os seus dispositivos. Não é possível desfazer."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge toate mesajele din acest chat de pe toate dispozitivele tale. Acțiunea este ireversibilă."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляет все сообщения в этом чате на всех ваших устройствах. Это действие необратимо."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sohbetteki tüm mesajları tüm cihazlarınızdan siler. Bu işlem geri alınamaz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видаляє всі повідомлення в цьому чаті на всіх ваших пристроях. Це незворотно."
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Xóa tất cả tin nhắn trong cuộc trò chuyện này trên mọi thiết bị của bạn. Không thể hoàn tác."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "आपके सभी डिवाइस से इस चैट के सभी संदेश हटा देता है। इसे पूर्ववत नहीं किया जा सकता।"
           }
         },
         "zh-Hans": {
@@ -238602,51 +238638,27 @@
             "state": "translated",
             "value": "在你的所有裝置上刪除此聊天中的所有訊息。此操作無法復原。"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべてのデバイスからこのチャットのメッセージを削除します。元に戻せません。"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Видаляє всі повідомлення в цьому чаті на всіх ваших пристроях. Це незворотно."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Удаляет все сообщения в этом чате на всех ваших устройствах. Это действие необратимо."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모든 기기에서 이 채팅의 모든 메시지를 삭제합니다. 이 작업은 되돌릴 수 없습니다."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يحذف جميع الرسائل في هذه المحادثة على كل أجهزتك. لا يمكن التراجع عن ذلك."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "همه پیام‌های این گفتگو را در همه دستگاه‌های شما حذف می‌کند. این کار قابل بازگشت نیست."
-          }
         }
       }
     },
     "Keep on if you use this profile on other devices": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أبقِه مفعّلًا إذا كنت تستخدم هذا الملف على أجهزة أخرى"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Mantén-ho activat si fas servir aquest perfil en altres dispositius"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv lassen, wenn du dieses Profil auf weiteren Geräten nutzt"
           }
         },
         "es": {
@@ -238661,16 +238673,10 @@
             "value": "Mantendu aktibatuta profil hau beste gailuetan erabiltzen baduzu"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manteno activado se usas este perfil noutros dispositivos"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gardatz-lo activat s'utilizatz aqueste perfil sus d'autres aparelhs"
+            "value": "اگر از این نمایه در دستگاه‌های دیگر استفاده می‌کنید، روشن نگه دارید"
           }
         },
         "fr": {
@@ -238679,46 +238685,16 @@
             "value": "Laissez activé si vous utilisez ce profil sur d'autres appareils"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni attivo se usi questo profilo su altri dispositivi"
+            "value": "Manteno activado se usas este perfil noutros dispositivos"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Păstrează activ dacă folosești acest profil pe alte dispozitive"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantenha ativado se usar este perfil em outros dispositivos"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktiv lassen, wenn du dieses Profil auf weiteren Geräten nutzt"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laat aanstaan als je dit profiel op andere apparaten gebruikt"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zostaw włączone, jeśli używasz tego profilu na innych urządzeniach"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu profili başka cihazlarda kullanıyorsanız açık bırakın"
+            "value": "यदि आप यह प्रोफ़ाइल अन्य डिवाइस पर उपयोग करते हैं तो इसे चालू रखें"
           }
         },
         "id": {
@@ -238727,16 +238703,76 @@
             "value": "Biarkan aktif jika Anda memakai profil ini di perangkat lain"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni attivo se usi questo profilo su altri dispositivi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロフィールを他のデバイスでも使う場合はオンのままにしてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 기기에서도 이 프로필을 사용한다면 켜 두세요"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat aanstaan als je dit profiel op andere apparaten gebruikt"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardatz-lo activat s'utilizatz aqueste perfil sus d'autres aparelhs"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw włączone, jeśli używasz tego profilu na innych urządzeniach"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha ativado se usar este perfil em outros dispositivos"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Păstrează activ dacă folosești acest profil pe alte dispozitive"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставьте включённым, если используете этот профиль на других устройствах"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu profili başka cihazlarda kullanıyorsanız açık bırakın"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Залиште ввімкненим, якщо користуєтеся цим профілем на інших пристроях"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Giữ bật nếu bạn dùng hồ sơ này trên thiết bị khác"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "यदि आप यह प्रोफ़ाइल अन्य डिवाइस पर उपयोग करते हैं तो इसे चालू रखें"
           }
         },
         "zh-Hans": {
@@ -238750,47 +238786,17 @@
             "state": "translated",
             "value": "如果在其他裝置上使用此個人檔案，請保持開啟"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロフィールを他のデバイスでも使う場合はオンのままにしてください"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Залиште ввімкненим, якщо користуєтеся цим профілем на інших пристроях"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Оставьте включённым, если используете этот профиль на других устройствах"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 기기에서도 이 프로필을 사용한다면 켜 두세요"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أبقِه مفعّلًا إذا كنت تستخدم هذا الملف على أجهزة أخرى"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اگر از این نمایه در دستگاه‌های دیگر استفاده می‌کنید، روشن نگه دارید"
-          }
         }
       }
     },
     "Mute Forever": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كتم للأبد"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
@@ -238815,6 +238821,12 @@
             "value": "Isilarazi betiko"
           }
         },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بی‌صدا برای همیشه"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -238825,6 +238837,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Silenciar para sempre"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "हमेशा के लिए म्यूट करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisukan Selamanya"
           }
         },
         "it": {
@@ -238845,10 +238869,22 @@
             "value": "무기한 알림 끄기"
           }
         },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor altijd dempen"
+          }
+        },
         "oc": {
           "stringUnit": {
             "state": "translated",
             "value": "Silenciar entà tostemp"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wycisz na zawsze"
           }
         },
         "pt": {
@@ -238869,40 +238905,16 @@
             "value": "Отключить навсегда"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вимкнути звук назавжди"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终静音"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voor altijd dempen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wycisz na zawsze"
-          }
-        },
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Sonsuza Dek Sessize Al"
           }
         },
-        "id": {
+        "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bisukan Selamanya"
+            "value": "Вимкнути звук назавжди"
           }
         },
         "vi": {
@@ -238911,10 +238923,10 @@
             "value": "Tắt tiếng mãi mãi"
           }
         },
-        "hi": {
+        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "हमेशा के लिए म्यूट करें"
+            "value": "始终静音"
           }
         },
         "zh-Hant": {
@@ -238922,27 +238934,27 @@
             "state": "translated",
             "value": "永久靜音"
           }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "كتم للأبد"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بی‌صدا برای همیشه"
-          }
         }
       }
     },
     "Notifications are off in Settings": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإشعارات متوقفة في الإعدادات"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Les notificacions estan desactivades a Configuració"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen sind in den Einstellungen aus"
           }
         },
         "es": {
@@ -238957,16 +238969,10 @@
             "value": "Jakinarazpenak desaktibatuta daude ezarpenetan"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "As notificacións están desactivadas en Axustes"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las notificacions son desactivadas dins Paramètres"
+            "value": "اعلان‌ها در تنظیمات خاموش است"
           }
         },
         "fr": {
@@ -238975,46 +238981,16 @@
             "value": "Les notifications sont désactivées dans Réglages"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le notifiche sono disattivate in Impostazioni"
+            "value": "As notificacións están desactivadas en Axustes"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificările sunt oprite în Configurări"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As notificações estão desativadas nos Ajustes"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mitteilungen sind in den Einstellungen aus"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldingen staan uit in Instellingen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Powiadomienia są wyłączone w Ustawieniach"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bildirimler Ayarlar'da kapalı"
+            "value": "सेटिंग्स में सूचनाएं बंद हैं"
           }
         },
         "id": {
@@ -239023,16 +238999,76 @@
             "value": "Notifikasi nonaktif di Pengaturan"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le notifiche sono disattivate in Impostazioni"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知は設定でオフになっています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림이 설정에서 꺼져 있습니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen staan uit in Instellingen"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificacions son desactivadas dins Paramètres"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia są wyłączone w Ustawieniach"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As notificações estão desativadas nos Ajustes"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificările sunt oprite în Configurări"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления выключены в настройках"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildirimler Ayarlar'da kapalı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сповіщення вимкнено в налаштуваннях"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Thông báo đang tắt trong Cài đặt"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "सेटिंग्स में सूचनाएं बंद हैं"
           }
         },
         "zh-Hans": {
@@ -239046,51 +239082,27 @@
             "state": "translated",
             "value": "通知已在設定中關閉"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通知は設定でオフになっています"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сповіщення вимкнено в налаштуваннях"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Уведомления выключены в настройках"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알림이 설정에서 꺼져 있습니다"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإشعارات متوقفة في الإعدادات"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اعلان‌ها در تنظیمات خاموش است"
-          }
         }
       }
     },
     "Relay Address": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عنوان المرحّل"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Adreça del relay"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay-Adresse"
           }
         },
         "es": {
@@ -239105,16 +239117,10 @@
             "value": "Relay helbidea"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enderezo do relay"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adreça del relay"
+            "value": "نشانی رله"
           }
         },
         "fr": {
@@ -239123,46 +239129,16 @@
             "value": "Adresse du relais"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indirizzo del relay"
+            "value": "Enderezo do relay"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adresă relay"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Endereço do relay"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relay-Adresse"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relay-adres"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres przekaźnika"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktarıcı Adresi"
+            "value": "रिले पता"
           }
         },
         "id": {
@@ -239171,16 +239147,76 @@
             "value": "Alamat Relay"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo del relay"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレーアドレス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 주소"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay-adres"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adreça del relay"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres przekaźnika"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço do relay"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresă relay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес реле"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı Adresi"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адреса реле"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Địa chỉ Relay"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "रिले पता"
           }
         },
         "zh-Hans": {
@@ -239194,51 +239230,27 @@
             "state": "translated",
             "value": "中繼位址"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リレーアドレス"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Адреса реле"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Адрес реле"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "릴레이 주소"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "عنوان المرحّل"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نشانی رله"
-          }
         }
       }
     },
     "Removes them from your contacts. If you share a chat, they stay here, still blocked.": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يزيلها من جهات اتصالك. إذا كان بينكما محادثة، فستبقى هنا محظورة."
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "L'elimina dels teus contactes. Si compartiu un xat, es queda aquí i continua bloquejat."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt den Kontakt aus deiner Liste. Besteht ein gemeinsamer Chat, bleibt er hier blockiert."
           }
         },
         "es": {
@@ -239253,16 +239265,10 @@
             "value": "Zure kontaktuetatik kentzen du. Txat bat partekatzen baduzue, hemen geratzen da blokeatuta."
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elimínao dos teus contactos. Se compartides un chat, queda aquí e segue bloqueado."
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo suprimís de vòstres contactes. Se partejatz un chat, demòra aicí, totjorn blocat."
+            "value": "آن را از مخاطبان شما حذف می‌کند. اگر گفتگوی مشترکی دارید، همچنان مسدود در اینجا می‌ماند."
           }
         },
         "fr": {
@@ -239271,46 +239277,16 @@
             "value": "Le supprime de vos contacts. Si vous partagez une discussion, il reste ici, toujours bloqué."
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo rimuove dai tuoi contatti. Se condividete una chat, resta qui ed è comunque bloccato."
+            "value": "Elimínao dos teus contactos. Se compartides un chat, queda aquí e segue bloqueado."
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Îl elimină din contacte. Dacă aveți un chat comun, rămâne aici, tot blocat."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove dos seus contatos. Se vocês compartilharem uma conversa, ele permanece aqui, ainda bloqueado."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entfernt den Kontakt aus deiner Liste. Besteht ein gemeinsamer Chat, bleibt er hier blockiert."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verwijdert dit contact uit je lijst. Als jullie een chat delen, blijft het hier geblokkeerd."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuwa z listy kontaktów. Jeśli macie wspólny czat, pozostaje tutaj nadal zablokowany."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kişilerinizden kaldırır. Ortak bir sohbetiniz varsa burada engelli olarak kalır."
+            "value": "उन्हें आपके संपर्कों से हटा देता है। यदि आप कोई चैट साझा करते हैं, तो वे यहाँ ब्लॉक रहते हैं।"
           }
         },
         "id": {
@@ -239319,16 +239295,76 @@
             "value": "Menghapus dari kontak Anda. Jika ada obrolan bersama, kontak tetap di sini dalam status diblokir."
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo rimuove dai tuoi contatti. Se condividete una chat, resta qui ed è comunque bloccato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連絡先から削除します。共通のチャットがある場合は、ブロックされたままここに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연락처에서 삭제합니다. 공유하는 채팅이 있으면 차단된 상태로 여기에 남습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijdert dit contact uit je lijst. Als jullie een chat delen, blijft het hier geblokkeerd."
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo suprimís de vòstres contactes. Se partejatz un chat, demòra aicí, totjorn blocat."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa z listy kontaktów. Jeśli macie wspólny czat, pozostaje tutaj nadal zablokowany."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove dos seus contatos. Se vocês compartilharem uma conversa, ele permanece aqui, ainda bloqueado."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Îl elimină din contacte. Dacă aveți un chat comun, rămâne aici, tot blocat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляет из ваших контактов. Если у вас есть общий чат, контакт останется здесь заблокированным."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kişilerinizden kaldırır. Ortak bir sohbetiniz varsa burada engelli olarak kalır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видаляє з ваших контактів. Якщо у вас є спільний чат, контакт залишиться тут заблокованим."
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Xóa khỏi danh bạ của bạn. Nếu có cuộc trò chuyện chung, họ vẫn ở đây và tiếp tục bị chặn."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "उन्हें आपके संपर्कों से हटा देता है। यदि आप कोई चैट साझा करते हैं, तो वे यहाँ ब्लॉक रहते हैं।"
           }
         },
         "zh-Hans": {
@@ -239342,51 +239378,27 @@
             "state": "translated",
             "value": "將其從聯絡人中移除。如果你們有共同聊天，對方會留在此處並保持封鎖。"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連絡先から削除します。共通のチャットがある場合は、ブロックされたままここに残ります。"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Видаляє з ваших контактів. Якщо у вас є спільний чат, контакт залишиться тут заблокованим."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Удаляет из ваших контактов. Если у вас есть общий чат, контакт останется здесь заблокированным."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연락처에서 삭제합니다. 공유하는 채팅이 있으면 차단된 상태로 여기에 남습니다."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يزيلها من جهات اتصالك. إذا كان بينكما محادثة، فستبقى هنا محظورة."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آن را از مخاطبان شما حذف می‌کند. اگر گفتگوی مشترکی دارید، همچنان مسدود در اینجا می‌ماند."
-          }
         }
       }
     },
     "Sound is off in Settings": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصوت متوقف في الإعدادات"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "El so està desactivat a Configuració"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ist in den Einstellungen aus"
           }
         },
         "es": {
@@ -239401,16 +239413,10 @@
             "value": "Soinua desaktibatuta dago ezarpenetan"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "O son está desactivado en Axustes"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo son es desactivat dins Paramètres"
+            "value": "صدا در تنظیمات خاموش است"
           }
         },
         "fr": {
@@ -239419,46 +239425,16 @@
             "value": "Le son est désactivé dans Réglages"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il suono è disattivato in Impostazioni"
+            "value": "O son está desactivado en Axustes"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sunetul este oprit în Configurări"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O som está desativado nos Ajustes"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton ist in den Einstellungen aus"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geluid staat uit in Instellingen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dźwięk jest wyłączony w Ustawieniach"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ayarlar'da ses kapalı"
+            "value": "सेटिंग्स में आवाज़ बंद है"
           }
         },
         "id": {
@@ -239467,16 +239443,76 @@
             "value": "Suara nonaktif di Pengaturan"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il suono è disattivato in Impostazioni"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定でサウンドがオフです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 소리가 꺼져 있습니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geluid staat uit in Instellingen"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo son es desactivat dins Paramètres"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dźwięk jest wyłączony w Ustawieniach"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O som está desativado nos Ajustes"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunetul este oprit în Configurări"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук выключен в настройках"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlar'da ses kapalı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук вимкнено в налаштуваннях"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Âm thanh đang tắt trong Cài đặt"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "सेटिंग्स में आवाज़ बंद है"
           }
         },
         "zh-Hans": {
@@ -239490,51 +239526,27 @@
             "state": "translated",
             "value": "已在設定中關閉聲音"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "設定でサウンドがオフです"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Звук вимкнено в налаштуваннях"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Звук выключен в настройках"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정에서 소리가 꺼져 있습니다"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الصوت متوقف في الإعدادات"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "صدا در تنظیمات خاموش است"
-          }
         }
       }
     },
     "Spoilers, message menus and composer effects": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجب المحتوى وقوائم الرسائل وتأثيرات المحرر"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Espòilers, menús de missatges i efectes de l'editor"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoiler, Nachrichtenmenüs und Eingabe-Effekte"
           }
         },
         "es": {
@@ -239549,16 +239561,10 @@
             "value": "Spoilerrak, mezu-menuak eta editorearen efektuak"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spoilers, menús de mensaxes e efectos do editor"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoilers, menús de messatges e efièches de l'editor"
+            "value": "اسپویلرها، منوی پیام‌ها و جلوه‌های نوشتار"
           }
         },
         "fr": {
@@ -239567,46 +239573,16 @@
             "value": "Spoilers, menus des messages et effets de saisie"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spoiler, menu dei messaggi ed effetti di composizione"
+            "value": "Spoilers, menús de mensaxes e efectos do editor"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spoilere, meniuri de mesaje și efecte ale editorului"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoilers, menus de mensagens e efeitos do editor"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoiler, Nachrichtenmenüs und Eingabe-Effekte"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoilers, berichtmenu's en invoereffecten"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoilery, menu wiadomości i efekty edytora"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spoilerlar, mesaj menüleri ve yazma efektleri"
+            "value": "स्पॉइलर, संदेश मेनू और कंपोज़र प्रभाव"
           }
         },
         "id": {
@@ -239615,16 +239591,76 @@
             "value": "Spoiler, menu pesan, dan efek penulisan"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoiler, menu dei messaggi ed effetti di composizione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スポイラー、メッセージメニュー、入力エフェクト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스포일러, 메시지 메뉴 및 입력기 효과"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilers, berichtmenu's en invoereffecten"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilers, menús de messatges e efièches de l'editor"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilery, menu wiadomości i efekty edytora"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilers, menus de mensagens e efeitos do editor"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilere, meniuri de mesaje și efecte ale editorului"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спойлеры, меню сообщений и эффекты поля ввода"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoilerlar, mesaj menüleri ve yazma efektleri"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спойлери, меню повідомлень і ефекти редактора"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Spoiler, menu tin nhắn và hiệu ứng khung soạn"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "स्पॉइलर, संदेश मेनू और कंपोज़र प्रभाव"
           }
         },
         "zh-Hans": {
@@ -239638,51 +239674,27 @@
             "state": "translated",
             "value": "劇透、訊息選單與輸入框動效"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スポイラー、メッセージメニュー、入力エフェクト"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спойлери, меню повідомлень і ефекти редактора"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спойлеры, меню сообщений и эффекты поля ввода"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스포일러, 메시지 메뉴 및 입력기 효과"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حجب المحتوى وقوائم الرسائل وتأثيرات المحرر"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسپویلرها، منوی پیام‌ها و جلوه‌های نوشتار"
-          }
         }
       }
     },
     "Turn On in Low Power Mode": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشغيل في نمط الطاقة المنخفضة"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Activa amb el mode de baix consum"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Stromsparmodus aktivieren"
           }
         },
         "es": {
@@ -239697,16 +239709,10 @@
             "value": "Aktibatu kontsumo baxuko moduan"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar co modo de baixo consumo"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activar amb lo mòde de consomacion bassa"
+            "value": "روشن کردن در حالت کم‌مصرف"
           }
         },
         "fr": {
@@ -239715,46 +239721,16 @@
             "value": "Activer en mode économie d'énergie"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attiva in Risparmio energetico"
+            "value": "Activar co modo de baixo consumo"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activează în Modul consum redus"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ativar no Modo Pouca Energia"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Stromsparmodus aktivieren"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inschakelen in Energiebesparingsmodus"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Włącz w trybie niskiego zużycia energii"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Düşük Güç Modunda Aç"
+            "value": "लो पावर मोड में चालू करें"
           }
         },
         "id": {
@@ -239763,16 +239739,76 @@
             "value": "Aktifkan saat Mode Daya Rendah"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva in Risparmio energetico"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モードでオンにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드에서 켜기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inschakelen in Energiebesparingsmodus"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar amb lo mòde de consomacion bassa"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącz w trybie niskiego zużycia energii"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar no Modo Pouca Energia"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activează în Modul consum redus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включать в режиме энергосбережения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük Güç Modunda Aç"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вмикати в режимі енергозбереження"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Bật khi ở Chế độ nguồn điện thấp"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "लो पावर मोड में चालू करें"
           }
         },
         "zh-Hans": {
@@ -239786,51 +239822,27 @@
             "state": "translated",
             "value": "在低耗電模式下開啟"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "低電力モードでオンにする"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вмикати в режимі енергозбереження"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Включать в режиме энергосбережения"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저전력 모드에서 켜기"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "التشغيل في نمط الطاقة المنخفضة"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "روشن کردن در حالت کم‌مصرف"
-          }
         }
       }
     },
     "Turn Sound Off": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف الصوت"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Desactiva el so"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ausschalten"
           }
         },
         "es": {
@@ -239845,16 +239857,10 @@
             "value": "Desaktibatu soinua"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivar o son"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desactivar lo son"
+            "value": "خاموش کردن صدا"
           }
         },
         "fr": {
@@ -239863,46 +239869,16 @@
             "value": "Couper le son"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disattiva suono"
+            "value": "Desactivar o son"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oprește sunetul"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desativar som"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton ausschalten"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geluid uitzetten"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyłącz dźwięk"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesi Kapat"
+            "value": "आवाज़ बंद करें"
           }
         },
         "id": {
@@ -239911,16 +239887,76 @@
             "value": "Matikan Suara"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattiva suono"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンドをオフ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "소리 끄기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geluid uitzetten"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar lo son"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyłącz dźwięk"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativar som"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește sunetul"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить звук"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesi Kapat"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вимкнути звук"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Tắt âm thanh"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "आवाज़ बंद करें"
           }
         },
         "zh-Hans": {
@@ -239934,47 +239970,17 @@
             "state": "translated",
             "value": "關閉聲音"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サウンドをオフ"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вимкнути звук"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выключить звук"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "소리 끄기"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إيقاف الصوت"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "خاموش کردن صدا"
-          }
         }
       }
     },
     "Turn Sound On": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشغيل الصوت"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
@@ -239999,6 +240005,12 @@
             "value": "Aktibatu soinua"
           }
         },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "روشن کردن صدا"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -240009,6 +240021,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activar son"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आवाज़ चालू करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nyalakan Suara"
           }
         },
         "it": {
@@ -240029,10 +240053,22 @@
             "value": "소리 켜기"
           }
         },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geluid aanzetten"
+          }
+        },
         "oc": {
           "stringUnit": {
             "state": "translated",
             "value": "Activar eth son"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącz dźwięk"
           }
         },
         "pt": {
@@ -240053,40 +240089,16 @@
             "value": "Включить звук"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Увімкнути звук"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启提示音"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geluid aanzetten"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Włącz dźwięk"
-          }
-        },
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Sesi Aç"
           }
         },
-        "id": {
+        "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nyalakan Suara"
+            "value": "Увімкнути звук"
           }
         },
         "vi": {
@@ -240095,10 +240107,10 @@
             "value": "Bật âm thanh"
           }
         },
-        "hi": {
+        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "आवाज़ चालू करें"
+            "value": "开启提示音"
           }
         },
         "zh-Hant": {
@@ -240106,27 +240118,27 @@
             "state": "translated",
             "value": "開啟聲音"
           }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تشغيل الصوت"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "روشن کردن صدا"
-          }
         }
       }
     },
     "Turns off the features below in Low Power Mode or when your battery is under %lld%%": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوقف الميزات أدناه في نمط الطاقة المنخفضة أو عندما تكون البطارية أقل من %lld%%"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Desactiva les funcions de sota amb el mode de baix consum o quan la bateria baixi del %lld%%"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet die folgenden Funktionen im Stromsparmodus oder unter %lld %% Akku aus"
           }
         },
         "es": {
@@ -240141,16 +240153,10 @@
             "value": "Beheko funtzioak desaktibatzen ditu kontsumo baxuko moduan edo bateria %%%lld azpitik dagoenean"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactiva as funcións de abaixo no modo de baixo consumo ou cando a batería baixe do %lld%%"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desactiva las foncions çai-jos en mòde de consomacion bassa o quand la batariá es jos %lld%%"
+            "value": "در حالت کم‌مصرف یا زمانی که باتری کمتر از %lld%% است، ویژگی‌های زیر را خاموش می‌کند"
           }
         },
         "fr": {
@@ -240159,46 +240165,16 @@
             "value": "Désactive les fonctions ci-dessous en mode économie d'énergie ou sous %lld %% de batterie"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disattiva le funzioni qui sotto in Risparmio energetico o sotto il %lld%% di batteria"
+            "value": "Desactiva as funcións de abaixo no modo de baixo consumo ou cando a batería baixe do %lld%%"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oprește funcțiile de mai jos în Modul consum redus sau când bateria scade sub %lld%%"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desativa os recursos abaixo no Modo Pouca Energia ou com bateria abaixo de %lld%%"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schaltet die folgenden Funktionen im Stromsparmodus oder unter %lld %% Akku aus"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schakelt de functies hieronder uit in Energiebesparingsmodus of onder %lld%% batterij"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyłącza poniższe funkcje w trybie niskiego zużycia energii lub poniżej %lld%% baterii"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Düşük Güç Modunda veya pil %%%lld altındayken aşağıdaki özellikleri kapatır"
+            "value": "लो पावर मोड में या बैटरी %lld%% से कम होने पर नीचे दी गई सुविधाएँ बंद हो जाती हैं"
           }
         },
         "id": {
@@ -240207,16 +240183,76 @@
             "value": "Menonaktifkan fitur di bawah saat Mode Daya Rendah atau baterai di bawah %lld%%"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattiva le funzioni qui sotto in Risparmio energetico o sotto il %lld%% di batteria"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モードまたはバッテリー残量が%lld%%未満のときに下の機能をオフにします"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드이거나 배터리가 %lld%% 미만일 때 아래 기능을 끕니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schakelt de functies hieronder uit in Energiebesparingsmodus of onder %lld%% batterij"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactiva las foncions çai-jos en mòde de consomacion bassa o quand la batariá es jos %lld%%"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyłącza poniższe funkcje w trybie niskiego zużycia energii lub poniżej %lld%% baterii"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativa os recursos abaixo no Modo Pouca Energia ou com bateria abaixo de %lld%%"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește funcțiile de mai jos în Modul consum redus sau când bateria scade sub %lld%%"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключает функции ниже в режиме энергосбережения или при заряде ниже %lld%%"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük Güç Modunda veya pil %%%lld altındayken aşağıdaki özellikleri kapatır"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вимикає наведені нижче функції в режимі енергозбереження або коли заряд нижчий за %lld%%"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Tắt các tính năng bên dưới khi ở Chế độ nguồn điện thấp hoặc pin dưới %lld%%"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "लो पावर मोड में या बैटरी %lld%% से कम होने पर नीचे दी गई सुविधाएँ बंद हो जाती हैं"
           }
         },
         "zh-Hans": {
@@ -240230,51 +240266,27 @@
             "state": "translated",
             "value": "在低耗電模式下或電量低於 %lld%% 時關閉以下功能"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "低電力モードまたはバッテリー残量が%lld%%未満のときに下の機能をオフにします"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вимикає наведені нижче функції в режимі енергозбереження або коли заряд нижчий за %lld%%"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отключает функции ниже в режиме энергосбережения или при заряде ниже %lld%%"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저전력 모드이거나 배터리가 %lld%% 미만일 때 아래 기능을 끕니다"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يوقف الميزات أدناه في نمط الطاقة المنخفضة أو عندما تكون البطارية أقل من %lld%%"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "در حالت کم‌مصرف یا زمانی که باتری کمتر از %lld%% است، ویژگی‌های زیر را خاموش می‌کند"
-          }
         }
       }
     },
     "Turns on only in Low Power Mode": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل فقط في نمط الطاقة المنخفضة"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "S'activa només amb el mode de baix consum"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviert sich nur im Stromsparmodus"
           }
         },
         "es": {
@@ -240289,16 +240301,10 @@
             "value": "Kontsumo baxuko moduan bakarrik aktibatzen da"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actívase só no modo de baixo consumo"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "S'activa sonque en mòde de consomacion bassa"
+            "value": "فقط در حالت کم‌مصرف روشن می‌شود"
           }
         },
         "fr": {
@@ -240307,46 +240313,16 @@
             "value": "S'active uniquement en mode économie d'énergie"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si attiva solo in Risparmio energetico"
+            "value": "Actívase só no modo de baixo consumo"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se activează doar în Modul consum redus"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ativa apenas no Modo Pouca Energia"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktiviert sich nur im Stromsparmodus"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schakelt alleen in tijdens Energiebesparingsmodus"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Włącza się tylko w trybie niskiego zużycia energii"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yalnızca Düşük Güç Modunda açılır"
+            "value": "केवल लो पावर मोड में चालू होता है"
           }
         },
         "id": {
@@ -240355,16 +240331,76 @@
             "value": "Aktif hanya saat Mode Daya Rendah"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si attiva solo in Risparmio energetico"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モードのときのみオンになります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드에서만 켜집니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schakelt alleen in tijdens Energiebesparingsmodus"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S'activa sonque en mòde de consomacion bassa"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącza się tylko w trybie niskiego zużycia energii"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativa apenas no Modo Pouca Energia"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se activează doar în Modul consum redus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включается только в режиме энергосбережения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Düşük Güç Modunda açılır"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вмикається лише в режимі енергозбереження"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Chỉ bật khi ở Chế độ nguồn điện thấp"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "केवल लो पावर मोड में चालू होता है"
           }
         },
         "zh-Hans": {
@@ -240378,51 +240414,27 @@
             "state": "translated",
             "value": "僅在低耗電模式下開啟"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "低電力モードのときのみオンになります"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вмикається лише в режимі енергозбереження"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Включается только в режиме энергосбережения"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저전력 모드에서만 켜집니다"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يعمل فقط في نمط الطاقة المنخفضة"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "فقط در حالت کم‌مصرف روشن می‌شود"
-          }
         }
       }
     },
     "You won't get their messages or calls. They aren't told.": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لن تصلك رسائله أو مكالماته. لن يتم إبلاغه بذلك."
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "No rebràs els seus missatges ni trucades. No se li notifica."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du erhältst keine Nachrichten oder Anrufe mehr. Der Kontakt wird nicht benachrichtigt."
           }
         },
         "es": {
@@ -240437,16 +240449,10 @@
             "value": "Ez dituzu haren mezuak edo deiak jasoko. Ez zaio jakinaraziko."
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non recibirás as súas mensaxes nin chamadas. Non se lle notifica."
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recebretz pas sos messatges ni apèls. Es pas avisat."
+            "value": "پیام‌ها یا تماس‌های او را دریافت نخواهید کرد. به او اطلاع داده نمی‌شود."
           }
         },
         "fr": {
@@ -240455,46 +240461,16 @@
             "value": "Vous ne recevrez plus ses messages ni ses appels. Ce contact n'est pas prévenu."
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non riceverai più i suoi messaggi né le sue chiamate. Non riceverà alcun avviso."
+            "value": "Non recibirás as súas mensaxes nin chamadas. Non se lle notifica."
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu vei mai primi mesajele sau apelurile sale. Nu va fi notificat."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Você não receberá mensagens nem chamadas dessa pessoa. Ela não será avisada."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du erhältst keine Nachrichten oder Anrufe mehr. Der Kontakt wird nicht benachrichtigt."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je ontvangt geen berichten of oproepen meer. De ander krijgt hier geen melding van."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie będziesz otrzymywać wiadomości ani połączeń. Kontakt nie zostanie o tym powiadomiony."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mesajlarını veya aramalarını almayacaksınız. Kendisine bildirilmez."
+            "value": "आपको उनके संदेश या कॉल नहीं मिलेंगे। उन्हें बताया नहीं जाता।"
           }
         },
         "id": {
@@ -240503,16 +240479,76 @@
             "value": "Anda tidak akan menerima pesan atau panggilannya. Mereka tidak akan diberi tahu."
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non riceverai più i suoi messaggi né le sue chiamate. Non riceverà alcun avviso."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージや着信は届かなくなります。相手には通知されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대방의 메시지나 통화를 받지 않습니다. 상대방에게는 알리지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je ontvangt geen berichten of oproepen meer. De ander krijgt hier geen melding van."
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recebretz pas sos messatges ni apèls. Es pas avisat."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie będziesz otrzymywać wiadomości ani połączeń. Kontakt nie zostanie o tym powiadomiony."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você não receberá mensagens nem chamadas dessa pessoa. Ela não será avisada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu vei mai primi mesajele sau apelurile sale. Nu va fi notificat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы не будете получать его сообщения и звонки. Контакт об этом не узнает."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajlarını veya aramalarını almayacaksınız. Kendisine bildirilmez."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ви не отримуватимете повідомлень чи дзвінків від контакту. Йому про це не повідомляється."
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Bạn sẽ không nhận được tin nhắn hay cuộc gọi từ họ. Họ không được thông báo."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "आपको उनके संदेश या कॉल नहीं मिलेंगे। उन्हें बताया नहीं जाता।"
           }
         },
         "zh-Hans": {
@@ -240526,47 +240562,17 @@
             "state": "translated",
             "value": "你將不再收到對方的訊息或來電。對方不會收到通知。"
           }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メッセージや着信は届かなくなります。相手には通知されません。"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ви не отримуватимете повідомлень чи дзвінків від контакту. Йому про це не повідомляється."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вы не будете получать его сообщения и звонки. Контакт об этом не узнает."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "상대방의 메시지나 통화를 받지 않습니다. 상대방에게는 알리지 않습니다."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لن تصلك رسائله أو مكالماته. لن يتم إبلاغه بذلك."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "پیام‌ها یا تماس‌های او را دریافت نخواهید کرد. به او اطلاع داده نمی‌شود."
-          }
         }
       }
     },
     "mute": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كتم"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
@@ -240591,6 +240597,12 @@
             "value": "isilarazi"
           }
         },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بی‌صدا"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -240601,6 +240613,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "silenciar"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "म्यूट"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bisukan"
           }
         },
         "it": {
@@ -240621,10 +240645,22 @@
             "value": "알림 끄기"
           }
         },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dempen"
+          }
+        },
         "oc": {
           "stringUnit": {
             "state": "translated",
             "value": "silenciar"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wycisz"
           }
         },
         "pt": {
@@ -240645,40 +240681,16 @@
             "value": "без звука"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "без звуку"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "静音"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dempen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "wycisz"
-          }
-        },
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "sessize al"
           }
         },
-        "id": {
+        "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "bisukan"
+            "value": "без звуку"
           }
         },
         "vi": {
@@ -240687,10 +240699,10 @@
             "value": "tắt tiếng"
           }
         },
-        "hi": {
+        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "म्यूट"
+            "value": "静音"
           }
         },
         "zh-Hant": {
@@ -240698,23 +240710,17 @@
             "state": "translated",
             "value": "靜音"
           }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "كتم"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بی‌صدا"
-          }
         }
       }
     },
     "unmute": {
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء الكتم"
+          }
+        },
         "ca": {
           "stringUnit": {
             "state": "translated",
@@ -240739,6 +240745,12 @@
             "value": "aktibatu soinua"
           }
         },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لغو بی‌صدا"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -240749,6 +240761,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "activar son"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अनम्यूट"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bunyikan"
           }
         },
         "it": {
@@ -240769,10 +240793,22 @@
             "value": "알림 켜기"
           }
         },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dempen uit"
+          }
+        },
         "oc": {
           "stringUnit": {
             "state": "translated",
             "value": "activar eth son"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "odcisz"
           }
         },
         "pt": {
@@ -240793,40 +240829,16 @@
             "value": "со звуком"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "увімкнути звук"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消静音"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dempen uit"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "odcisz"
-          }
-        },
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "sesi aç"
           }
         },
-        "id": {
+        "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "bunyikan"
+            "value": "увімкнути звук"
           }
         },
         "vi": {
@@ -240835,28 +240847,16 @@
             "value": "bật tiếng"
           }
         },
-        "hi": {
+        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "अनम्यूट"
+            "value": "取消静音"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "取消靜音"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إلغاء الكتم"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لغو بی‌صدا"
           }
         }
       }
@@ -244138,16 +244138,28 @@
     "Pure Black": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
+        "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pure Black"
+            "value": "أسود نقي"
           }
         },
         "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Negre pur"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reines Schwarz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pure Black"
           }
         },
         "es": {
@@ -244162,16 +244174,10 @@
             "value": "Beltz hutsa"
           }
         },
-        "gl": {
+        "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "Negro puro"
-          }
-        },
-        "oc": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Negre pur"
+            "value": "سیاه خالص"
           }
         },
         "fr": {
@@ -244180,46 +244186,16 @@
             "value": "Noir pur"
           }
         },
-        "it": {
+        "gl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nero puro"
+            "value": "Negro puro"
           }
         },
-        "ro": {
+        "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Negru pur"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preto puro"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reines Schwarz"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puur zwart"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Czysta czerń"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tam siyah"
+            "value": "शुद्ध काला"
           }
         },
         "id": {
@@ -244228,16 +244204,76 @@
             "value": "Hitam murni"
           }
         },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nero puro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全な黒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "순수 블랙"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puur zwart"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negre pur"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czysta czerń"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preto puro"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negru pur"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чистый чёрный"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam siyah"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чистий чорний"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Đen thuần"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "शुद्ध काला"
           }
         },
         "zh-Hans": {
@@ -244250,42 +244286,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "純黑"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全な黒"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чистий чорний"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чистый чёрный"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "순수 블랙"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أسود نقي"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سیاه خالص"
           }
         }
       }
@@ -249337,6 +249337,154 @@
           "stringUnit": {
             "state": "translated",
             "value": "經典"
+          }
+        }
+      }
+    },
+    "This removes the contact from your list. Existing chats and messages are kept.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يزيل هذا جهة الاتصال من قائمتك. يتم الاحتفاظ بالمحادثات والرسائل الحالية."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Això treu el contacte de la llista. Els xats i els missatges existents es conserven."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dadurch wird der Kontakt aus deiner Liste entfernt. Bestehende Chats und Nachrichten bleiben erhalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto quita el contacto de tu lista. Los chats y mensajes existentes se conservan."
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Honek kontaktua zure zerrendatik kentzen du. Lehendik dauden txatak eta mezuak gordetzen dira."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این کار این مخاطب را از فهرست شما حذف می‌کند. چت‌ها و پیام‌های موجود حفظ می‌شوند."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela retire le contact de votre liste. Les discussions et messages existants sont conservés."
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isto elimina o contacto da túa lista. Os chats e mensaxes existentes consérvanse."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह संपर्क को आपकी सूची से हटा देता है। मौजूदा चैट और संदेश सुरक्षित रहते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontak ini akan dihapus dari daftar Anda. Obrolan dan pesan yang ada tetap disimpan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo rimuove il contatto dalla tua lista. Le chat e i messaggi esistenti vengono mantenuti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この連絡先がリストから削除されます。既存のチャットとメッセージはそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록에서 이 연락처가 제거됩니다. 기존 채팅과 메시지는 유지됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiermee verwijder je het contact uit je lijst. Bestaande chats en berichten blijven bewaard."
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquò lèva lo contacte de vòstra lista. Las discussions e los messatges existents son conservats."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa ten kontakt z Twojej listy. Istniejące czaty i wiadomości pozostają."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isto remove o contacto da sua lista. As conversas e mensagens existentes são mantidas."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest lucru elimină contactul din listă. Conversațiile și mesajele existente sunt păstrate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот контакт будет удалён из списка. Существующие чаты и сообщения сохранятся."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlem bu kişiyi listenizden kaldırır. Mevcut sohbetler ve mesajlar korunur."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Це видалить цей контакт зі списку. Наявні чати й повідомлення збережуться."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thao tác này sẽ xóa liên hệ khỏi danh sách của bạn. Các cuộc trò chuyện và tin nhắn hiện có vẫn được giữ lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将从列表中移除该联系人。现有聊天和消息将会保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會將此聯絡人從清單中移除，現有的聊天室與訊息將予以保留。"
           }
         }
       }

@@ -8,36 +8,26 @@ public struct DatePillView: View {
     private let date: Date?
     private let calendar: Calendar
     private let inRowContainer: Bool
-    private let useBlur: Bool
-    private let isSticky: Bool
 
     public init(
         text: String,
-        inRowContainer: Bool = false,
-        useBlur: Bool = false,
-        isSticky: Bool = false
+        inRowContainer: Bool = false
     ) {
         self.text = text
         self.date = nil
         self.calendar = .current
         self.inRowContainer = inRowContainer
-        self.useBlur = useBlur
-        self.isSticky = isSticky
     }
 
     public init(
         date: Date,
         calendar: Calendar = .current,
-        inRowContainer: Bool = false,
-        useBlur: Bool = false,
-        isSticky: Bool = false
+        inRowContainer: Bool = false
     ) {
-        self.text = Self.formatDate(date, calendar: calendar)
+        self.text = ""
         self.date = date
         self.calendar = calendar
         self.inRowContainer = inRowContainer
-        self.useBlur = useBlur
-        self.isSticky = isSticky
     }
 
     public var body: some View {
@@ -105,7 +95,7 @@ private struct DatePillPreviewContent: View {
             VStack(spacing: 8) {
                 DatePillView(text: "Today", inRowContainer: true)
                 DatePillView(text: "Yesterday", inRowContainer: true)
-                DatePillView(text: "November 29", inRowContainer: true, useBlur: true)
+                DatePillView(text: "November 29", inRowContainer: true)
                 DatePillView(text: "October 14, 2025", inRowContainer: true)
             }
             .padding()
@@ -124,11 +114,6 @@ private struct DatePillPreviewContent: View {
 }
 
 extension DiguesTheme {
-    var datePillInvertedPattern: Bool {
-        wallpaper.kind == .meshWithPattern && wallpaper.patternIntensity < 0
-    }
-
-    /// dateFillNeedsBlur: busy wallpapers (positive pattern, gradient, photo) blur under the date; solid and
-    /// inverted-pattern wallpapers don't.
-    var datePillBlurs: Bool { wallpaper.kind != .solid && !datePillInvertedPattern }
+    /// Busy wallpapers (gradient, photo) blur under floating pills and reply discs; solid wallpapers don't.
+    var datePillBlurs: Bool { wallpaper.kind != .solid }
 }

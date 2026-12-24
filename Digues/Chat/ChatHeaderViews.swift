@@ -227,7 +227,7 @@ struct ChatCenteredHeaderView: View {
             VStack(spacing: 1) {
                 HStack(spacing: 3) {
                     Text(chat?.name ?? seed?.name ?? "")
-                        .font(DiguesInterFont.font(size: 16, weight: .semibold))
+                        .font(DiguesSystemFont.font(size: 16, weight: .semibold))
                         .foregroundStyle(theme.chrome.navBarPrimaryText)
                         .lineLimit(1)
                     if isDeviceChat {
@@ -236,7 +236,7 @@ struct ChatCenteredHeaderView: View {
                 }
                 if let subtitle {
                     Text(subtitle)
-                        .font(DiguesInterFont.font(size: 12, weight: .medium))
+                        .font(DiguesSystemFont.font(size: 12, weight: .medium))
                         .foregroundStyle(theme.chrome.navBarSecondaryText)
                         .lineLimit(1)
                 }

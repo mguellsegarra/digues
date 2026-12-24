@@ -192,7 +192,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 reactionHeart: Color(hex: isDark ? 0xFF5A79 : 0xD9264B),
                 onlineDot: Color(hex: isDark ? 0x4CC91F : 0x2EA043),
                 unreadBadgeActiveBackground: accentFillColor,
-                unreadBadgeMutedBackground: Color(hex: p.tertiaryText),
+                unreadBadgeMutedBackground: Color(hex: isDark ? 0x6E6E74 : 0x76767D),
                 unreadBadgeText: whiteColor,
                 swipeUnread: accentFillColor,
                 swipePin: Color(hex: isDark ? 0x2EA043 : 0x1A7F37),
@@ -295,15 +295,13 @@ enum NewDesignThemeCatalog {
         .init(id: "indigo", deep: 0x5A52C8, bright: 0xA29DFF, name: "Indigo"),
     ]
 
-    nonisolated static let accents: [NewDesignAccentOption] = solidAccents
-
     nonisolated static let defaultAccentOption: NewDesignAccentOption = solidAccents[0]
     nonisolated static let defaultAccentPair: NewDesignAccentPair = defaultAccentOption.pair
     nonisolated static let rawGroupAuthorPalette: [UInt32] = [0xE05A4F, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x9333EA]
 
     nonisolated static func accentOption(id: String?) -> NewDesignAccentOption? {
         guard let id else { return nil }
-        return accents.first { $0.id == id }
+        return solidAccents.first { $0.id == id }
     }
 
     nonisolated static func matchingAccentId(forLegacyHex hex: UInt32) -> String? {
@@ -324,7 +322,7 @@ enum NewDesignThemeCatalog {
     }
 
     nonisolated static func migratedAccentId(fromLegacyId id: String) -> String? {
-        if accents.contains(where: { $0.id == id }) {
+        if solidAccents.contains(where: { $0.id == id }) {
             return id
         }
         return switch id {
@@ -379,17 +377,6 @@ enum NewDesignThemeCatalog {
         let dg = Int((a >> 8) & 0xFF) - Int((b >> 8) & 0xFF)
         let db = Int(a & 0xFF) - Int(b & 0xFF)
         return dr * dr + dg * dg + db * db
-    }
-
-    nonisolated static func defaultAccentId(forLegacyFamily rawFamily: String, includeDiguesDefault: Bool) -> String? {
-        switch rawFamily {
-        case "tokyoNight": "blue"
-        case "catppuccin": "purple"
-        case "gruvbox": "amber"
-        case "monokai", "cyberpunk": "rose"
-        case "digues": includeDiguesDefault ? defaultAccentOption.id : nil
-        default: nil
-        }
     }
 
     nonisolated static func relativeLuminance(_ rgb: UInt32) -> Double {

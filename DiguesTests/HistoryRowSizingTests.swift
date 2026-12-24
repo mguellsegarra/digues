@@ -48,8 +48,8 @@ struct HistoryRowSizingTests {
         try #require(fills.count == 3)
         // IndexPath(item: 0) is the newest message (standalone, fills[2]): 6pt top + 6pt bottom + 1pt stroke inset each side.
         #expect(abs(firstSize.height - (fills[2].height + 2 + 10)) < 0.01, "firstSize \(firstSize), standalone fill \(fills[2])")
-        #expect(abs(fills[0].height - (33 + pixel)) <= pixel + 0.5)
-        #expect(abs(fills[1].height - (53 + pixel)) <= pixel + 0.5)
+        #expect(abs(fills[0].height - 39) <= pixel + 0.5)
+        #expect(abs(fills[1].height - (59 + pixel)) <= pixel + 0.5)
         #expect(abs(fills[1].minY - fills[0].maxY - 2) <= pixel + 0.01, "Cluster frames \(fills), display pixel \(pixel)")
         #expect(
             abs(fills[2].minY - fills[1].maxY - (5 + 2 + 5)) <= pixel + 0.01,

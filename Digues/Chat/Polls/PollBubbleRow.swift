@@ -256,7 +256,7 @@ struct PollBubbleRow<Meta: View>: View {
                     HStack(spacing: -5) {
                         ForEach(Array(state.allVoters.prefix(3).enumerated()), id: \.element.id) { index, voter in
                             Text(verbatim: String(voter.name.prefix(1)).uppercased())
-                                .font(DiguesInterFont.font(size: 9, weight: .bold))
+                                .font(DiguesSystemFont.font(size: 9, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 18, height: 18)
                                 .background(avatarColor(index: index), in: Circle())

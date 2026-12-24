@@ -40,8 +40,8 @@ struct ComposerTextView: UIViewRepresentable {
     /// Curve used when typing wraps or unwraps a line, shared with `ComposerLift` and `ChatHistoryView`.
     static let heightCurve: HistoryInsetCurve = .easeInOut(duration: 0.1)
     /// The placeholder's font (`DiguesTypography.composerInput`) at the current text size.
-    static func font(_ dynamicTypeSize: DynamicTypeSize, useInter: Bool = false) -> UIFont {
-        DiguesTypography.composerInput().uiFont(for: dynamicTypeSize, useInter: useInter)
+    static func font(_ dynamicTypeSize: DynamicTypeSize) -> UIFont {
+        DiguesTypography.composerInput().uiFont(for: dynamicTypeSize)
     }
     /// 40pt minimum field height around one line of 17pt text, optically centred in the pill.
     static let insets = UIEdgeInsets(top: 8.5, left: 12, bottom: 10.5, right: 4)
@@ -76,9 +76,7 @@ struct ComposerTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> InputView {
         let view = InputView()
         view.delegate = context.coordinator
-        let useInter = true
-        let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
-        view.useInter = useInter
+        let font = Self.font(context.environment.dynamicTypeSize)
         view.font = font
         view.baseFont = font
         view.typingAttributes = Self.attributes(font)
@@ -102,21 +100,19 @@ struct ComposerTextView: UIViewRepresentable {
         context.coordinator.dock = context.environment.composerPanelDock
         view.onPasteMedia = onPasteMedia
         view.inputPaused = inputPaused
-        let useInter = true
-        let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
+        let font = Self.font(context.environment.dynamicTypeSize)
         view.tintColor = tint
         var inset = Self.insets
         inset.right += trailingOverlap
         if view.textContainerInset != inset { view.textContainerInset = inset }
         view.verticalScrollIndicatorInsets = UIEdgeInsets(
             top: 10, left: 0, bottom: Self.singleLineHeight(font), right: 4)
-        if view.text != text || view.markupColor != textColor || view.baseFont != font || view.useInter != useInter
+        if view.text != text || view.markupColor != textColor || view.baseFont != font
             || view.inlineSearch != inlineSearch || view.accentColor != tint || view.mentions != mentions
         {
             context.coordinator.isUpdating = true
             defer { context.coordinator.isUpdating = false }
-            if view.text != text || view.baseFont != font || view.useInter != useInter {
-                view.useInter = useInter
+            if view.text != text || view.baseFont != font {
                 view.baseFont = font
                 view.font = font
                 view.typingAttributes = Self.attributes(font)
@@ -160,8 +156,7 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let useInter = true
-        let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
+        let font = Self.font(context.environment.dynamicTypeSize)
         let maxHeight = Self.maxHeight(font)
         let height = max(Self.singleLineHeight(font), min(ceil(fitting), ceil(maxHeight)))
         context.coordinator.lastMeasuredHeight = height
@@ -280,10 +275,9 @@ struct ComposerTextView: UIViewRepresentable {
         var accentColor: UIColor = .tintColor
         var inlineSearch = false
         var inputPaused = false
-        var useInter = true
         var mentions = MentionRoster()
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
-        var baseFont = DiguesInterFont.uiFont(size: DiguesTypography.defaultBaseSize)
+        var baseFont = DiguesSystemFont.uiFont(size: DiguesTypography.defaultBaseSize)
 
         /// Keeps first responder (and the keyboard) while the recording bar covers the field, unlike `isUserInteractionEnabled = false`.
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -297,7 +291,7 @@ struct ComposerTextView: UIViewRepresentable {
             // The scaled composer font set by updateUIView carries the current text size.
             MessageMarkup.style(
                 textStorage, base: font.pointSize, textColor: markupColor,
-                paragraph: ComposerTextView.paragraph(font), useInter: useInter)
+                paragraph: ComposerTextView.paragraph(font))
             if inlineSearch, let query = InlineQuery.parse(text) {
                 textStorage.addAttribute(
                     .foregroundColor, value: accentColor, range: NSRange(location: 0, length: query.kind.rawValue.utf16.count + 1)

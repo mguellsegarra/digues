@@ -388,9 +388,9 @@ final class HistoryReplyBadge: UIView {
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         isUserInteractionEnabled = false
         let background = UIVisualEffectView(
-            effect: theme.datePillBlurs || theme.datePillInvertedPattern ? UIBlurEffect(style: .systemUltraThinMaterial) : nil)
+            effect: theme.datePillBlurs ? UIBlurEffect(style: .systemUltraThinMaterial) : nil)
         background.frame = bounds.insetBy(dx: -22, dy: -22)
-        if !theme.datePillInvertedPattern { background.contentView.backgroundColor = UIColor(theme.bubbles.datePillBackground) }
+        background.contentView.backgroundColor = UIColor(theme.bubbles.datePillBackground)
         addSubview(background)
 
         shapes.frame = background.bounds

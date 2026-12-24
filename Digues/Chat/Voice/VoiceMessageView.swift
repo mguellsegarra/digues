@@ -196,7 +196,7 @@ struct VoicePlayerRow: View {
                     seek((current + (direction == .increment ? 5 : -5)) / total)
                 }
                 Text(BubbleFormat.duration(seconds: selected ? current : total))
-                    .font(DiguesInterFont.font(size: 11, monospacedDigit: true))
+                    .font(DiguesSystemFont.font(size: 11, monospacedDigit: true))
                     .foregroundStyle(secondary)
             }
             .frame(height: 36, alignment: .top)
@@ -227,7 +227,7 @@ private struct TranscribeButton: View {
                 } else {
                     HStack(spacing: 0) {
                         Image(systemName: "arrow.right").font(.system(size: 8, weight: .bold))
-                        Text(verbatim: "A").font(DiguesInterFont.font(size: 15, weight: .semibold))
+                        Text(verbatim: "A").font(DiguesSystemFont.font(size: 15, weight: .semibold))
                     }
                 }
             }

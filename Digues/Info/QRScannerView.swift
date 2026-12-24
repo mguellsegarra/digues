@@ -63,7 +63,7 @@ struct QRScannerView: View {
 
                     if let error {
                         Text(error)
-                            .font(DiguesInterFont.font(size: 16, weight: .medium))
+                            .font(DiguesSystemFont.font(size: 16, weight: .medium))
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
                             .frame(width: size.width)

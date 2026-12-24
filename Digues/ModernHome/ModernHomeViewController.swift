@@ -5,7 +5,7 @@ import UIKit
 
 /// Pure UIKit New Design Home screen sharing `ChatFolderPagerController` and `ChatListCollectionController`
 /// with Classic so peek menus, folder paging, pinned reordering, swipes, archive reveal, and media thumbnails
-/// stay in one engine while chrome uses `DiguesTheme` and `DiguesInterFont`.
+/// stay in one engine while chrome uses `DiguesTheme` and `DiguesSystemFont`.
 final class ModernHomeViewController: UIViewController {
     private struct ThemeRenderKey: Equatable {
         let theme: DiguesTheme
@@ -114,7 +114,6 @@ final class ModernHomeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        DiguesInterFont.registerIfNeeded()
         setupListHost()
         setupTopBar()
         setupBottomBar()
@@ -470,7 +469,7 @@ final class ModernHomeViewController: UIViewController {
         }
 
         profileUnreadDot.backgroundColor = UIColor(theme.accentFill)
-        statusLabel.font = DiguesInterFont.uiFont(size: 17, weight: .semibold)
+        statusLabel.font = DiguesSystemFont.uiFont(size: 17, weight: .semibold)
         statusLabel.textColor = primary
         updateActionButtons()
 
@@ -479,7 +478,7 @@ final class ModernHomeViewController: UIViewController {
         doneConfig.baseForegroundColor = primary
         doneConfig.attributedTitle = AttributedString(
             String(localized: "Done"),
-            attributes: AttributeContainer([.font: DiguesInterFont.uiFont(size: 15, weight: .semibold)]))
+            attributes: AttributeContainer([.font: DiguesSystemFont.uiFont(size: 15, weight: .semibold)]))
         doneButton.configuration = doneConfig
 
         var searchConfig = UIButton.Configuration.plain()
@@ -493,7 +492,7 @@ final class ModernHomeViewController: UIViewController {
         searchConfig.attributedTitle = AttributedString(
             String(localized: "Search"),
             attributes: AttributeContainer([
-                .font: DiguesInterFont.uiFont(
+                .font: DiguesSystemFont.uiFont(
                     size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
             ]))
         searchPillButton.configuration = searchConfig
@@ -506,13 +505,13 @@ final class ModernHomeViewController: UIViewController {
 
     private func updateEditButtonTitles(theme: DiguesTheme) {
         let primary = UIColor(theme.chatList.titleText)
-        let font = DiguesInterFont.uiFont(
+        let font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(14.5, compatibleWith: traitCollection), weight: .medium)
         let readTitle = selectedRowIds.isEmpty ? String(localized: "Read All") : String(localized: "Read")
         for (button, title, color) in [
             (editReadButton, readTitle, primary),
             (editArchiveButton, String(localized: "Archive"), primary),
-            (editDeleteButton, String(localized: "Delete"), UIColor.systemRed),
+            (editDeleteButton, String(localized: "Delete"), UIColor(theme.list.destructive)),
         ] {
             var config = button.configuration ?? UIButton.Configuration.plain()
             config.baseForegroundColor = color
@@ -672,33 +671,58 @@ final class ModernHomeViewController: UIViewController {
 
     // MARK: - UI Updates
 
+    private struct ProfileBadgeKey: Equatable {
+        let avatarPath: String?
+        let avatarModificationDate: Date?
+        let name: String
+        let isDark: Bool
+        let displayScale: CGFloat
+        let legibilityWeight: UILegibilityWeight
+    }
+
+    private var lastProfileBadgeKey: ProfileBadgeKey?
+    private var selectionTransitionGeneration = 0
+
     private func updateProfileBadge() {
         let active = model.profiles.profiles.first { $0.id == store.accountId }
-        let primary = UIColor(currentTheme.chatList.titleText)
-        var config = UIButton.Configuration.glass()
-        config.cornerStyle = .capsule
-        config.contentInsets = .zero
-        config.baseForegroundColor = primary
-
-        if let path = active?.avatarPath, let photo = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
-            config.image = renderCircularPhoto(photo, diameter: 36)
-        } else {
-            let name = active?.name ?? profileBinding.wrappedValue.name
-            let initials = DiguesAvatarPalette.initials(for: name)
-            if initials.isEmpty {
-                config.image = UIImage(
-                    systemName: "person.fill",
-                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
-            } else {
-                config.attributedTitle = AttributedString(
-                    initials,
-                    attributes: AttributeContainer([
-                        .font: DiguesInterFont.uiFont(size: 13.5, weight: .semibold),
-                        .foregroundColor: primary,
-                    ]))
-            }
+        let name = active?.name ?? profileBinding.wrappedValue.name
+        let mtime = active?.avatarPath.flatMap {
+            (try? FileManager.default.attributesOfItem(atPath: $0))?[.modificationDate] as? Date
         }
-        profileButton.configuration = config
+        let key = ProfileBadgeKey(
+            avatarPath: active?.avatarPath,
+            avatarModificationDate: mtime,
+            name: name,
+            isDark: currentTheme.isDark,
+            displayScale: traitCollection.displayScale,
+            legibilityWeight: traitCollection.legibilityWeight)
+        if key != lastProfileBadgeKey {
+            lastProfileBadgeKey = key
+            let primary = UIColor(currentTheme.chatList.titleText)
+            var config = UIButton.Configuration.glass()
+            config.cornerStyle = .capsule
+            config.contentInsets = .zero
+            config.baseForegroundColor = primary
+
+            if let path = active?.avatarPath, let photo = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
+                config.image = renderCircularPhoto(photo, diameter: 36)
+            } else {
+                let initials = DiguesAvatarPalette.initials(for: name)
+                if initials.isEmpty {
+                    config.image = UIImage(
+                        systemName: "person.fill",
+                        withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
+                } else {
+                    config.attributedTitle = AttributedString(
+                        initials,
+                        attributes: AttributeContainer([
+                            .font: DiguesSystemFont.uiFont(size: 13.5, weight: .semibold),
+                            .foregroundColor: primary,
+                        ]))
+                }
+            }
+            profileButton.configuration = config
+        }
 
         let otherUnread = model.profiles.unread(outside: store.accountId)
         profileUnreadDot.backgroundColor = UIColor(currentTheme.accentFill)
@@ -1099,12 +1123,13 @@ final class ModernHomeViewController: UIViewController {
                 guard let self else { return [] }
                 switch row {
                 case .chat(let item):
+                    let isArchived = item.isArchived
                     return [
                         RowSwipeAction(
-                            title: String(localized: "Archive"),
-                            systemImage: "archivebox.fill",
+                            title: isArchived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                            systemImage: isArchived ? "tray.and.arrow.up.fill" : "archivebox.fill",
                             tint: theme.chatList.swipeArchive
-                        ) { [store] in store.setArchived(item.id, true) },
+                        ) { [store] in store.setArchived(item.id, !isArchived) },
                         RowSwipeAction(
                             title: String(localized: "Delete"),
                             systemImage: "trash.fill",
@@ -1275,8 +1300,11 @@ final class ModernHomeViewController: UIViewController {
                             image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
                         ) { _ in store.setPinned(item, !item.isPinned) },
                     ] + notificationMenu + [
-                        UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { _ in
-                            store.setArchived(item.id, true)
+                        UIAction(
+                            title: item.isArchived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                            image: UIImage(systemName: item.isArchived ? "tray.and.arrow.up" : "archivebox")
+                        ) { _ in
+                            store.setArchived(item.id, !item.isArchived)
                         },
                         UIAction(
                             title: String(localized: "Delete"),
@@ -1476,7 +1504,7 @@ final class ModernHomeViewController: UIViewController {
                 }
                 let initials = DiguesAvatarPalette.initials(for: profile.name)
                 if !initials.isEmpty {
-                    let font = DiguesInterFont.uiFont(size: 11.5, weight: .semibold)
+                    let font = DiguesSystemFont.uiFont(size: 11.5, weight: .semibold)
                     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
                     let textSize = (initials as NSString).size(withAttributes: attrs)
                     let textOrigin = CGPoint(
@@ -1562,15 +1590,43 @@ final class ModernHomeViewController: UIViewController {
             selectedRowIds.removeAll()
         }
         if changed, !UIAccessibility.isReduceMotionEnabled, viewIfLoaded?.window != nil {
+            selectionTransitionGeneration += 1
+            let generation = selectionTransitionGeneration
+            updateListControllers()
+            updateEmptyState()
+
+            let showBottomAction = !isSelecting && HomeButtonsStore.shared.bottom != .none
+            let hadBottomAction = !bottomActionButton.isHidden && bottomActionButton.alpha > 0.01
+            if searchPillGlass.isHidden { searchPillGlass.alpha = 0 }
+            if editBarGlass.isHidden { editBarGlass.alpha = 0 }
+            if bottomActionButton.isHidden { bottomActionButton.alpha = 0 }
+
             UIView.transition(with: topBar, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                self.refreshData()
+                self.updateEditControls()
+                self.searchPillGlass.isHidden = false
+                self.editBarGlass.isHidden = false
+                if showBottomAction || hadBottomAction {
+                    self.bottomActionButton.isHidden = false
+                }
             }
-            UIView.transition(
-                with: searchPillGlass, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil
-            )
-            UIView.transition(
-                with: editBarGlass, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil)
+            UIView.animate(
+                withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]
+            ) {
+                self.searchPillGlass.alpha = self.isSelecting ? 0 : 1
+                self.editBarGlass.alpha = self.isSelecting ? 1 : 0
+                self.bottomActionButton.alpha = showBottomAction ? 1 : 0
+            } completion: { _ in
+                guard self.selectionTransitionGeneration == generation else { return }
+                let finalShowBottom = !self.isSelecting && HomeButtonsStore.shared.bottom != .none
+                self.searchPillGlass.isHidden = self.isSelecting
+                self.editBarGlass.isHidden = !self.isSelecting
+                self.bottomActionButton.isHidden = !finalShowBottom
+                self.searchPillGlass.alpha = 1
+                self.editBarGlass.alpha = 1
+                self.bottomActionButton.alpha = 1
+            }
         } else {
+            selectionTransitionGeneration += 1
             refreshData()
         }
     }
@@ -1643,6 +1699,7 @@ final class ModernHomeViewController: UIViewController {
     private func closeSearch() {
         guard isSearchActive else { return }
         isSearchActive = false
+        searchOverlay.deactivate()
         updateSyncPausedBar()
         updateEditControls()
         UIView.animate(withDuration: 0.18) {
@@ -1750,8 +1807,14 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func selectedChatIds() -> [Int] {
-        let byId = Dictionary(store.rows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        return selectedRowIds.compactMap { byId[$0]?.chat?.id }
+        var byId: [String: Int] = [:]
+        for item in store.archivedChats {
+            byId["chat-\(item.id)"] = item.id
+        }
+        for row in store.rows {
+            if let chat = row.chat { byId[row.id] = chat.id }
+        }
+        return selectedRowIds.compactMap { byId[$0] }
     }
 
     private func markReadAction() {
@@ -1775,7 +1838,10 @@ final class ModernHomeViewController: UIViewController {
     private func confirmDelete(_ ids: [Int]) {
         guard !ids.isEmpty else { return }
         let title: String
-        if ids.count == 1, let chat = store.rows.lazy.compactMap(\.chat).first(where: { $0.id == ids[0] }) {
+        if ids.count == 1,
+            let chat = store.rows.lazy.compactMap(\.chat).first(where: { $0.id == ids[0] })
+                ?? store.archivedChats.first(where: { $0.id == ids[0] })
+        {
             title = String(localized: "Delete the chat with \(chat.name)?")
         } else {
             title = String(localized: "Delete \(ids.count) chats?")

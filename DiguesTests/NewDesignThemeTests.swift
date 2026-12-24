@@ -9,7 +9,6 @@ struct NewDesignThemeTests {
     @Test func catalogContainsEightSolidAccentsAndFourteenWallpapersWithDiguesMagentaDefault() {
         #expect(NewDesignThemeFlavour.allCases == [.light, .dark])
         #expect(NewDesignThemeCatalog.solidAccents.count == 8)
-        #expect(NewDesignThemeCatalog.accents.count == 8)
         #expect(NewDesignThemeCatalog.defaultAccentOption.id == "magenta")
         #expect(NewDesignThemeCatalog.defaultAccentPair.deep == 0xA9309A)
         #expect(NewDesignThemeCatalog.defaultAccentPair.bright == 0xE070CE)
@@ -19,13 +18,15 @@ struct NewDesignThemeTests {
         #expect(NewDesignMode.allCases == [.system, .light, .dark])
     }
 
-    @Test func bundledInterFontLoadsAllFourWeights() {
-        DiguesInterFont.registerIfNeeded()
+    @Test func systemFontSupportsWeightsItalicsAndMonospacedDigits() {
         for weight: UIFont.Weight in [.regular, .medium, .semibold, .bold] {
-            let name = DiguesInterFont.postScriptName(for: weight)
-            let loaded = UIFont(name: name, size: 17)
-            #expect(loaded != nil, "Expected bundled Inter font weight \(name)")
+            let font = DiguesSystemFont.uiFont(size: 17, weight: weight)
+            #expect(font.pointSize == 17)
         }
+        let italic = DiguesSystemFont.uiFont(size: 15, italic: true)
+        #expect(italic.fontDescriptor.symbolicTraits.contains(.traitItalic))
+        let mono = DiguesSystemFont.uiFont(size: 15, monospacedDigit: true)
+        #expect(mono.pointSize == 15)
     }
 
     @Test(arguments: NewDesignThemeFlavour.allCases)
@@ -38,7 +39,7 @@ struct NewDesignThemeTests {
         let grain = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.themeGrainId, flavour: flavour)
         let synthwave = NewDesignWallpaperCatalog.palette(forId: "synthwave-dusk", flavour: flavour)
 
-        for option in NewDesignThemeCatalog.accents {
+        for option in NewDesignThemeCatalog.solidAccents {
             for wallpaper in [plain, grain, synthwave] {
                 let theme = flavour.theme(accentPair: option.pair, wallpaper: wallpaper)
                 #expect(theme.bubbles.outgoingFill.rgbHex == option.deep)
@@ -257,6 +258,11 @@ struct NewDesignThemeTests {
         #expect(store.photo(named: sharedFile) != nil)
         store.updateChat(key) { $0.wallpaper = nil }
         #expect(store.photo(named: sharedFile) == nil)
+    }
+
+    @Test func mutedUnreadBadgeMeetsWCAGAA() {
+        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x76767D) >= 4.5)
+        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x6E6E74) >= 4.5)
     }
 
     @Test func darkPhotoWorstCaseBubbleHexMatchesRealComposite() {

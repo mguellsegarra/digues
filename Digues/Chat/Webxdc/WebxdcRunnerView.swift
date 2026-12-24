@@ -111,7 +111,7 @@ struct WebxdcIcon: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(String(name.first.map { String($0).uppercased() } ?? "")).font(
-                    DiguesInterFont.font(size: size * 0.45, weight: .semibold)
+                    DiguesSystemFont.font(size: size * 0.45, weight: .semibold)
                 )
                 .foregroundStyle(placeholderTint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

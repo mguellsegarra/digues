@@ -69,9 +69,9 @@ final class SettingsSearchResultCell: UITableViewCell {
         showsTopHairline = isFirst
         bottomHairlineInsetToText = !isLast
 
-        let titleFont = DiguesInterFont.uiFont(
+        let titleFont = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
-        let subtitleFont = DiguesInterFont.uiFont(
+        let subtitleFont = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
 
         titleLabel.font = titleFont
@@ -220,13 +220,13 @@ final class SettingsSearchRecentCell: UITableViewCell {
         hasSubtitle = !subtitle.isEmpty
         isLastRow = isLast
 
-        titleLabel.font = DiguesInterFont.uiFont(
+        titleLabel.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
         titleLabel.text = item.title
         titleLabel.textColor = UIColor(theme.list.primaryText)
         titleLabel.textAlignment = isRTL ? .right : .left
 
-        subtitleLabel.font = DiguesInterFont.uiFont(
+        subtitleLabel.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
         subtitleLabel.text = subtitle
         subtitleLabel.textColor = UIColor(theme.list.primaryText).withAlphaComponent(0.72)
@@ -301,7 +301,7 @@ final class SettingsSearchRecentHeaderView: UITableViewHeaderFooterView {
     static let reuseId = "SettingsSearchRecentHeaderView"
 
     static func height(compatibleWith traits: UITraitCollection) -> CGFloat {
-        let font = DiguesInterFont.uiFont(size: DiguesTypography.scaled(13, compatibleWith: traits), weight: .regular)
+        let font = DiguesSystemFont.uiFont(size: DiguesTypography.scaled(13, compatibleWith: traits), weight: .regular)
         return max(28, ceil(font.lineHeight) + 12)
     }
 
@@ -332,7 +332,7 @@ final class SettingsSearchRecentHeaderView: UITableViewHeaderFooterView {
 
     func configure(theme: DiguesTheme, onClear: @escaping () -> Void) {
         self.onClear = onClear
-        let headerFont = DiguesInterFont.uiFont(
+        let headerFont = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
         let color = UIColor(theme.list.sectionHeaderText)
 

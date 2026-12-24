@@ -180,10 +180,10 @@ struct MessageRow: View {
     private static func actionTimestampMeasure(prefix: String?, bodyPlain: String, fontSize: CGFloat) -> BubbleTextMeasure {
         let attributed = NSMutableAttributedString()
         if let prefix {
-            let semi = DiguesInterFont.uiFont(size: fontSize, weight: .semibold)
+            let semi = DiguesSystemFont.uiFont(size: fontSize, weight: .semibold)
             attributed.append(NSAttributedString(string: prefix + " ", attributes: [.font: semi]))
         }
-        let italic = DiguesInterFont.uiFont(size: fontSize, italic: true)
+        let italic = DiguesSystemFont.uiFont(size: fontSize, italic: true)
         attributed.append(NSAttributedString(string: bodyPlain, attributes: [.font: italic]))
         return BubbleTextMeasure(last: attributed, blocksAbove: false)
     }
@@ -534,53 +534,35 @@ struct MessageRow: View {
 
     // MARK: Body + footer
 
-    /// Text with the date inline (BubbleTimestampLayout), or text over reaction rows sharing their last row with
-    /// the date.
+    /// Text with the date inline (`BubbleTimestampLayout`), or standalone date when captionless.
     @ViewBuilder private func bodyAndFooter(text: String?, fillsWidth: Bool = true) -> some View {
-        if reactions.isEmpty || reactionsOutsideBubble {
-            if let text {
-                if showsInlineTimestamp {
-                    BubbleTimestampLayout(
-                        measure: FormattedMessageText.timestampMeasure(
-                            MessageMarkup.format(text), base: bodySize, mentions: mentions,
-                            linksCommands: linksCommands, useInter: true),
-                        inlineGap: metrics.timestampInlineGap,
-                        wrappedSpacing: 3,
-                        baselineOffset: -1, fillsWidth: fillsWidth,
-                        stretchesWhenPlaced: !fillsWidth && hasHeader
-                    ) {
-                        textView(text)
-                        meta
-                    }
-                } else {
+        if let text {
+            if showsInlineTimestamp {
+                BubbleTimestampLayout(
+                    measure: FormattedMessageText.timestampMeasure(
+                        MessageMarkup.format(text), base: bodySize, mentions: mentions,
+                        linksCommands: linksCommands),
+                    inlineGap: metrics.timestampInlineGap,
+                    wrappedSpacing: 3,
+                    baselineOffset: -1, fillsWidth: fillsWidth,
+                    stretchesWhenPlaced: !fillsWidth && hasHeader
+                ) {
                     textView(text)
-                        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
+                    meta
                 }
-            } else if showsInlineTimestamp {
-                meta.frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .trailing)
+            } else {
+                textView(text)
+                    .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
             }
-        } else {
-            // Beside the reactions of a captionless file or voice message the date sits 1pt lower.
-            let drop: CGFloat = text == nil && (kind == .file || kind == .voice) ? 1 : 0
-            reactionsAndMeta(hasText: text != nil, fillsWidth: fillsWidth, dateDrop: drop) { if let text { textView(text) } }
-        }
-    }
-
-    private func reactionsAndMeta<Lead: View>(
-        hasText: Bool, fillsWidth: Bool = false, dateDrop: CGFloat = 0,
-        @ViewBuilder lead: () -> Lead
-    ) -> some View {
-        ReactionFooterLayout(hasText: hasText, fillsWidth: fillsWidth, dateDrop: dateDrop) {
-            lead()
-            reactionChips
-            meta
+        } else if showsInlineTimestamp {
+            meta.frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .trailing)
         }
     }
 
     private var reactionChips: some View {
         ForEach(reactions) { item in
             ReactionChip(
-                reaction: item.reaction, isOutgoing: message.isOutgoing, reactors: actions.reactors(item.owner)
+                reaction: item.reaction, reactors: actions.reactors(item.owner)
             ) {
                 if item.reaction.isFromSelf {
                     DiguesHaptics.impact(.soft)
@@ -638,13 +620,12 @@ struct MessageRow: View {
     private func mediaClip(hidesBackground: Bool, showsFooter: Bool) -> MediaClipShape {
         let r = BubbleCornerRadii.resolve(
             direction: direction, position: mediaPosition, mainRadius: cornerRadius, auxiliaryRadius: auxiliaryRadius)
-        func corner(_ radius: CGFloat) -> CGFloat { radius }
-        let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
+        let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : $0 }
         let bottomOpen = !showsFooter
         let radii = RectangleCornerRadii(
             topLeading: top(r.topLeft),
-            bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
-            bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
+            bottomLeading: bottomOpen ? r.bottomLeft : 0,
+            bottomTrailing: bottomOpen ? r.bottomRight : 0,
             topTrailing: top(r.topRight))
         let tail: HorizontalEdge? =
             !hidesBackground && bottomOpen && tailGutter > 0 && mediaPosition.drawsTail

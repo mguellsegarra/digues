@@ -116,7 +116,7 @@ private struct HomeButtonsPreviewCard: View {
     private var topBar: some View {
         ZStack {
             Text("Chats")
-                .font(DiguesInterFont.font(size: 16, weight: .semibold))
+                .font(DiguesSystemFont.font(size: 16, weight: .semibold))
                 .foregroundStyle(theme.chatList.titleText)
 
             HStack {
@@ -150,7 +150,7 @@ private struct HomeButtonsPreviewCard: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(theme.chatList.titleText)
                 Text("Search")
-                    .font(DiguesInterFont.font(size: 15, weight: .regular))
+                    .font(DiguesSystemFont.font(size: 15, weight: .regular))
                     .foregroundStyle(theme.chatList.previewText)
                 Spacer(minLength: 0)
             }

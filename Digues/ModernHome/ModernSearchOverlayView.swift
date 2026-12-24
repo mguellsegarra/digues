@@ -19,7 +19,6 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
     }
 
     private enum ResultItem: Hashable {
-        case newAddress(String)
         case chat(Int)
         case contact(Int)
         case message(Int)
@@ -29,6 +28,11 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
     var onOpenRoute: ((ChatListRoute) -> Void)?
 
     private let filterBar = ModernFilterBar()
+    private let recentsBar = UIStackView()
+    private let recentsTitleLabel = UILabel()
+    private let clearRecentsButton = UIButton(type: .system)
+    private var collectionTopToFilter: NSLayoutConstraint!
+    private var collectionTopToRecents: NSLayoutConstraint!
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, ResultItem>!
     private let bottomBar = UIView()
@@ -90,32 +94,6 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         let cellReg = UICollectionView.CellRegistration<ModernChatRowCell, ResultItem> { [weak self] cell, _, item in
             guard let self else { return }
             switch item {
-            case .newAddress(let address):
-                cell.configure(
-                    ModernChatRowCell.Model(
-                        id: "addr-\(address)",
-                        chatId: nil,
-                        title: address,
-                        preview: String(localized: "New chat"),
-                        isActionPreview: false,
-                        timestamp: "",
-                        deliveryStatus: nil,
-                        unreadCount: 0,
-                        isMuted: false,
-                        isSilent: false,
-                        isPinned: false,
-                        isDraft: false,
-                        isArchivedRow: false,
-                        isSelfTalk: false,
-                        isDeviceTalk: false,
-                        isContactRequest: false,
-                        avatarPath: nil,
-                        avatarColor: nil,
-                        avatarSeedId: address.hashValue,
-                        mediaPreview: nil,
-                        folderTagColors: []
-                    ),
-                    theme: currentTheme)
             case .chat(let id):
                 guard let chat = chatsById[id] else { return }
                 let subtitle = search?.term.isEmpty == true ? search?.recentSubtitle(chat) : nil
@@ -183,16 +161,39 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                     theme: currentTheme)
             case .message(let id):
                 guard let hit = hitsById[id] else { return }
-                let time = ChatListDate.format(Date(timeIntervalSince1970: Double(hit.message.timestamp)))
+                let message = hit.message
+                let shown =
+                    PastedLinkCleaner.cleanedReceived(
+                        message,
+                        enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
+                    ?? message.text
+                let trimmed = shown.trimmingCharacters(in: .whitespacesAndNewlines)
+                let baseText =
+                    trimmed.isEmpty
+                    ? (message.stickerSummary() ?? message.fileName ?? message.kindName ?? String(localized: "Message"))
+                    : trimmed
+                let snippet = String(MessageSearch.snippet(baseText, query: search?.term ?? "").characters)
+                let preview: String
+                if hit.chat.isGroup {
+                    let sender =
+                        message.isOutgoing
+                        ? String(localized: "You")
+                        : (message.overrideSenderName ?? message.sender.displayName)
+                    preview = "\(sender): \(snippet)"
+                } else {
+                    preview = snippet
+                }
+                let time = ChatListDate.format(Date(timeIntervalSince1970: Double(message.timestamp)))
+                let deliveryStatus = message.isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
                 cell.configure(
                     ModernChatRowCell.Model(
                         id: "hit-\(hit.id)",
                         chatId: hit.chat.id,
                         title: hit.chat.displayName,
-                        preview: hit.message.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                        preview: preview,
                         isActionPreview: false,
                         timestamp: time,
-                        deliveryStatus: nil,
+                        deliveryStatus: deliveryStatus,
                         unreadCount: 0,
                         isMuted: false,
                         isSilent: false,
@@ -290,12 +291,36 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         bottomBar.addSubview(searchGlass)
         bottomBar.addSubview(closeGlass)
 
+        recentsTitleLabel.text = String(localized: "Recent")
+        clearRecentsButton.setTitle(String(localized: "Clear"), for: .normal)
+        clearRecentsButton.addAction(
+            UIAction { [weak self] _ in
+                guard let self else { return }
+                self.search?.clearRecent()
+                self.reloadResults()
+            },
+            for: .touchUpInside)
+
+        recentsBar.translatesAutoresizingMaskIntoConstraints = false
+        recentsBar.axis = .horizontal
+        recentsBar.alignment = .center
+        recentsBar.distribution = .equalSpacing
+        recentsBar.isLayoutMarginsRelativeArrangement = true
+        recentsBar.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 18, bottom: 2, trailing: 18)
+        recentsBar.addArrangedSubview(recentsTitleLabel)
+        recentsBar.addArrangedSubview(clearRecentsButton)
+        recentsBar.isHidden = true
+
         addSubview(filterBar)
+        addSubview(recentsBar)
         addSubview(collectionView)
         addSubview(emptyLabel)
         addSubview(errorStack)
         addSubview(pageRetryBar)
         addSubview(bottomBar)
+
+        collectionTopToFilter = collectionView.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4)
+        collectionTopToRecents = collectionView.topAnchor.constraint(equalTo: recentsBar.bottomAnchor)
 
         NSLayoutConstraint.activate([
             filterBar.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
@@ -303,7 +328,11 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             filterBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             filterBar.heightAnchor.constraint(greaterThanOrEqualToConstant: 42),
 
-            collectionView.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4),
+            recentsBar.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4),
+            recentsBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            recentsBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+
+            collectionTopToFilter,
             collectionView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
@@ -365,19 +394,25 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         let accent = UIColor(theme.accent)
 
         emptyLabel.textColor = tertiary
-        emptyLabel.font = DiguesInterFont.uiFont(
+        emptyLabel.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(15, compatibleWith: traitCollection), weight: .regular)
+        recentsTitleLabel.textColor = secondary
+        recentsTitleLabel.font = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .semibold)
+        clearRecentsButton.tintColor = accent
+        clearRecentsButton.titleLabel?.font = DiguesSystemFont.uiFont(
+            size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .medium)
         errorLabel.textColor = secondary
-        errorLabel.font = DiguesInterFont.uiFont(
+        errorLabel.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(15, compatibleWith: traitCollection), weight: .regular)
         retryButton.tintColor = accent
-        retryButton.titleLabel?.font = DiguesInterFont.uiFont(
+        retryButton.titleLabel?.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .semibold)
         pageRetryLabel.textColor = secondary
-        pageRetryLabel.font = DiguesInterFont.uiFont(
+        pageRetryLabel.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(13.5, compatibleWith: traitCollection), weight: .regular)
         pageRetryButton.tintColor = accent
-        pageRetryButton.titleLabel?.font = DiguesInterFont.uiFont(
+        pageRetryButton.titleLabel?.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(14, compatibleWith: traitCollection), weight: .semibold)
         pageRetryBar.backgroundColor = UIColor(theme.chatList.background).withAlphaComponent(0.95)
 
@@ -390,7 +425,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         closeGlass.effect = closeEffect
 
         searchIcon.tintColor = primary
-        textField.font = DiguesInterFont.uiFont(
+        textField.font = DiguesSystemFont.uiFont(
             size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
         textField.textColor = primary
         textField.tintColor = accent
@@ -415,11 +450,16 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         applyTheme(theme)
         updateFilterPills()
         reloadResults()
-        loadRecentItems()
+        if search.term.isEmpty {
+            loadRecentItems()
+        } else {
+            search.restart()
+            runSearch(delay: nil)
+        }
         textField.becomeFirstResponder()
     }
 
-    func dismiss() {
+    func deactivate() {
         searchTask?.cancel()
         searchTask = nil
         pageTask?.cancel()
@@ -427,6 +467,10 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         textField.resignFirstResponder()
         search?.query = ""
         textField.text = ""
+    }
+
+    func dismiss() {
+        deactivate()
         onDismiss?()
     }
 
@@ -526,6 +570,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         contactsById = [:]
         hitsById = [:]
 
+        var showRecentsBar = false
         var items: [ResultItem] = []
         if search.term.isEmpty {
             let recents = search.recents(in: store)
@@ -536,15 +581,13 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                 case .groups: chat.isGroup
                 }
             }
+            showRecentsBar = !recents.isEmpty && !filtered.isEmpty
             for chat in filtered {
                 chatsById[chat.id] = chat
                 items.append(.chat(chat.id))
             }
         } else {
             if activeFilter != .messages {
-                if let address = search.newAddress, activeFilter != .groups {
-                    items.append(.newAddress(address))
-                }
                 let matchedChats = (search.chats ?? []).filter {
                     activeFilter == .groups ? $0.isGroup : true
                 }
@@ -567,7 +610,21 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             }
         }
 
+        recentsBar.isHidden = !showRecentsBar
+        if showRecentsBar {
+            collectionTopToFilter.isActive = false
+            collectionTopToRecents.isActive = true
+        } else {
+            collectionTopToRecents.isActive = false
+            collectionTopToFilter.isActive = true
+        }
+
+        let existing = Set(dataSource.snapshot().itemIdentifiers)
+        let toReconfigure = items.filter { existing.contains($0) }
         snapshot.appendItems(items, toSection: 0)
+        if !toReconfigure.isEmpty {
+            snapshot.reconfigureItems(toReconfigure)
+        }
         dataSource.apply(snapshot, animatingDifferences: false)
 
         let activeFailure = search.failure ?? (items.isEmpty ? search.pageFailure : nil)
@@ -604,8 +661,6 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
         DiguesHaptics.impact(.light)
         textField.resignFirstResponder()
         switch item {
-        case .newAddress(let address):
-            onOpenRoute?(.address(address))
         case .chat(let id):
             guard let chat = chatsById[id] else { return }
             search?.remember(chat)

@@ -535,12 +535,12 @@ final class ModernChatRowCell: UICollectionViewListCell {
         let titleSize = DiguesTypography.scaled(17, compatibleWith: traitCollection)
         let previewSize = DiguesTypography.scaled(15, compatibleWith: traitCollection)
         let timeSize = DiguesTypography.scaled(13.5, compatibleWith: traitCollection)
-        titleLabel.font = DiguesInterFont.uiFont(size: titleSize, weight: .medium)
-        previewLabel.font = DiguesInterFont.uiFont(size: previewSize, weight: .regular, italic: italicPreview)
-        timeLabel.font = DiguesInterFont.uiFont(size: timeSize, weight: .regular)
-        unreadBadge.font = DiguesInterFont.uiFont(size: 12, weight: .semibold)
-        requestBadge.font = DiguesInterFont.uiFont(size: 11, weight: .semibold)
-        avatarInitials.font = DiguesInterFont.uiFont(size: 21, weight: .semibold)
+        titleLabel.font = DiguesSystemFont.uiFont(size: titleSize, weight: .medium)
+        previewLabel.font = DiguesSystemFont.uiFont(size: previewSize, weight: .regular, italic: italicPreview)
+        timeLabel.font = DiguesSystemFont.uiFont(size: timeSize, weight: .regular)
+        unreadBadge.font = DiguesSystemFont.uiFont(size: 12, weight: .semibold)
+        requestBadge.font = DiguesSystemFont.uiFont(size: 11, weight: .semibold)
+        avatarInitials.font = DiguesSystemFont.uiFont(size: 21, weight: .semibold)
     }
 
     private func applyColors(_ model: Model, theme: DiguesTheme) {
@@ -560,10 +560,10 @@ final class ModernChatRowCell: UICollectionViewListCell {
         }
         if model.isMuted {
             unreadContainer.backgroundColor = UIColor(theme.chatList.unreadBadgeMutedBackground)
-            unreadBadge.textColor = UIColor(theme.chatList.previewText)
+            unreadBadge.textColor = UIColor(theme.chatList.unreadBadgeText)
         } else {
             unreadContainer.backgroundColor = accentFill
-            unreadBadge.textColor = .white
+            unreadBadge.textColor = UIColor(theme.chatList.unreadBadgeText)
         }
     }
 

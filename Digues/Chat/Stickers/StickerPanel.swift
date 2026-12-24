@@ -239,7 +239,7 @@ struct PanelSearchRow: View {
         }
         .scrollIndicators(.hidden)
         .buttonStyle(.pressDim)
-        .font(DiguesInterFont.font(size: 17))
+        .font(DiguesSystemFont.font(size: 17))
         .foregroundStyle(palette.searchSecondary)
         .background(Color.primary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

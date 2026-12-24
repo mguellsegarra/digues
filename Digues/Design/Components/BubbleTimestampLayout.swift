@@ -99,7 +99,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
                 measure.last.flatMap { last in
                     last.length > 0 ? last.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
                 }
-            cache.singleLineHeight = (measuredFont ?? DiguesInterFont.uiFont(size: fontSize)).lineHeight
+            cache.singleLineHeight = (measuredFont ?? DiguesSystemFont.uiFont(size: fontSize)).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
             cache.text = measure.last
             return
@@ -122,7 +122,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
         if let descriptor = resolvedDescriptor, !descriptor.text.isEmpty {
             let trimmed = descriptor.text.replacingOccurrences(of: "\r\n", with: "\n")
-            let uiFont = DiguesInterFont.uiFont(size: descriptor.fontSize, weight: .regular)
+            let uiFont = DiguesSystemFont.uiFont(size: descriptor.fontSize, weight: .regular)
             cache.endsWithNewline = trimmed.hasSuffix("\n")
             cache.singleLineHeight = uiFont.lineHeight
             cache.text = NSAttributedString(string: trimmed, attributes: [.font: uiFont])

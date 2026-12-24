@@ -1465,14 +1465,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             {
                 stickyDay = (day.id, theme, rowWidth, messageAppearance)
                 pill.configuration = UIHostingConfiguration {
-                    DatePillView(date: day.date, inRowContainer: true, isSticky: true)
+                    DatePillView(date: day.date, inRowContainer: true)
                         .environment(\.diguesTheme, theme)
                         .messageAppearance(messageAppearance)
                 }.margins(.all, 0)
             }
         } else {
             let configuration = UIHostingConfiguration {
-                DatePillView(date: day.date, inRowContainer: true, isSticky: true)
+                DatePillView(date: day.date, inRowContainer: true)
                     .environment(\.diguesTheme, theme)
                     .messageAppearance(messageAppearance)
             }.margins(.all, 0)
@@ -1803,7 +1803,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard selectedIds != nil, let cell = messageRow(at: selectionTap.location(in: collectionView)),
             let item = cell.item, !item.messageIds.isEmpty
         else { return }
-        DiguesHaptics.tap()
         onToggleSelection(item.messageIds)
     }
 

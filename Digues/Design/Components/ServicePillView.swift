@@ -9,20 +9,17 @@ public struct ServicePillView: View {
     private let systemImage: String?
     private let leadingIcon: UIImage?
     private let reservesLeadingIcon: Bool
-    private let useBlur: Bool
 
     public init(
         _ text: String,
         systemImage: String? = nil,
         leadingIcon: UIImage? = nil,
-        reservesLeadingIcon: Bool = false,
-        useBlur: Bool = false
+        reservesLeadingIcon: Bool = false
     ) {
         self.text = text
         self.systemImage = systemImage
         self.leadingIcon = leadingIcon
         self.reservesLeadingIcon = reservesLeadingIcon
-        self.useBlur = useBlur
     }
 
     public var body: some View {
@@ -74,7 +71,7 @@ private struct ServicePillPreviewContent: View {
                     "Messages in this chat are now end-to-end encrypted",
                     systemImage: "lock.fill"
                 )
-                ServicePillView("Disappearing messages set to 7 days", useBlur: true)
+                ServicePillView("Disappearing messages set to 7 days")
             }
             .padding(.horizontal, 24)
         }

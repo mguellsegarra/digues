@@ -170,7 +170,7 @@ private struct WelcomeAvatar: View {
             } else {
                 theme.accentFill
                 if let initial = name.trimmingCharacters(in: .whitespaces).first {
-                    Text(String(initial).uppercased()).font(DiguesInterFont.font(size: glyphSize, weight: .semibold))
+                    Text(String(initial).uppercased()).font(DiguesSystemFont.font(size: glyphSize, weight: .semibold))
                         .foregroundStyle(.white)
                 } else {
                     Image(systemName: "person.fill").font(.system(size: glyphSize)).foregroundStyle(.white)

@@ -280,7 +280,7 @@ struct AttachmentSheet: View {
                         sendInlinePoll()
                     } label: {
                         Text("Send")
-                            .font(DiguesInterFont.font(size: 16, weight: .semibold))
+                            .font(DiguesSystemFont.font(size: 16, weight: .semibold))
                             .foregroundStyle(pollDraft.canSend ? .white : theme.list.secondaryText)
                             .padding(.horizontal, 16)
                             .frame(height: 44)
@@ -380,7 +380,7 @@ struct AttachmentSheet: View {
     private func segment(_ text: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(DiguesInterFont.font(size: 15, weight: .semibold, monospacedDigit: true))
+                .font(DiguesSystemFont.font(size: 15, weight: .semibold, monospacedDigit: true))
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
@@ -496,13 +496,13 @@ struct AttachmentSheet: View {
             // shortcut: system picker until the app has NSPhotoLibraryUsageDescription; then the PhotoKit grid below.
             VStack(spacing: 16) {
                 Text(pickerItems.isEmpty ? "Choose photos and videos to send." : "\(pickerItems.count) selected")
-                    .font(DiguesInterFont.font(size: 15))
+                    .font(DiguesSystemFont.font(size: 15))
                     .foregroundStyle(theme.list.secondaryText)
                 Button {
                     showsSystemPicker = true
                 } label: {
                     Text(pickerItems.isEmpty ? "Choose from Library" : "Change Selection")
-                        .font(DiguesInterFont.font(size: 17, weight: .semibold))
+                        .font(DiguesSystemFont.font(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .frame(height: 52)
@@ -583,7 +583,7 @@ struct AttachmentSheet: View {
 
     private nonisolated static func fileRow(_ title: String, icon: String, accent: Color) -> some View {
         Label {
-            Text(title).font(DiguesInterFont.font(size: 17)).foregroundStyle(accent)
+            Text(title).font(DiguesSystemFont.font(size: 17)).foregroundStyle(accent)
         } icon: {
             Image(systemName: icon).foregroundStyle(accent)
         }

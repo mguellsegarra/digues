@@ -58,7 +58,6 @@ private struct ChatScreenContent: View {
     @State private var departingSearch: ChatSearch?
     @State private var listPhase = ResultListPhase.hidden
     @State private var searchRetry = 0
-    @State private var searchFocusReady = true
     @Environment(\.tabRouter) private var tabRouter
     @State private var loadingInfo = false
     /// Message Info is loading; a second tap waits for it instead of pushing twice.
@@ -110,7 +109,6 @@ private struct ChatScreenContent: View {
     @State private var busyVCardIds: Set<Int> = []
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
-    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -1026,11 +1024,10 @@ private struct ChatScreenContent: View {
             isActive: Binding(get: { self.search != nil }, set: { if !$0 { closeSearch() } }),
             placeholder: "Search this chat",
             token: search.sender.map { $0.id == 1 ? String(localized: "You") : $0.displayName },
-            removeToken: { search.sender = nil }, focusReady: searchFocusReady, clearTint: theme.chrome.navBarPrimaryText)
+            removeToken: { search.sender = nil }, clearTint: theme.chrome.navBarPrimaryText)
     }
 
-    private func openSearch(focusReady: Bool = true) {
-        searchFocusReady = focusReady
+    private func openSearch() {
         departingSearch = nil
         listPhase = .hidden
         UIApplication.shared.dismissKeyboard()
@@ -1599,11 +1596,7 @@ private struct ChatScreenContent: View {
             switch palette.kind {
             case .solid:
                 palette.baseBackground
-            case .meshWithPattern where palette.patternIntensity < 0:
-                Color.black
-            case .meshWithPattern:
-                ChatWallpaperView(wallpaper: withoutPattern(palette))
-            case .gradient, .photo:
+            case .gradient, .photo, .meshWithPattern:
                 ChatWallpaperView(wallpaper: palette)
             }
         }
@@ -1616,12 +1609,6 @@ private struct ChatScreenContent: View {
         .opacity(palette.kind == .solid ? 0.85 : 0.75)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    private func withoutPattern(_ palette: DiguesTheme.WallpaperPalette) -> DiguesTheme.WallpaperPalette {
-        var palette = palette
-        palette.kind = .gradient
-        return palette
     }
 
     private func edgeMask(extent: CGFloat, ramp: CGFloat, top: Bool) -> some View {
@@ -1737,7 +1724,7 @@ private struct ChatScreenContent: View {
                 session: session, chatStore: store, store: info, photo: photo,
                 onSearch: {
                     tabRouter?.returnHere {
-                        openSearch(focusReady: true)
+                        openSearch()
                     }
                 }
             ) { id in
@@ -1761,38 +1748,52 @@ private struct ChatScreenContent: View {
 
     private func finishCamera(_ result: CameraPicker.Result) {
         let caption = cameraCaption
-        cameraExportTask?.cancel()
-        cameraExportTask = Task {
-            do {
-                switch result {
-                case .photo(let image):
+        switch result {
+        case .photo(let image):
+            cameraExportTask?.cancel()
+            cameraExportTask = Task {
+                do {
                     let item = try await AttachmentExport.write(image)
                     guard !Task.isCancelled, appeared else {
                         await AttachmentExport.discard([item])
                         return
                     }
                     preparedPhoto = PreparedReview(items: [item], caption: caption, fromCamera: true)
-                case .video(let url):
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    mediaError = error.localizedDescription
+                }
+            }
+        case .video(let url):
+            // Let video compression and sending finish even if the user leaves the chat,
+            // since the temporary recording is not saved to Photos.
+            let quoting = replyTarget
+            let context = composerMode
+            Task {
+                do {
                     let name = AttachmentExport.renamed(url.lastPathComponent, to: "mp4")
                     let output = try await AttachmentExport.compressVideo(AVURLAsset(url: url), filename: name)
                     let item = OutgoingAttachment(url: output, viewtype: "Video", filename: name)
-                    guard !Task.isCancelled, appeared else {
-                        await AttachmentExport.discard([item])
-                        return
-                    }
-                    // Videos skip the image-only review sheet and send straight away like AttachmentSheet.
                     let unsent = await store.send(
-                        [item], caption: caption.isEmpty ? nil : caption, quoting: replyTarget)
+                        [item], caption: caption.isEmpty ? nil : caption, quoting: quoting)
                     if unsent.isEmpty {
-                        composerMode = nil
-                        if !caption.isEmpty { captionSent = caption }
+                        if appeared {
+                            if composerMode == context { composerMode = nil }
+                            if !caption.isEmpty { captionSent = caption }
+                        } else if !caption.isEmpty || quoting != nil {
+                            await store.saveDraft("", replyingTo: nil)
+                        }
                     } else {
                         await AttachmentExport.discard(unsent)
+                        if appeared {
+                            mediaError = store.error ?? String(localized: "Couldn't send")
+                        }
+                    }
+                } catch {
+                    if appeared {
+                        mediaError = error.localizedDescription
                     }
                 }
-            } catch {
-                guard !Task.isCancelled else { return }
-                mediaError = error.localizedDescription
             }
         }
     }
@@ -2201,8 +2202,8 @@ private struct ChatVoiceBar: View {
             .accessibilityLabel(playing ? "Pause" : "Play")
             VStack(spacing: 0) {
                 Text(speaking ? speech.item?.sender ?? "" : playback.sender ?? message?.voiceSenderName ?? "")
-                    .font(DiguesInterFont.font(size: 13, weight: .medium))
-                Text(speaking ? "Read Aloud" : "Voice Message").font(DiguesInterFont.font(size: 12)).foregroundStyle(.secondary)
+                    .font(DiguesSystemFont.font(size: 13, weight: .medium))
+                Text(speaking ? "Read Aloud" : "Voice Message").font(DiguesSystemFont.font(size: 12)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity)
@@ -2212,7 +2213,7 @@ private struct ChatVoiceBar: View {
                 playback.cycleSpeed()
             } label: {
                 Text(verbatim: "\(playback.speed.formatted())×")
-                    .font(DiguesInterFont.font(size: 13, weight: .semibold, monospacedDigit: true))
+                    .font(DiguesSystemFont.font(size: 13, weight: .semibold, monospacedDigit: true))
                     .frame(width: 44, height: 40)
             }
             .accessibilityLabel("Playback Speed")
