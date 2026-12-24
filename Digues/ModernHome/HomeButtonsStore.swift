@@ -59,7 +59,7 @@ enum HomeProfileMenuItem: Equatable, Sendable {
 final class HomeButtonsStore {
     static let shared = HomeButtonsStore()
 
-    static let defaultTop: HomeButtonAction = .newMessage
+    static let defaultTop: HomeButtonAction = .qrMenu
     static let defaultBottom: HomeButtonAction = .settings
     static let topKey = "digues.homeButtons.top"
     static let bottomKey = "digues.homeButtons.bottom"
