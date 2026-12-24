@@ -32,6 +32,11 @@ struct DiguesApp: App {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     model.scenePhaseChanged(phase)
                     if phase == .active { Self.capTextSize() }
+                    if phase == .background, PrivacyCover.hasOpenLockedChat {
+                        model.screens.tabs?.closeDetails()
+                        model.screens.webxdcDock.reset()
+                        PrivacyCover.clearOpenLockedChats()
+                    }
                     PrivacyCover.update(active: phase == .active)
                 }
         }

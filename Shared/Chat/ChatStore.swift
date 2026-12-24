@@ -530,7 +530,7 @@ final class ChatStore {
 
     /// The system share sheet offers the chats the user writes to.
     private func suggestForSharing() {
-        guard let chat, !chat.isDeviceChat else { return }
+        guard let chat, !chat.isDeviceChat, !ChatLockPreferences.isLocked(accountId: accountId, chatId: chat.id) else { return }
         let accountId = accountId
         Task {
             await ShareSuggestions.donateSent(

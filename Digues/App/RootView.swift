@@ -251,6 +251,21 @@ private struct MainTabView: View {
                     .ignoresSafeArea()
                     .task(id: model.chatToOpen) {
                         guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
+                        let isLocked = ChatLockPreferences.isLocked(accountId: chat.accountId, chatId: chat.chatId)
+                        if isLocked {
+                            while model.scenePhase != .active {
+                                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                            }
+                            guard model.chatToOpen == chat, model.phase == .ready(accountId: chat.accountId) else { return }
+                            do {
+                                try await DeviceOwner.confirm(String(localized: "Unlock this chat"))
+                            } catch {
+                                if model.chatToOpen == chat { model.chatToOpen = nil }
+                                return
+                            }
+                            guard !Task.isCancelled, model.chatToOpen == chat, model.phase == .ready(accountId: chat.accountId)
+                            else { return }
+                        }
                         let store = await ChatPreload.load(
                             session.client, accountId: chat.accountId, chatId: chat.chatId, including: chat.messageId)
                         let webxdcTarget: (message: ChatMessage, href: String?)? =
@@ -261,6 +276,13 @@ private struct MainTabView: View {
                             }
                         guard !Task.isCancelled, model.chatToOpen == chat, model.phase == .ready(accountId: chat.accountId)
                         else { return }
+                        if isLocked || ChatLockPreferences.isLocked(accountId: chat.accountId, chatId: chat.chatId) {
+                            guard model.scenePhase != .background else {
+                                model.chatToOpen = nil
+                                return
+                            }
+                            PrivacyCover.markLockedChatOpen(accountId: chat.accountId, chatId: chat.chatId)
+                        }
                         model.chatToOpen = nil
                         let dock = model.screens.webxdcDock
                         // Already showing the exact webxdc instance: navigate in place without tearing down the sheet.

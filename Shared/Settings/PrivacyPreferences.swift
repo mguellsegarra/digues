@@ -193,3 +193,45 @@ nonisolated enum NotificationPreferences {
         }
     }
 }
+
+/// Per-chat Face ID / passcode lock stored in the shared App Group defaults so the app and notification extension
+/// both hide previews for locked chats.
+nonisolated enum ChatLockPreferences {
+    /// Comma-separated `"accountId:chatId"` keys for chats locked behind Face ID or passcode.
+    static let lockedChatsKey = "privacyLockedChats"
+
+    static var store: UserDefaults { NotificationPreferences.store }
+
+    static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
+
+    static func lockedChatKeys(from raw: String) -> Set<String> {
+        guard !raw.isEmpty else { return [] }
+        return Set(raw.split(separator: ",").map(String.init))
+    }
+
+    static func isLocked(accountId: Int, chatId: Int, in defaults: UserDefaults = store) -> Bool {
+        lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "")
+            .contains(chatKey(accountId: accountId, chatId: chatId))
+    }
+
+    static func setLocked(_ locked: Bool, accountId: Int, chatId: Int, in defaults: UserDefaults = store) {
+        var keys = lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "")
+        let key = chatKey(accountId: accountId, chatId: chatId)
+        if locked { keys.insert(key) } else { keys.remove(key) }
+        saveLockedChatKeys(keys, in: defaults)
+    }
+
+    static func forgetLockedChats(accountId: Int, in defaults: UserDefaults = store) {
+        let prefix = "\(accountId):"
+        let keys = lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "").filter { !$0.hasPrefix(prefix) }
+        saveLockedChatKeys(keys, in: defaults)
+    }
+
+    private static func saveLockedChatKeys(_ keys: Set<String>, in defaults: UserDefaults) {
+        if keys.isEmpty {
+            defaults.removeObject(forKey: lockedChatsKey)
+        } else {
+            defaults.set(keys.sorted().joined(separator: ","), forKey: lockedChatsKey)
+        }
+    }
+}

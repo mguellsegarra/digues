@@ -39,6 +39,7 @@ struct ChatListCollection: UIViewControllerRepresentable {
     var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     var mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
     var swipeResetToken = 0
+    var silentRevision = 0
     @Binding var selection: Set<String>
     let actions: ChatListRowActions
 
@@ -51,7 +52,8 @@ struct ChatListCollection: UIViewControllerRepresentable {
         controller.update(
             rows: rows, showsSearchBand: showsSearchBand, extraTopBandHeight: extraTopBandHeight,
             archiveHidden: archiveHidden, theme: context.environment.diguesTheme, tagsProvider: tagsProvider,
-            mediaPreviewProvider: mediaPreviewProvider, swipeResetToken: swipeResetToken)
+            mediaPreviewProvider: mediaPreviewProvider, swipeResetToken: swipeResetToken,
+            silentRevision: silentRevision)
         controller.setEditing(isEditing, selection: selection)
     }
 }

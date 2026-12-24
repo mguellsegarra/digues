@@ -25,6 +25,7 @@ struct ChatListContent: View {
     var swipeResetToken = 0
     let open: (ChatListRoute, (@MainActor () -> Void)?) -> Void
     @Environment(\.tabRouter) private var router
+    @Environment(AppModel.self) private var model
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,6 +42,8 @@ struct ChatListContent: View {
     @State private var pager = ChatFolderPagerState()
     @State private var editingFolder: ChatFolder?
     @State private var sheetResetToken = 0
+    @AppStorage(ChatLockPreferences.lockedChatsKey, store: ChatLockPreferences.store) private var lockedChats = ""
+    @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
 
     private static let archiveRevealPull: CGFloat = 60
 
@@ -185,6 +188,7 @@ struct ChatListContent: View {
                     isEditing: editMode?.wrappedValue.isEditing == true, tagsProvider: tagsProvider,
                     mediaPreviewProvider: mediaPreviewProvider,
                     swipeResetToken: combinedSwipeResetToken,
+                    silentRevision: "\(silentChats)|\(lockedChats)".hashValue,
                     selection: $selection, actions: rowActions(for: .allChats)
                 )
             }
@@ -448,6 +452,24 @@ struct ChatListContent: View {
                 } else {
                     notificationMenu = []
                 }
+                let isLocked = ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                let lockMenu: [UIMenuElement] =
+                    !item.isDeviceTalk
+                    ? [
+                        UIAction(
+                            title: isLocked ? String(localized: "Unlock Chat") : String(localized: "Lock Chat"),
+                            image: UIImage(systemName: isLocked ? "lock.open" : "lock")
+                        ) { _ in
+                            let targetLocked = !isLocked
+                            let accountId = store.accountId
+                            let chatId = item.id
+                            Task {
+                                if await model.setChatLocked(targetLocked, accountId: accountId, chatId: chatId) {
+                                    DiguesHaptics.tap()
+                                }
+                            }
+                        }
+                    ] : []
                 return UIMenu(
                     children: folderElements + request + [
                         UIAction(
@@ -458,7 +480,7 @@ struct ChatListContent: View {
                             title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
                             image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
                         ) { _ in store.setPinned(item, !item.isPinned) },
-                    ] + notificationMenu + [
+                    ] + notificationMenu + lockMenu + [
                         UIAction(
                             title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                             image: UIImage(systemName: "archivebox")
@@ -472,12 +494,23 @@ struct ChatListContent: View {
                     ])
             },
             preview: { environment, onReady in
+                if ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id) {
+                    let card = LockedChatPreviewCard(item: item)
+                    let controller = UIHostingController(rootView: card.environment(\.self, environment))
+                    controller.view.backgroundColor = .clear
+                    onReady()
+                    return controller
+                }
                 let card = ChatPreviewCard(
                     session: session, accountId: store.accountId, chatId: item.id, title: item.name, onReady: onReady)
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
                 controller.view.backgroundColor = .clear
                 return controller
-            }, waitsForReady: true, preferredPreviewHeight: nil, commit: { open(.chat(item.id), nil) })
+            },
+            waitsForReady: !ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id),
+            preferredPreviewHeight: ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                ? LockedChatPreviewCard.preferredHeight : nil,
+            commit: { open(.chat(item.id), nil) })
     }
 
     /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
@@ -498,7 +531,8 @@ struct ChatListContent: View {
                 ])
             },
             preview: { environment, onReady in
-                let card = ArchivePreviewCard(items: store.archivedTop, mediaPreviews: store.mediaPreviews)
+                let card = ArchivePreviewCard(
+                    items: store.archivedTop, accountId: store.accountId, mediaPreviews: store.mediaPreviews)
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
                 controller.view.backgroundColor = .clear
                 onReady()
@@ -584,6 +618,7 @@ struct ArchiveToastView: View {
 /// Long-press peek of the archive: its newest chats under an "Archived Chats" title.
 struct ArchivePreviewCard: View {
     let items: [ChatListItem]
+    var accountId: Int? = nil
     var mediaPreviews: [Int: ChatListMediaPreview] = [:]
     @Environment(\.diguesTheme) private var theme
 
@@ -599,10 +634,40 @@ struct ArchivePreviewCard: View {
                 .font(DiguesTypography.navTitle)
                 .foregroundStyle(theme.chatList.titleText)
                 .frame(height: Self.titleHeight)
-            ForEach(items, id: \.id) { ChatListRow(item: $0, mediaPreview: mediaPreviews[$0.id]) }
+            ForEach(items, id: \.id) { ChatListRow(item: $0, accountId: accountId, mediaPreview: mediaPreviews[$0.id]) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(theme.chatList.background)
+    }
+}
+
+/// Long-press peek for a locked chat: shows no messages, only the chat identity and lock notice.
+struct LockedChatPreviewCard: View {
+    let item: ChatListItem
+    @Environment(\.diguesTheme) private var theme
+
+    static let preferredHeight: CGFloat = 220
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ChatListAvatar(item: item)
+            Text(item.displayName)
+                .font(DiguesTypography.navTitle)
+                .foregroundStyle(theme.chatList.titleText)
+                .lineLimit(1)
+            VStack(spacing: 4) {
+                Label("Locked chat", systemImage: "lock.fill")
+                    .font(DiguesTypography.listRowTitle)
+                    .foregroundStyle(theme.chatList.titleText)
+                Text("Unlock with Face ID or passcode to open")
+                    .font(DiguesTypography.listRowDetail)
+                    .foregroundStyle(theme.chatList.previewText)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.chatList.background)
     }
 }
@@ -611,6 +676,7 @@ struct ArchivedChatsView: View {
     let session: CoreSession
     let store: ChatListStore
     @Environment(\.tabRouter) private var router
+    @Environment(AppModel.self) private var model
     @State private var selection = Set<String>()
     @State private var pendingDelete: [Int] = []
 
@@ -704,12 +770,19 @@ extension ChatListItem {
 struct ChatListRow: View {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
+    @AppStorage(ChatLockPreferences.lockedChatsKey, store: ChatLockPreferences.store) private var lockedChats = ""
     let item: ChatListItem
     var accountId: Int? = nil
     var selfName: String? = nil
     var folderTags: [ChatFolder] = []
     var mediaPreview: ChatListMediaPreview? = nil
     @Environment(\.diguesTheme) private var theme
+
+    private var isLocked: Bool {
+        guard let accountId else { return false }
+        return ChatLockPreferences.lockedChatKeys(from: lockedChats)
+            .contains(ChatLockPreferences.chatKey(accountId: accountId, chatId: item.id))
+    }
 
     private var isSilent: Bool {
         guard let accountId, !item.isMuted, !item.isSelfTalk, !item.isDeviceTalk else { return false }
@@ -752,7 +825,9 @@ struct ChatListRow: View {
             accessory: {
                 HStack(spacing: 0) {
                     // Saved Messages never shows receipts, only the sending clock.
-                    if let status = MessageDeliveryStatus(coreState: item.summaryStatus), !item.isSelfTalk || status == .sending {
+                    if !isLocked, let status = MessageDeliveryStatus(coreState: item.summaryStatus),
+                        !item.isSelfTalk || status == .sending
+                    {
                         CheckmarksView(status: status, context: .chatList)
                     }
                     if let date = item.lastUpdatedDate {
@@ -783,52 +858,67 @@ struct ChatListRow: View {
     }
 
     @ViewBuilder private var preview: some View {
-        // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.
-        let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
-        // Core's prefix is "Me" for our own messages and empty for the peer's in a 1:1 chat.
-        let isOutgoing = (20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
-        let name = isOutgoing ? selfName ?? item.summaryText1 : item.summaryText1.isEmpty ? item.name : item.summaryText1
-        let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: name)
-        // A draft, or a group's sender, gets a line of its own above a one-line message; a 1:1 chat shows the text bare.
-        let header =
-            action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group")
         let hasTags = !folderTags.isEmpty
-        let inlineMedia = isDraft ? nil : mediaPreview
-        if let action {
+        if isLocked {
             VStack(alignment: .leading, spacing: 3) {
-                Text(action).italic().foregroundStyle(theme.chatList.previewText)
-                    .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(hasTags ? 1 : 2)
-                if hasTags { ChatFolderTagsStrip(tags: folderTags) }
-            }
-        } else if header {
-            VStack(alignment: .leading, spacing: 2) {
-                if !hasTags {
-                    Text(item.summaryText1)
-                        .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
+                HStack(spacing: 5) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .accessibilityHidden(true)
+                    Text("Locked chat")
                 }
-                ChatListPreviewLine(
-                    prefix: hasTags ? "\(item.summaryText1): " : "",
-                    text: previewText,
-                    mediaPreview: inlineMedia,
-                    lineLimit: 1,
-                    lineSpacing: 0
-                )
+                .font(DiguesTypography.chatListPreview)
                 .foregroundStyle(theme.chatList.previewText)
+                .lineLimit(1)
                 if hasTags { ChatFolderTagsStrip(tags: folderTags) }
             }
-            .font(DiguesTypography.chatListPreview)
-            .lineLimit(1)
         } else {
-            VStack(alignment: .leading, spacing: 3) {
-                ChatListPreviewLine(
-                    text: previewText,
-                    mediaPreview: inlineMedia,
-                    lineLimit: hasTags ? 1 : 2,
-                    lineSpacing: 2
-                )
-                .foregroundStyle(theme.chatList.previewText)
+            // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.
+            let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
+            // Core's prefix is "Me" for our own messages and empty for the peer's in a 1:1 chat.
+            let isOutgoing = (20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
+            let name = isOutgoing ? selfName ?? item.summaryText1 : item.summaryText1.isEmpty ? item.name : item.summaryText1
+            let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: name)
+            // A draft, or a group's sender, gets a line of its own above a one-line message; a 1:1 chat shows the text bare.
+            let header =
+                action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group")
+            let inlineMedia = isDraft ? nil : mediaPreview
+            if let action {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(action).italic().foregroundStyle(theme.chatList.previewText)
+                        .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(hasTags ? 1 : 2)
+                    if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+                }
+            } else if header {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !hasTags {
+                        Text(item.summaryText1)
+                            .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
+                    }
+                    ChatListPreviewLine(
+                        prefix: hasTags ? "\(item.summaryText1): " : "",
+                        text: previewText,
+                        mediaPreview: inlineMedia,
+                        lineLimit: 1,
+                        lineSpacing: 0
+                    )
+                    .foregroundStyle(theme.chatList.previewText)
+                    if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+                }
                 .font(DiguesTypography.chatListPreview)
-                if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+                .lineLimit(1)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    ChatListPreviewLine(
+                        text: previewText,
+                        mediaPreview: inlineMedia,
+                        lineLimit: hasTags ? 1 : 2,
+                        lineSpacing: 2
+                    )
+                    .foregroundStyle(theme.chatList.previewText)
+                    .font(DiguesTypography.chatListPreview)
+                    if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+                }
             }
         }
     }

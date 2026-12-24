@@ -173,7 +173,13 @@ struct StorageItemsView: View {
                 }
                 if let items = store.items, !items.isEmpty {
                     Section {
-                        ForEach(items) { StorageItemRow(item: $0, kind: store.kind) }
+                        ForEach(items) { item in
+                            StorageItemRow(
+                                item: item,
+                                kind: store.kind,
+                                isLocked: ChatLockPreferences.isLocked(
+                                    accountId: settings.accountId, chatId: item.message.chatId))
+                        }
                     } footer: {
                         Text(
                             "Largest first. Deleting removes the whole message from this iPhone and your other devices. Saved Messages aren't listed. Freed space may take up to an hour to appear"
@@ -288,13 +294,16 @@ struct StorageItemsView: View {
 private struct StorageItemRow: View {
     let item: StorageItem
     let kind: StorageKind
+    let isLocked: Bool
     @State private var entry: BubbleImageCache.Entry?
     @Environment(\.diguesTheme) private var theme
 
-    init(item: StorageItem, kind: StorageKind) {
+    init(item: StorageItem, kind: StorageKind, isLocked: Bool) {
         self.item = item
         self.kind = kind
-        _entry = State(initialValue: kind == .media ? item.message.file.flatMap(BubbleImageCache.cached) : nil)
+        self.isLocked = isLocked
+        _entry = State(
+            initialValue: (!isLocked && kind == .media) ? item.message.file.flatMap(BubbleImageCache.cached) : nil)
     }
 
     private var icon: String {
@@ -308,7 +317,9 @@ private struct StorageItemRow: View {
 
     private var detail: String {
         let date = item.message.date.formatted(date: .abbreviated, time: .omitted)
-        guard kind == .files || kind == .apps || item.message.viewType == "Audio", let name = item.message.fileName else {
+        guard !isLocked, kind == .files || kind == .apps || item.message.viewType == "Audio",
+            let name = item.message.fileName
+        else {
             return date
         }
         return "\(date) · \(name)"
@@ -317,10 +328,14 @@ private struct StorageItemRow: View {
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(kind == .media ? Color.gray.opacity(0.15) : theme.accent)
+                .fill(isLocked ? Color.gray.opacity(0.18) : (kind == .media ? Color.gray.opacity(0.15) : theme.accent))
                 .frame(width: 40, height: 40)
                 .overlay {
-                    if kind == .media {
+                    if isLocked {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(theme.list.secondaryText)
+                    } else if kind == .media {
                         if let image = BubbleImageCache.entry(entry, for: item.message.file)?.image {
                             Image(uiImage: image).resizable().scaledToFill()
                         }
@@ -330,7 +345,7 @@ private struct StorageItemRow: View {
                 }
                 .clipShape(.rect(cornerRadius: 6, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
-                    if item.message.viewType == "Video" {
+                    if !isLocked, item.message.viewType == "Video" {
                         Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.5), radius: 2).padding(3)
                     }
@@ -349,7 +364,8 @@ private struct StorageItemRow: View {
         }
         .accessibilityElement(children: .combine)
         .task(id: item.message.file) {
-            guard kind == .media, let file = item.message.file, BubbleImageCache.entry(entry, for: file) == nil else { return }
+            guard !isLocked, kind == .media, let file = item.message.file, BubbleImageCache.entry(entry, for: file) == nil
+            else { return }
             let loaded = await BubbleImageCache.load(file, isVideo: item.message.viewType == "Video")
             guard !Task.isCancelled, item.message.file == file else { return }
             entry = loaded

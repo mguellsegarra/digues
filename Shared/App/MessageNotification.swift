@@ -294,6 +294,7 @@ struct PushBanner {
     let chat: ChatInfo
     let sender: NotificationSender?
     let profile: String?
+    let showsPreview: Bool
 }
 
 extension MessageNotification {
@@ -342,6 +343,8 @@ extension MessageNotification {
             guard banners.count < limit, !Task.isCancelled else { break }
             do {
                 let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
+                let isLocked = ChatLockPreferences.isLocked(accountId: message.accountId, chatId: message.chatId, in: defaults)
+                let chatPreview = preview && !isLocked
                 let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
                 let content: UNMutableNotificationContent
                 var messageSender: NotificationSender?
@@ -357,7 +360,7 @@ extension MessageNotification {
                     content = webxdcNotify(
                         appName: appName, chatName: chat.name, text: webxdcText, accountId: message.accountId,
                         chatId: message.chatId, msgId: message.msgId, webxdcMsgId: webxdcMsgId, href: message.webxdcHref,
-                        profile: profile, preview: preview)
+                        profile: profile, preview: chatPreview)
                     bannerId = webxdcIdentifier(accountId: message.accountId, msgId: message.msgId)
                 } else {
                     guard
@@ -366,7 +369,7 @@ extension MessageNotification {
                     if message.isCall {
                         content = call(
                             chatName: chat.name, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId,
-                            profile: profile, preview: preview)
+                            profile: profile, preview: chatPreview)
                     } else {
                         // Read on another device while this one fetched.
                         let fresh = try await client.request(
@@ -376,14 +379,14 @@ extension MessageNotification {
                             "get_message_notification_info", [message.accountId, message.msgId],
                             as: MessageNotificationInfo.self)
                         let info =
-                            preview
+                            chatPreview
                             ? await resolvingSummary(
                                 rawInfo, accountId: message.accountId, msgId: message.msgId, client: client)
                             : rawInfo
                         content = self.content(
                             info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
-                            preview: preview, allowsReply: allowsReply(chat))
-                        if preview {
+                            preview: chatPreview, allowsReply: !isLocked && allowsReply(chat))
+                        if chatPreview {
                             messageSender = await sender(
                                 for: info, chat: chat, accountId: message.accountId, msgId: message.msgId, client: client)
                         }
@@ -401,7 +404,7 @@ extension MessageNotification {
                 banners.insert(
                     PushBanner(
                         id: bannerId, content: content, accountId: message.accountId, chat: chat, sender: messageSender,
-                        profile: profile), at: 0)
+                        profile: profile, showsPreview: chatPreview), at: 0)
             } catch {
                 // Skip this one; the others still show.
             }

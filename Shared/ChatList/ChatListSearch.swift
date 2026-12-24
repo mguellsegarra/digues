@@ -253,9 +253,17 @@ import Observation
                 let batch = try await fetchHits(Array(ids[start..<end]))
                 refreshed += batch
             }
+            var rest = ids.dropFirst(count)
+            // If locked chats consumed the whole first page, keep scanning until unlocked hits appear or ids run out.
+            while refreshed.isEmpty, !rest.isEmpty {
+                guard current(revision) else { return }
+                let page = Array(rest.prefix(Self.pageSize))
+                refreshed += try await fetchHits(page)
+                rest = rest.dropFirst(page.count)
+            }
             guard current(revision) else { return }
             hits = refreshed
-            remaining = ids.dropFirst(count)
+            remaining = rest
         } catch {
             if current(revision) { failure = error.localizedDescription }
         }
@@ -307,8 +315,16 @@ import Observation
             if let mediaPane {
                 (more, rest) = try await mediaPage(remaining, pane: mediaPane, term: term)
             } else {
-                more = try await fetchHits(page)
-                rest = remaining.dropFirst(page.count)
+                var collected: [Hit] = []
+                var cursor = remaining
+                while collected.isEmpty, !cursor.isEmpty {
+                    guard current(revision) else { return }
+                    let batch = Array(cursor.prefix(Self.pageSize))
+                    collected += try await fetchHits(batch)
+                    cursor = cursor.dropFirst(batch.count)
+                }
+                more = collected
+                rest = cursor
             }
             guard current(revision), remaining.starts(with: page) else { return }
             hits += more
@@ -319,7 +335,9 @@ import Observation
     }
 
     private func fetchHits(_ ids: [Int]) async throws -> [Hit] {
-        let messages = try await MessageSearch.messages(client, accountId: accountId, ids: ids)
+        let messages = try await MessageSearch.messages(client, accountId: accountId, ids: ids).filter {
+            !ChatLockPreferences.isLocked(accountId: accountId, chatId: $0.chatId)
+        }
         guard !messages.isEmpty else { return [] }
         try Task.checkCancellation()
         let entries = try await client.getChatlistItemsByEntries(

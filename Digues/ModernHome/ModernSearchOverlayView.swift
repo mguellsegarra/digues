@@ -96,8 +96,9 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             switch item {
             case .chat(let id):
                 guard let chat = chatsById[id] else { return }
+                let isLocked = store.map { ChatLockPreferences.isLocked(accountId: $0.accountId, chatId: chat.id) } ?? false
                 let subtitle = search?.term.isEmpty == true ? search?.recentSubtitle(chat) : nil
-                if let subtitle, !subtitle.isEmpty {
+                if !isLocked, let subtitle, !subtitle.isEmpty {
                     cell.configure(
                         ModernChatRowCell.Model(
                             id: "recent-\(chat.id)",
@@ -116,6 +117,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                             isSelfTalk: chat.isSelfTalk,
                             isDeviceTalk: chat.isDeviceTalk,
                             isContactRequest: chat.isContactRequest,
+                            isLocked: false,
                             avatarPath: chat.avatarPath,
                             avatarColor: chat.avatarContactColor,
                             avatarSeedId: chat.id,
@@ -152,6 +154,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                         isSelfTalk: false,
                         isDeviceTalk: false,
                         isContactRequest: false,
+                        isLocked: false,
                         avatarPath: contact.profileImage,
                         avatarColor: contact.color,
                         avatarSeedId: contact.id,
@@ -168,10 +171,11 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                         enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
                     ?? message.text
                 let trimmed = shown.trimmingCharacters(in: .whitespacesAndNewlines)
-                let baseText =
-                    trimmed.isEmpty
-                    ? (message.stickerSummary() ?? message.fileName ?? message.kindName ?? String(localized: "Message"))
-                    : trimmed
+                let fallback =
+                    BubbleContentKind(message) == .media
+                    ? (message.kindName ?? message.fileName ?? String(localized: "Message"))
+                    : (message.stickerSummary() ?? message.fileName ?? message.kindName ?? String(localized: "Message"))
+                let baseText = trimmed.isEmpty ? fallback : trimmed
                 let snippet = String(MessageSearch.snippet(baseText, query: search?.term ?? "").characters)
                 let preview: String
                 if hit.chat.isGroup {
@@ -203,6 +207,7 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
                         isSelfTalk: hit.chat.isSelfTalk,
                         isDeviceTalk: hit.chat.isDeviceTalk,
                         isContactRequest: false,
+                        isLocked: false,
                         avatarPath: hit.chat.avatarPath,
                         avatarColor: hit.chat.avatarContactColor,
                         avatarSeedId: hit.chat.id,

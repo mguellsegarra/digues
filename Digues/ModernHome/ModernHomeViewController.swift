@@ -71,6 +71,7 @@ final class ModernHomeViewController: UIViewController {
     private var lastBottomInset: CGFloat = 0
     private var silentRevision = 0
     private var lastSilentChats = ""
+    private var lastLockedChats = ""
     private var observationTask: Task<Void, Never>?
     private var eventToken: UUID?
     private var defaultsObserver: NSObjectProtocol?
@@ -100,6 +101,7 @@ final class ModernHomeViewController: UIViewController {
         self.profileBinding = profile
         self.search = ChatListSearch(client: store.client, accountId: store.accountId)
         self.lastSilentChats = NotificationPreferences.store.string(forKey: NotificationPreferences.silentChatsKey) ?? ""
+        self.lastLockedChats = ChatLockPreferences.store.string(forKey: ChatLockPreferences.lockedChatsKey) ?? ""
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -536,11 +538,16 @@ final class ModernHomeViewController: UIViewController {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let current =
+                    let currentSilent =
                         NotificationPreferences.store.string(forKey: NotificationPreferences.silentChatsKey) ?? ""
-                    guard current != self.lastSilentChats else { return }
-                    self.lastSilentChats = current
+                    let currentLocked =
+                        ChatLockPreferences.store.string(forKey: ChatLockPreferences.lockedChatsKey) ?? ""
+                    let lockedChanged = currentLocked != self.lastLockedChats
+                    guard currentSilent != self.lastSilentChats || lockedChanged else { return }
+                    self.lastSilentChats = currentSilent
+                    self.lastLockedChats = currentLocked
                     self.silentRevision += 1
+                    if lockedChanged { self.search.restart() }
                     self.refreshData()
                 }
             }
@@ -1231,7 +1238,7 @@ final class ModernHomeViewController: UIViewController {
             ] : []
 
         return RowContextMenu(
-            menu: { [weak self, store] in
+            menu: { [weak self, store, model] in
                 let selectAction = UIAction(
                     title: String(localized: "Select"),
                     image: UIImage(systemName: "checkmark.circle")
@@ -1289,6 +1296,24 @@ final class ModernHomeViewController: UIViewController {
                 } else {
                     notificationMenu = []
                 }
+                let isLocked = ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                let lockMenu: [UIMenuElement] =
+                    !item.isDeviceTalk
+                    ? [
+                        UIAction(
+                            title: isLocked ? String(localized: "Unlock Chat") : String(localized: "Lock Chat"),
+                            image: UIImage(systemName: isLocked ? "lock.open" : "lock")
+                        ) { _ in
+                            let targetLocked = !isLocked
+                            let accountId = store.accountId
+                            let chatId = item.id
+                            Task {
+                                if await model.setChatLocked(targetLocked, accountId: accountId, chatId: chatId) {
+                                    DiguesHaptics.tap()
+                                }
+                            }
+                        }
+                    ] : []
                 return UIMenu(
                     children: [selectAction] + folderElements + requestElements + [
                         UIAction(
@@ -1299,7 +1324,7 @@ final class ModernHomeViewController: UIViewController {
                             title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
                             image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
                         ) { _ in store.setPinned(item, !item.isPinned) },
-                    ] + notificationMenu + [
+                    ] + notificationMenu + lockMenu + [
                         UIAction(
                             title: item.isArchived ? String(localized: "Unarchive") : String(localized: "Archive"),
                             image: UIImage(systemName: item.isArchived ? "tray.and.arrow.up" : "archivebox")
@@ -1316,14 +1341,22 @@ final class ModernHomeViewController: UIViewController {
                     ])
             },
             preview: { [session, store, model, appearance] _, onReady in
+                if ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id) {
+                    let card = LockedChatPreviewCard(item: item)
+                    let controller = UIHostingController(rootView: card.appEnvironment(model, appearance: appearance))
+                    controller.view.backgroundColor = .clear
+                    onReady()
+                    return controller
+                }
                 let card = ChatPreviewCard(
                     session: session, accountId: store.accountId, chatId: item.id, title: item.displayName, onReady: onReady)
                 let controller = UIHostingController(rootView: card.appEnvironment(model, appearance: appearance))
                 controller.view.backgroundColor = .clear
                 return controller
             },
-            waitsForReady: true,
-            preferredPreviewHeight: nil,
+            waitsForReady: !ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id),
+            preferredPreviewHeight: ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                ? LockedChatPreviewCard.preferredHeight : nil,
             commit: { [weak self] in self?.openRoute(.chat(item.id)) }
         )
     }
@@ -1345,7 +1378,8 @@ final class ModernHomeViewController: UIViewController {
                 ])
             },
             preview: { [store, model, appearance] _, onReady in
-                let card = ArchivePreviewCard(items: store.archivedTop, mediaPreviews: store.mediaPreviews)
+                let card = ArchivePreviewCard(
+                    items: store.archivedTop, accountId: store.accountId, mediaPreviews: store.mediaPreviews)
                 let controller = UIHostingController(rootView: card.appEnvironment(model, appearance: appearance))
                 controller.view.backgroundColor = .clear
                 onReady()

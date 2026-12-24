@@ -519,6 +519,9 @@ final class TabNavigationController: UINavigationController, UINavigationControl
                 navigationBar.endEditing(true)
             }
         }
+        if controller === root, !isSplit {
+            PrivacyCover.clearOpenLockedChats()
+        }
         restoreMovedFocus()
         let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
         profileSwipe.update(enabled: canSwipe)
@@ -537,6 +540,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     /// Every screen above the tab roots leaves now, without animation, so each runs what it does on leaving.
     func closeDetails() {
+        PrivacyCover.clearOpenLockedChats()
         view.window?.rootViewController?.dismiss(animated: false)
         suspended = [:]
         popToRootViewController(animated: false)
@@ -730,8 +734,24 @@ final class SplitRoot: UIViewController {
         guard isCurrent, !preparingChat else { return false }
         preparingChat = true
         defer { preparingChat = false }
+        let isLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: id)
+        if isLocked {
+            do {
+                try await DeviceOwner.confirm(String(localized: "Unlock this chat"))
+            } catch {
+                // Cancelled or failed authentication leaves the chat closed.
+                return false
+            }
+            guard !Task.isCancelled, isCurrent, case .ready(let activeAccount) = model.phase, activeAccount == accountId else {
+                return false
+            }
+        }
         let store = await ChatPreload.load(session.client, accountId: accountId, chatId: id, including: messageId)
         guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == accountId else { return false }
+        if isLocked || ChatLockPreferences.isLocked(accountId: accountId, chatId: id) {
+            guard model.scenePhase != .background else { return false }
+            PrivacyCover.markLockedChatOpen(accountId: accountId, chatId: id)
+        }
         return push(ChatScreen(session: session, store: store, seed: seed, initialMessageId: messageId))
     }
 

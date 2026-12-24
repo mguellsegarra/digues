@@ -48,6 +48,8 @@ struct PeerInfoScreen: View {
     @State private var openChatTask: Task<Void, Never>?
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsEnabled = true
+    @AppStorage(ChatLockPreferences.lockedChatsKey, store: ChatLockPreferences.store) private var lockedChats = ""
+    @State private var togglingLock = false
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -97,6 +99,10 @@ struct PeerInfoScreen: View {
     private var isSilent: Bool {
         NotificationPreferences.silentChatKeys(from: silentChats)
             .contains(NotificationPreferences.silentChatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
+    }
+    private var isLocked: Bool {
+        ChatLockPreferences.lockedChatKeys(from: lockedChats)
+            .contains(ChatLockPreferences.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
     }
     /// The contact whose shared groups the Groups tab lists.
     private var sharedGroupsPeer: Int? {
@@ -920,60 +926,92 @@ struct PeerInfoScreen: View {
 
     // MARK: - Chat settings
 
-    /// Notifications, disappearing messages in chats that can send, and encryption for contacts and groups.
+    /// Notifications, disappearing messages in chats that can send, lock, and encryption for contacts and groups.
     @ViewBuilder private var settingsCard: some View {
         if let chat, !chat.isDeviceChat {
             let showsNotifications = !chat.isSelfTalk
             let timer = chat.canSend != false ? store.ephemeralTimer : nil
             let showsEncryption = isGroup || sharedGroupsPeer != nil
-            if showsNotifications || timer != nil || showsEncryption {
-                let notificationValue: String =
-                    if !notificationsEnabled {
-                        String(localized: "Off in Settings")
-                    } else if chat.isMuted {
-                        String(localized: "Muted")
-                    } else if isSilent {
-                        String(localized: "No Sound")
-                    } else {
-                        String(localized: "On")
-                    }
-                VStack(spacing: 0) {
-                    if showsNotifications {
-                        settingsRow("Notifications", value: notificationValue) {
-                            router?.push(ChatNotificationsView(store: store, chatStore: chatStore))
-                        }
-                    }
-                    if let timer {
-                        if showsNotifications {
-                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                        }
-                        settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
-                            router?.push(DisappearingMessagesView(store: store, events: session.events))
-                        }
-                    }
-                    if showsEncryption {
-                        if showsNotifications || timer != nil {
-                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                        }
-                        settingsRow("Encryption", value: "") {
-                            showEncryption()
-                        }
-                    }
-                    if sharedGroupsPeer != nil {
-                        if showsNotifications || timer != nil || showsEncryption {
-                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                        }
-                        settingsRow("Compare Message Keys", value: "") {
-                            compareMessageKeys()
-                        }
+            let notificationValue: String =
+                if !notificationsEnabled {
+                    String(localized: "Off in Settings")
+                } else if chat.isMuted {
+                    String(localized: "Muted")
+                } else if isSilent {
+                    String(localized: "No Sound")
+                } else {
+                    String(localized: "On")
+                }
+            VStack(spacing: 0) {
+                if showsNotifications {
+                    settingsRow("Notifications", value: notificationValue) {
+                        router?.push(ChatNotificationsView(store: store, chatStore: chatStore))
                     }
                 }
-                .background(
-                    theme.list.blockCardBackground,
-                    in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, peerAddresses.isEmpty && shownDescription == nil ? 32 : 16)
+                if let timer {
+                    if showsNotifications {
+                        Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                    }
+                    settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
+                        router?.push(DisappearingMessagesView(store: store, events: session.events))
+                    }
+                }
+                if showsNotifications || timer != nil {
+                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                }
+                lockChatRow
+                if showsEncryption {
+                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                    settingsRow("Encryption", value: "") {
+                        showEncryption()
+                    }
+                }
+                if sharedGroupsPeer != nil {
+                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                    settingsRow("Compare Message Keys", value: "") {
+                        compareMessageKeys()
+                    }
+                }
+            }
+            .background(
+                theme.list.blockCardBackground,
+                in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, peerAddresses.isEmpty && shownDescription == nil ? 32 : 16)
+        }
+    }
+
+    private var lockChatRow: some View {
+        Toggle(
+            isOn: Binding(
+                get: { isLocked },
+                set: { toggleLock($0) }
+            )
+        ) {
+            SettingsRowText("Lock Chat", detail: "Require Face ID or passcode and hide previews")
+        }
+        .tint(theme.list.switchOn)
+        .disabled(togglingLock)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
+    }
+
+    private func toggleLock(_ locked: Bool) {
+        guard !togglingLock, locked != isLocked else { return }
+        togglingLock = true
+        let accountId = chatStore.accountId
+        let chatId = chatStore.chatId
+        Task {
+            defer { togglingLock = false }
+            if await model.setChatLocked(locked, accountId: accountId, chatId: chatId) {
+                if locked {
+                    PrivacyCover.markLockedChatOpen(accountId: accountId, chatId: chatId)
+                } else {
+                    PrivacyCover.unmarkLockedChat(accountId: accountId, chatId: chatId)
+                }
+                DiguesHaptics.tap()
             }
         }
     }
@@ -1265,6 +1303,16 @@ struct PeerInfoScreen: View {
             let chatId = try? await session.client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self),
             !Task.isCancelled
         else { return }
+        let isLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+        if isLocked {
+            do {
+                try await DeviceOwner.confirm(String(localized: "Unlock this chat"))
+            } catch {
+                // Cancelled or failed authentication leaves the profile closed.
+                return
+            }
+            guard !Task.isCancelled else { return }
+        }
         let chatStore = await ChatPreload.load(session.client, accountId: accountId, chatId: chatId)
         let info = PeerInfoStore(client: session.client, accountId: accountId, chatId: chatId)
         let peerId = chatStore.peer?.id
@@ -1273,6 +1321,10 @@ struct PeerInfoScreen: View {
             path: PeerInfoPhoto.path(chat: chatStore.chat, peer: chatStore.peer),
             width: UIApplication.shared.activeWindow?.bounds.width ?? 0)
         guard !Task.isCancelled else { return }
+        if isLocked || ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId) {
+            guard model.scenePhase != .background else { return }
+            PrivacyCover.markLockedChatOpen(accountId: accountId, chatId: chatId)
+        }
         let key = AppearanceSettings.chatKey(accountId: accountId, chatId: chatId)
         router?.push(
             PeerInfoScreen(session: session, chatStore: chatStore, store: info, photo: photo, onSearch: nil) { messageId in

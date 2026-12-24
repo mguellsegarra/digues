@@ -42,6 +42,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
         let isSelfTalk: Bool
         let isDeviceTalk: Bool
         let isContactRequest: Bool
+        let isLocked: Bool
         let avatarPath: String?
         let avatarColor: String?
         let avatarSeedId: Int
@@ -60,6 +61,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
     private let statusIcon = UIImageView()
     private let pinIcon = UIImageView()
     private let timeLabel = UILabel()
+    private let lockIcon = UIImageView()
     private let mediaThumbView = UIImageView()
     private let mediaPlayIcon = UIImageView()
     private let previewLabel = UILabel()
@@ -193,6 +195,15 @@ final class ModernChatRowCell: UICollectionViewListCell {
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
+        lockIcon.translatesAutoresizingMaskIntoConstraints = false
+        lockIcon.contentMode = .scaleAspectFit
+        lockIcon.image = UIImage(
+            systemName: "lock.fill",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .medium))
+        lockIcon.setContentHuggingPriority(.required, for: .horizontal)
+        lockIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
+        lockIcon.isHidden = true
+
         mediaThumbView.translatesAutoresizingMaskIntoConstraints = false
         mediaThumbView.contentMode = .scaleAspectFill
         mediaThumbView.layer.cornerRadius = 3
@@ -234,6 +245,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
         topRow.alignment = .center
         topRow.spacing = 4
 
+        previewRow.addArrangedSubview(lockIcon)
         previewRow.addArrangedSubview(mediaThumbView)
         previewRow.addArrangedSubview(previewLabel)
         previewRow.translatesAutoresizingMaskIntoConstraints = false
@@ -371,7 +383,8 @@ final class ModernChatRowCell: UICollectionViewListCell {
         }
 
         configureFolderDots(model.folderTagColors)
-        configureMediaThumb(model.isDraft ? nil : model.mediaPreview, theme: theme)
+        lockIcon.isHidden = !model.isLocked
+        configureMediaThumb(model.isLocked || model.isDraft ? nil : model.mediaPreview, theme: theme)
         configureAvatar(model, theme: theme)
         applyColors(model, theme: theme)
         accessibilityLabel = Self.makeAccessibilityLabel(for: model)
@@ -550,6 +563,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
         titleLabel.textColor = UIColor(theme.chatList.titleText)
         timeLabel.textColor = UIColor(theme.chatList.timestampText)
+        lockIcon.tintColor = UIColor(theme.chatList.previewText)
         muteIcon.tintColor = muted
         pinIcon.tintColor = UIColor(theme.chatList.pinnedIcon)
         verifiedIcon.tintColor = accent
@@ -624,6 +638,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
                 isSelfTalk: false,
                 isDeviceTalk: false,
                 isContactRequest: false,
+                isLocked: false,
                 avatarPath: nil,
                 avatarColor: nil,
                 avatarSeedId: 0,
@@ -631,16 +646,19 @@ final class ModernChatRowCell: UICollectionViewListCell {
                 folderTagColors: []
             )
         case .chat(let item):
-            let isDraft = item.summaryStatus == 19
+            let isLocked = accountId.map { ChatLockPreferences.isLocked(accountId: $0, chatId: item.id) } ?? false
+            let isDraft = !isLocked && item.summaryStatus == 19
             let isOutgoing = (20...28).contains(item.summaryStatus)
             let cleans = !isOutgoing && UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
             let cleanedText = MessageMarkup.summaryPreview(
                 PastedLinkCleaner.cleanedShown(item.summaryText2, enabled: cleans) ?? item.summaryText2)
             let senderName =
                 isOutgoing ? (selfName ?? item.summaryText1) : (item.summaryText1.isEmpty ? item.name : item.summaryText1)
-            let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: senderName)
+            let action = (isLocked || isDraft) ? nil : MessageMarkup.actionPreview(item.summaryText2, by: senderName)
             let preview: String
-            if let action {
+            if isLocked {
+                preview = String(localized: "Locked chat")
+            } else if let action {
                 preview = action
             } else if isDraft {
                 preview = item.summaryText2
@@ -649,7 +667,7 @@ final class ModernChatRowCell: UICollectionViewListCell {
             } else {
                 preview = cleanedText
             }
-            let rawStatus = MessageDeliveryStatus(coreState: item.summaryStatus)
+            let rawStatus = isLocked ? nil : MessageDeliveryStatus(coreState: item.summaryStatus)
             let status = (rawStatus != nil && (!item.isSelfTalk || rawStatus == .sending)) ? rawStatus : nil
             let isSilent: Bool =
                 if let accountId, !item.isMuted, !item.isSelfTalk, !item.isDeviceTalk {
@@ -675,10 +693,11 @@ final class ModernChatRowCell: UICollectionViewListCell {
                 isSelfTalk: item.isSelfTalk,
                 isDeviceTalk: item.isDeviceTalk,
                 isContactRequest: item.isContactRequest,
+                isLocked: isLocked,
                 avatarPath: item.avatarPath,
                 avatarColor: item.avatarContactColor,
                 avatarSeedId: item.id,
-                mediaPreview: mediaPreview,
+                mediaPreview: isLocked ? nil : mediaPreview,
                 folderTagColors: folderTagColors
             )
         }
