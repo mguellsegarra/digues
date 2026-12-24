@@ -1736,8 +1736,9 @@ private struct ChatScreenContent: View {
             PeerInfoScreen(
                 session: session, chatStore: store, store: info, photo: photo,
                 onSearch: {
-                    openSearch(focusReady: false)
-                    tabRouter?.returnHere { searchFocusReady = true }
+                    tabRouter?.returnHere {
+                        openSearch(focusReady: true)
+                    }
                 }
             ) { id in
                 jumpTarget = id

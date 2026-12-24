@@ -506,9 +506,7 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
             controller.didMove(toParent: navigation)
             navigation.view.layoutIfNeeded()
             overlay = controller
-            controller.animatePresentation {
-                navigation.navigationBar.alpha = 0
-            }
+            controller.animatePresentation()
         }
 
         func dismiss(animated: Bool) {
@@ -524,10 +522,6 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
             if animated {
                 dismissingOverlay = controller
                 controller.animateDismissal(
-                    alongside: { [weak self] in
-                        guard let self, self.overlay == nil else { return }
-                        self.navigation?.navigationBar.alpha = 1
-                    },
                     completion: { [weak self] in
                         guard let self else { return }
                         if self.dismissingOverlay === controller {
@@ -552,7 +546,6 @@ struct SettingsSearchHost: UIViewControllerRepresentable {
         }
 
         private func restoreNavigationBar() {
-            navigation?.navigationBar.alpha = 1
             navigation?.navigationBar.isUserInteractionEnabled = true
         }
     }

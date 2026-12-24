@@ -301,14 +301,18 @@ final class TabNavigationController: UINavigationController, UINavigationControl
                 }
             }
         }
-        if controller === root, animated, !isNavigationBarHidden, let coordinator = transitionCoordinator,
+        let rootHasNavigationBar = (tabs.selectedViewController as? UINavigationController)?.isNavigationBarHidden == false
+        if controller === root, animated, !isNavigationBarHidden, rootHasNavigationBar,
+            let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== root
         {
             swapBarsLeaving(from, coordinator: coordinator)
         } else if controller !== root, poppingToRoot {
             // A cancelled back swipe calls willShow for the screen it stays on.
             return
-        } else if controller !== root, animated, isNavigationBarHidden, let coordinator = transitionCoordinator {
+        } else if controller !== root, animated, isNavigationBarHidden, rootHasNavigationBar,
+            let coordinator = transitionCoordinator
+        {
             swapBarsArriving(coordinator: coordinator)
         } else {
             setNavigationBarHidden(controller === root, animated: animated)

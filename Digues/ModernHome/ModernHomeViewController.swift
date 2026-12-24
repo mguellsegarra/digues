@@ -1554,13 +1554,25 @@ final class ModernHomeViewController: UIViewController {
 
     private func setSelecting(_ active: Bool, initialRowId: String? = nil) {
         if active { resetSwipeActions() }
+        let changed = isSelecting != active
         isSelecting = active
         if active {
             if let initialRowId { selectedRowIds = [initialRowId] }
         } else {
             selectedRowIds.removeAll()
         }
-        refreshData()
+        if changed, !UIAccessibility.isReduceMotionEnabled, viewIfLoaded?.window != nil {
+            UIView.transition(with: topBar, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                self.refreshData()
+            }
+            UIView.transition(
+                with: searchPillGlass, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil
+            )
+            UIView.transition(
+                with: editBarGlass, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil)
+        } else {
+            refreshData()
+        }
     }
 
     private func updateArchiveReveal(offset: CGFloat, dragging: Bool) {
