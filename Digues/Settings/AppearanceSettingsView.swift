@@ -1,3 +1,4 @@
+import Chatmail
 import PhotosUI
 import SwiftUI
 
@@ -35,79 +36,84 @@ struct AppearanceSettingsView: View {
     var body: some View {
         let messages = MessageAppearanceStore.shared
         List {
-            Section {
-                AppearancePreviewCard(author: profile.name)
-                    .chatPreviewTheme()
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-
-                Picker(
-                    "Appearance",
-                    selection: Binding(
-                        get: { config.mode },
-                        set: { newMode in
-                            withAnimation(.easeInOut(duration: 0.22)) {
-                                appearance.update { $0.mode = newMode }
-                            }
-                            DiguesHaptics.tap()
+            Group {
+                Section {
+                    AppearancePreviewCard(author: profile.name)
+                        .chatPreviewTheme()
+                        .overlay {
+                            ConcentricRectangle()
+                                .stroke(theme.list.separator, lineWidth: hairline * 2)
                         }
+                        .clipShape(ConcentricRectangle())
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+
+                    ThemeStrip(
+                        selectedThemeId: config.selectedThemeId,
+                        defaultBubble: NewDesignThemeCatalog.defaultAccentPair
+                    ) { themeId in
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.update { $0.selectTheme(themeId) }
+                        }
+                        DiguesHaptics.tap()
+                    }
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                } header: {
+                    Picker(
+                        "Appearance",
+                        selection: Binding(
+                            get: { config.mode },
+                            set: { newMode in
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    appearance.update { $0.mode = newMode }
+                                }
+                                DiguesHaptics.tap()
+                            }
+                        )
+                    ) {
+                        ForEach(NewDesignMode.allCases) { mode in
+                            Text(mode.localizedName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .textCase(nil)
+                    .listRowInsets(
+                        EdgeInsets(top: 0, leading: 0, bottom: DiguesMetrics.Settings.sectionSpacing, trailing: 0)
                     )
-                ) {
-                    ForEach(NewDesignMode.allCases) { mode in
-                        Text(mode.localizedName).tag(mode)
+                }
+
+                Section {
+                    TabNavigationLink {
+                        AccentColorPickerView(author: profile.name)
+                    } label: {
+                        AccentValueRow(title: "Accent Color", value: selectedAccentName, pair: activeAccentPair)
+                    }
+
+                    TabNavigationLink {
+                        WallpaperPickerView(author: profile.name)
+                    } label: {
+                        WallpaperValueRow(
+                            title: "Chat Wallpaper",
+                            value: wallpaperDisplayName(for: config.wallpaper, flavour: activeFlavour),
+                            palette: activeWallpaperPalette
+                        )
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-                .listRowSeparator(.hidden)
 
-                ThemeStrip(
-                    selectedThemeId: config.selectedThemeId,
-                    defaultBubble: NewDesignThemeCatalog.defaultAccentPair
-                ) { themeId in
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        appearance.update { $0.selectTheme(themeId) }
+                Section {
+                    TabNavigationLink {
+                        MessageAppearanceEditor()
+                    } label: {
+                        SettingsValueRow(title: "Text Size", value: messages.textSizeLabel)
                     }
-                    DiguesHaptics.tap()
+                } header: {
+                    Text("Messages")
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
+
+                AppearanceExtrasSections()
             }
-
-            Section {
-                TabNavigationLink {
-                    AccentColorPickerView(author: profile.name)
-                } label: {
-                    AccentValueRow(title: "Accent Color", value: selectedAccentName, pair: activeAccentPair)
-                }
-
-                TabNavigationLink {
-                    WallpaperPickerView(author: profile.name)
-                } label: {
-                    WallpaperValueRow(
-                        title: "Chat Wallpaper",
-                        value: wallpaperDisplayName(for: config.wallpaper, flavour: activeFlavour),
-                        palette: activeWallpaperPalette
-                    )
-                }
-            }
-
-            Section {
-                TabNavigationLink {
-                    MessageAppearanceEditor()
-                } label: {
-                    SettingsValueRow(title: "Text Size", value: messages.textSizeLabel)
-                }
-            } header: {
-                Text("Messages")
-            }
-
-            AppearanceExtrasSections()
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Appearance")
@@ -160,46 +166,49 @@ struct ChatThemeView: View {
 
     var body: some View {
         List {
-            Section {
-                AppearancePreviewCard()
-                    .chatPreviewTheme(chat: chat)
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
+            Group {
+                Section {
+                    AppearancePreviewCard()
+                        .chatPreviewTheme(chat: chat)
+                        .overlay {
+                            ConcentricRectangle()
+                                .stroke(theme.list.separator, lineWidth: hairline * 2)
+                        }
+                        .clipShape(ConcentricRectangle())
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+
+                    ThemeStrip(
+                        selectedThemeId: globalConfig.selectedChatThemeId(for: chatStyle),
+                        defaultBubble: globalConfig.resolvedAccentPair()
+                    ) { themeId in
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateChat(chat) { $0.selectTheme(themeId) }
+                        }
+                        DiguesHaptics.tap()
                     }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                }
 
-                ThemeStrip(
-                    selectedThemeId: globalConfig.selectedChatThemeId(for: chatStyle),
-                    defaultBubble: globalConfig.resolvedAccentPair()
-                ) { themeId in
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        appearance.updateChat(chat) { $0.selectTheme(themeId) }
+                Section {
+                    TabNavigationLink {
+                        AccentColorPickerView(chat: chat)
+                    } label: {
+                        AccentValueRow(title: "Accent Color", value: accentRowValue, pair: activeAccentPair)
                     }
-                    DiguesHaptics.tap()
-                }
-                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
-            }
 
-            Section {
-                TabNavigationLink {
-                    AccentColorPickerView(chat: chat)
-                } label: {
-                    AccentValueRow(title: "Accent Color", value: accentRowValue, pair: activeAccentPair)
-                }
-
-                TabNavigationLink {
-                    WallpaperPickerView(chat: chat)
-                } label: {
-                    WallpaperValueRow(
-                        title: "Chat Wallpaper",
-                        value: wallpaperDisplayName(for: effectiveWallpaper, flavour: activeFlavour),
-                        palette: activeWallpaperPalette
-                    )
+                    TabNavigationLink {
+                        WallpaperPickerView(chat: chat)
+                    } label: {
+                        WallpaperValueRow(
+                            title: "Chat Wallpaper",
+                            value: wallpaperDisplayName(for: effectiveWallpaper, flavour: activeFlavour),
+                            palette: activeWallpaperPalette
+                        )
+                    }
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Chat Theme")
@@ -216,6 +225,7 @@ struct AccentColorPickerView: View {
     @State private var solidDraft: Color?
     @State private var topDraft: Color?
     @State private var bottomDraft: Color?
+    @State private var angleDraft: Double?
     @State private var commitTask: Task<Void, Never>?
 
     private var globalConfig: AppearanceSettings {
@@ -251,6 +261,7 @@ struct AccentColorPickerView: View {
                         $0.accentId = nil
                         $0.customAccentHex = nil
                         $0.customAccentGradientBottomHex = nil
+                        $0.customAccentGradientAngleDegrees = nil
                     }
                 }
                 DiguesHaptics.tap()
@@ -281,6 +292,14 @@ struct AccentColorPickerView: View {
         return globalConfig.customAccentGradientBottomHex
     }
 
+    private var customAngleDegrees: Double? {
+        guard customTopHex != nil, customBottomHex != nil else { return nil }
+        if chat != nil {
+            return chatStyle?.customAccentGradientAngleDegrees
+        }
+        return globalConfig.customAccentGradientAngleDegrees
+    }
+
     private var isCustomSolid: Bool {
         customTopHex != nil && customBottomHex == nil
     }
@@ -300,8 +319,9 @@ struct AccentColorPickerView: View {
                 solidDraft = newColor
                 topDraft = nil
                 bottomDraft = nil
+                angleDraft = nil
                 let hex = newColor.rgbHex
-                scheduleCommit(top: hex, bottom: nil)
+                scheduleCommit(top: hex, bottom: nil, angle: nil)
             }
         )
     }
@@ -322,7 +342,8 @@ struct AccentColorPickerView: View {
                     ?? customBottomHex
                     ?? activeAccentPair.gradientBottom
                     ?? activeAccentPair.deep
-                scheduleCommit(top: topHex, bottom: bottomHex)
+                let angle = angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
+                scheduleCommit(top: topHex, bottom: bottomHex, angle: angle)
             }
         )
     }
@@ -342,45 +363,72 @@ struct AccentColorPickerView: View {
                     ?? customTopHex
                     ?? activeAccentPair.deep
                 let bottomHex = newColor.rgbHex
-                scheduleCommit(top: topHex, bottom: bottomHex)
+                let angle = angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
+                scheduleCommit(top: topHex, bottom: bottomHex, angle: angle)
+            }
+        )
+    }
+
+    private var angleSelectionBinding: Binding<Double> {
+        Binding(
+            get: {
+                angleDraft ?? customAngleDegrees ?? activeAccentPair.gradientAngleDegrees
+            },
+            set: { newAngle in
+                let rounded = newAngle.rounded()
+                angleDraft = rounded
+                let topHex =
+                    topDraft?.rgbHex
+                    ?? customTopHex
+                    ?? activeAccentPair.deep
+                let bottomHex =
+                    bottomDraft?.rgbHex
+                    ?? customBottomHex
+                    ?? activeAccentPair.gradientBottom
+                    ?? activeAccentPair.deep
+                scheduleCommit(top: topHex, bottom: bottomHex, angle: rounded)
             }
         )
     }
 
     var body: some View {
         List {
-            Section {
-                AppearancePreviewCard(author: author)
-                    .chatPreviewTheme(chat: chat)
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-            }
-
-            AccentSections(
-                selectedAccentId: selectedAccentId,
-                isCustomSolid: isCustomSolid,
-                isCustomGradient: isCustomGradient,
-                solidSelection: solidSelectionBinding,
-                topSelection: topSelectionBinding,
-                bottomSelection: bottomSelectionBinding,
-                inherited: inheritedAccent,
-                onSelectOption: { option in
-                    clearDrafts()
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        if let chat {
-                            appearance.updateChat(chat) { $0.selectAccent(option) }
-                        } else {
-                            appearance.update { $0.selectAccent(option) }
+            Group {
+                Section {
+                    AppearancePreviewCard(author: author)
+                        .chatPreviewTheme(chat: chat)
+                        .overlay {
+                            ConcentricRectangle()
+                                .stroke(theme.list.separator, lineWidth: hairline * 2)
                         }
-                    }
-                    DiguesHaptics.tap()
+                        .clipShape(ConcentricRectangle())
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
                 }
-            )
+
+                AccentSections(
+                    selectedAccentId: selectedAccentId,
+                    isCustomSolid: isCustomSolid,
+                    isCustomGradient: isCustomGradient,
+                    solidSelection: solidSelectionBinding,
+                    topSelection: topSelectionBinding,
+                    bottomSelection: bottomSelectionBinding,
+                    angleSelection: angleSelectionBinding,
+                    inherited: inheritedAccent,
+                    onSelectOption: { option in
+                        clearDrafts()
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            if let chat {
+                                appearance.updateChat(chat) { $0.selectAccent(option) }
+                            } else {
+                                appearance.update { $0.selectAccent(option) }
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    }
+                )
+            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Accent Color")
@@ -396,9 +444,10 @@ struct AccentColorPickerView: View {
         solidDraft = nil
         topDraft = nil
         bottomDraft = nil
+        angleDraft = nil
     }
 
-    private func scheduleCommit(top: UInt32, bottom: UInt32?) {
+    private func scheduleCommit(top: UInt32, bottom: UInt32?, angle: Double?) {
         commitTask?.cancel()
         commitTask = Task {
             do {
@@ -407,9 +456,13 @@ struct AccentColorPickerView: View {
                 return
             }
             if let chat {
-                appearance.updateChat(chat) { $0.selectCustomAccent(top, gradientBottom: bottom) }
+                appearance.updateChat(chat) {
+                    $0.selectCustomAccent(top, gradientBottom: bottom, gradientAngleDegrees: angle)
+                }
             } else {
-                appearance.update { $0.selectCustomAccent(top, gradientBottom: bottom) }
+                appearance.update {
+                    $0.selectCustomAccent(top, gradientBottom: bottom, gradientAngleDegrees: angle)
+                }
             }
         }
     }
@@ -448,31 +501,34 @@ struct WallpaperPickerView: View {
 
     var body: some View {
         List {
-            Section {
-                AppearancePreviewCard(author: author)
-                    .chatPreviewTheme(chat: chat)
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-            }
-
-            WallpaperSections(
-                wallpaper: effectiveWallpaper,
-                flavour: activeFlavour,
-                adaptiveAccentDeep: activeAccentPair.deep,
-                photoItem: $photoItem
-            ) { choice in
-                photoTask?.cancel()
-                photoTask = nil
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    applyWallpaper(choice)
+            Group {
+                Section {
+                    AppearancePreviewCard(author: author)
+                        .chatPreviewTheme(chat: chat)
+                        .overlay {
+                            ConcentricRectangle()
+                                .stroke(theme.list.separator, lineWidth: hairline * 2)
+                        }
+                        .clipShape(ConcentricRectangle())
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
                 }
-                DiguesHaptics.tap()
+
+                WallpaperSections(
+                    wallpaper: effectiveWallpaper,
+                    flavour: activeFlavour,
+                    adaptiveAccentDeep: activeAccentPair.deep,
+                    photoItem: $photoItem
+                ) { choice in
+                    photoTask?.cancel()
+                    photoTask = nil
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        applyWallpaper(choice)
+                    }
+                    DiguesHaptics.tap()
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Chat Wallpaper")
@@ -495,12 +551,14 @@ struct WallpaperPickerView: View {
             let fallbackId = globalConfig.effectiveAccentId
             let fallbackHex = globalConfig.customAccentHex
             let fallbackBottomHex = globalConfig.customAccentGradientBottomHex
+            let fallbackAngle = globalConfig.customAccentGradientAngleDegrees
             appearance.updateChat(chat) {
                 $0.selectWallpaperOnly(
                     choice,
                     fallbackAccentId: fallbackId,
                     fallbackCustomHex: fallbackHex,
-                    fallbackCustomBottomHex: fallbackBottomHex
+                    fallbackCustomBottomHex: fallbackBottomHex,
+                    fallbackCustomAngleDegrees: fallbackAngle
                 )
             }
         } else {
@@ -515,9 +573,10 @@ private func wallpaperDisplayName(for choice: NewDesignWallpaperChoice?, flavour
         let id = NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
         return NewDesignWallpaperCatalog.preset(id: id).map { String(localized: $0.name) } ?? String(localized: "Grain")
     case .plain:
-        return String(localized: "None")
+        return NewDesignWallpaperCatalog.preset(id: NewDesignWallpaperCatalog.noneId).map { String(localized: $0.name) }
+            ?? String(localized: "Default")
     case .preset(let id):
-        return NewDesignWallpaperCatalog.preset(id: id).map { String(localized: $0.name) } ?? String(localized: "None")
+        return NewDesignWallpaperCatalog.preset(id: id).map { String(localized: $0.name) } ?? String(localized: "Default")
     case .photo:
         return String(localized: "Photo")
     }
@@ -535,7 +594,12 @@ private struct AccentValueRow: View {
                 .font(DiguesTypography.listRowTitle)
                 .foregroundStyle(theme.list.primaryText)
             Spacer(minLength: 8)
-            AccentSwatchCircle(deep: pair.deep, gradientBottom: pair.gradientBottom, diameter: 20)
+            AccentSwatchCircle(
+                deep: pair.deep,
+                gradientBottom: pair.gradientBottom,
+                gradientAngleDegrees: pair.gradientAngleDegrees,
+                diameter: 20
+            )
             Text(verbatim: value)
                 .font(DiguesTypography.listRowTitle)
                 .foregroundStyle(theme.list.secondaryText)
@@ -578,31 +642,52 @@ private struct ThemeStrip: View {
     let onSelect: (String?) -> Void
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 0) {
-                ThemePill(
-                    name: "Default",
-                    pair: defaultBubble,
-                    isSelected: selectedThemeId == AppearanceSettings.defaultThemeId
-                ) {
-                    onSelect(nil)
-                }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ThemePill(
+                        name: "Default",
+                        pair: defaultBubble,
+                        isSelected: selectedThemeId == AppearanceSettings.defaultThemeId
+                    ) {
+                        onSelect(nil)
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            proxy.scrollTo(AppearanceSettings.defaultThemeId, anchor: .center)
+                        }
+                    }
+                    .id(AppearanceSettings.defaultThemeId)
 
-                ForEach(NewDesignWallpaperCatalog.themes) { preset in
-                    if let pair = preset.defaultAccentId.flatMap(NewDesignThemeCatalog.accentOption(id:))?.pair {
-                        ThemePill(
-                            name: preset.name,
-                            pair: pair,
-                            isSelected: selectedThemeId == preset.id
-                        ) {
-                            onSelect(preset.id)
+                    ForEach(NewDesignWallpaperCatalog.themes) { preset in
+                        if let pair = preset.defaultAccentId.flatMap(NewDesignThemeCatalog.accentOption(id:))?.pair {
+                            ThemePill(
+                                name: preset.name,
+                                pair: pair,
+                                isSelected: selectedThemeId == preset.id
+                            ) {
+                                onSelect(preset.id)
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    proxy.scrollTo(preset.id, anchor: .center)
+                                }
+                            }
+                            .id(preset.id)
                         }
                     }
                 }
+                .padding(.horizontal, 12)
             }
-            .padding(.horizontal, 12)
+            .scrollIndicators(.hidden)
+            .onAppear {
+                if let selectedThemeId {
+                    proxy.scrollTo(selectedThemeId, anchor: .center)
+                }
+            }
+            .onChange(of: selectedThemeId) { _, newValue in
+                guard let newValue else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(newValue, anchor: .center)
+                }
+            }
         }
-        .scrollIndicators(.hidden)
     }
 }
 
@@ -624,12 +709,13 @@ private struct ThemePill: View {
                 .frame(minHeight: 36)
                 .background {
                     if let gradientBottom = pair.gradientBottom {
+                        let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: pair.gradientAngleDegrees)
                         Capsule()
                             .fill(
                                 LinearGradient(
                                     colors: [Color(hex: pair.deep), Color(hex: gradientBottom)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
+                                    startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
+                                    endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
                                 )
                             )
                     } else {
@@ -679,88 +765,69 @@ private struct AppearanceListStyle: ViewModifier {
     }
 }
 
-/// The sample sizes itself from its messages, so a change of text size never clips the reply.
+/// Live chat preview backed by real `MessageRow` views and a card-scoped viewport gradient host.
 struct AppearancePreviewCard: View {
     var author = String(localized: "Bob Harris")
+    @State private var gradientHost = ViewportGradientHost()
+    @State private var previewWidth: CGFloat = 358
 
     var body: some View {
-        VStack(spacing: 6) {
-            SampleBubble(
-                text: String(localized: "Do you know what time it is?"), direction: .incoming, time: Self.time,
-                quoteAuthor: author.isEmpty ? String(localized: "You") : author)
-            SampleBubble(
-                text: String(localized: "It's morning in Valls 😎"), direction: .outgoing, time: Self.time, status: .read)
+        let messages = Self.sampleMessages(author: author)
+        VStack(spacing: 0) {
+            ForEach(messages) { message in
+                MessageRow(
+                    message: message,
+                    position: .standalone,
+                    showsName: false,
+                    showsAvatar: false,
+                    containerWidth: previewWidth
+                )
+            }
         }
+        .allowsHitTesting(false)
         .messageAppearance(MessageAppearanceStore.shared.appearance)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .environment(\.viewportGradientHost, gradientHost)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Appearance.previewHeight, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+            if width > 0 { previewWidth = width }
+        }
         .background { ChatWallpaperView() }
+        .background { ViewportGradientReferenceView(host: gradientHost) }
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chat preview")
     }
 
-    static let time = (Calendar.current.date(bySettingHour: 9, minute: 20, second: 0, of: .now) ?? .now)
-        .formatted(date: .omitted, time: .shortened)
-}
+    private static let sampleTimestamp: Int64 = Int64(
+        (Calendar.current.date(bySettingHour: 9, minute: 20, second: 0, of: .now) ?? .now).timeIntervalSince1970
+    )
 
-struct SampleBubble: View {
-    let text: String
-    let direction: BubbleDirection
-    let time: String
-    var status: MessageDeliveryStatus?
-    var quoteAuthor: String?
-    @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let font = DiguesTypography.messageBody().pointSize(for: dynamicTypeSize)
-        BubbleColumnLayout(spacing: 4) {
-            if let quoteAuthor {
-                let ink = direction == .outgoing ? Color.white : theme.bubbles.incomingAccentText
-                let fill =
-                    direction == .outgoing
-                    ? Color.black.opacity(0.20)
-                    : (theme.isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.06))
-                let authorColor = direction == .incoming ? theme.bubbles.incomingText : ink
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(quoteAuthor).font(DiguesTypography.replyAuthor).foregroundStyle(authorColor)
-                        .lineLimit(1)
-                    Text("Good morning! 👋").font(DiguesTypography.replySnippet)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    shape.fill(fill)
-                        .overlay(alignment: .leading) { ink.frame(width: 4) }
-                        .clipShape(shape)
-                }
-                .fillsBubbleColumn()
-            }
-            BubbleTimestampLayout(
-                measure: BubbleTextMeasure(
-                    last: NSAttributedString(
-                        string: text,
-                        attributes: [.font: DiguesTypography.messageBody().uiFont(for: dynamicTypeSize)]),
-                    blocksAbove: false),
-                fontSize: font,
-                baselineOffset: 1 - hairline
-            ) {
-                Text(text)
-                    .font(DiguesTypography.messageBody())
-                    .lineSpacing(DiguesTypography.messageLineSpacing(size: font))
-                BubbleTimestampView(timeText: time, isOutgoing: direction == .outgoing, status: status)
-            }
+    private static func sampleMessages(author: String) -> [ChatMessage] {
+        let quoteAuthor = author.isEmpty ? String(localized: "You") : author
+        let greeting = String(localized: "Good morning! 👋")
+        let rows: [[String: Any]] = [
+            ["id": 1, "fromId": 1, "state": 28, "viewType": "Text", "text": greeting],
+            [
+                "id": 2, "fromId": 2, "state": 16, "viewType": "Text",
+                "text": String(localized: "Do you know what time it is?"),
+                "quote": ["kind": "WithMessage", "text": greeting, "authorDisplayName": quoteAuthor],
+            ],
+            [
+                "id": 3, "fromId": 1, "state": 28, "viewType": "Text",
+                "text": String(localized: "It's morning in Valls 😎"),
+            ],
+        ]
+        return rows.compactMap { row in
+            let common: [String: Any] = [
+                "chatId": 0, "timestamp": sampleTimestamp, "sortTimestamp": sampleTimestamp,
+                "receivedTimestamp": sampleTimestamp,
+                "sender": ["id": row["fromId"] ?? 0, "displayName": "", "address": "", "color": "#000000"],
+                "dimensionsWidth": 0, "dimensionsHeight": 0, "isInfo": false, "systemMessageType": "Unknown",
+            ]
+            let json = row.merging(common) { own, _ in own }
+            return try? JSONDecoder().decode(ChatMessage.self, from: JSONSerialization.data(withJSONObject: json))
         }
-        .foregroundStyle(direction == .outgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-        .padding(EdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12))
-        .frame(minHeight: DiguesMetrics.Bubble.minHeight)
-        .background(BubbleBackground(direction: direction))
-        .frame(maxWidth: .infinity, alignment: direction == .outgoing ? .trailing : .leading)
     }
 }
 
@@ -828,17 +895,19 @@ private struct InheritedAccent {
 private struct AccentSwatchCircle: View {
     let deep: UInt32
     let gradientBottom: UInt32?
+    var gradientAngleDegrees: Double = NewDesignAccentPair.defaultGradientAngleDegrees
     let diameter: CGFloat
 
     var body: some View {
         Group {
             if let gradientBottom {
+                let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: gradientAngleDegrees)
                 Circle()
                     .fill(
                         LinearGradient(
                             colors: [Color(hex: deep), Color(hex: gradientBottom)],
-                            startPoint: .top,
-                            endPoint: .bottom
+                            startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
+                            endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
                         )
                     )
             } else {
@@ -861,6 +930,7 @@ private struct AccentSections: View {
     let solidSelection: Binding<Color>
     let topSelection: Binding<Color>
     let bottomSelection: Binding<Color>
+    let angleSelection: Binding<Double>
     let inherited: InheritedAccent?
     let onSelectOption: (NewDesignAccentOption) -> Void
 
@@ -933,6 +1003,23 @@ private struct AccentSections: View {
                         .accessibilityAddTraits(isCustomGradient ? [.isSelected] : [])
                 }
             }
+
+            if isCustomGradient {
+                HStack(spacing: 12) {
+                    Text("Angle")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                    Slider(value: angleSelection, in: 0...360, step: 15) {
+                        Text("Angle")
+                    }
+                    .accessibilityValue("\(Int(angleSelection.wrappedValue.rounded()))°")
+                    Text("\(Int(angleSelection.wrappedValue.rounded()))°")
+                        .font(DiguesTypography.listRowTitle)
+                        .monospacedDigit()
+                        .foregroundStyle(theme.list.secondaryText)
+                        .frame(minWidth: 40, alignment: .trailing)
+                }
+            }
         } header: {
             sectionHeader("Gradient", selectedName: selectedGradientName)
         }
@@ -957,6 +1044,7 @@ private struct AccentSections: View {
                 AccentSwatchCircle(
                     deep: inherited.pair.deep,
                     gradientBottom: inherited.pair.gradientBottom,
+                    gradientAngleDegrees: inherited.pair.gradientAngleDegrees,
                     diameter: 28
                 )
                 Text(verbatim: inherited.title)
@@ -1010,15 +1098,20 @@ private struct AccentSections: View {
         return Button {
             onSelectOption(option)
         } label: {
-            AccentSwatchCircle(deep: option.deep, gradientBottom: option.gradientBottom, diameter: 30)
-                .padding(4)
-                .overlay {
-                    Circle()
-                        .strokeBorder(theme.list.primaryText, lineWidth: 2)
-                        .opacity(isSelected ? 1 : 0)
-                }
-                .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+            AccentSwatchCircle(
+                deep: option.deep,
+                gradientBottom: option.gradientBottom,
+                gradientAngleDegrees: option.gradientAngleDegrees,
+                diameter: 30
+            )
+            .padding(4)
+            .overlay {
+                Circle()
+                    .strokeBorder(theme.list.primaryText, lineWidth: 2)
+                    .opacity(isSelected ? 1 : 0)
+            }
+            .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(option.name))
@@ -1074,9 +1167,10 @@ private struct WallpaperSections: View {
                         onUpdate(preset.id == NewDesignWallpaperCatalog.noneId ? .plain : .preset(preset.id))
                     }
                 }
-                photoTile
             }
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+
+            photoRow
 
             if let activePhoto {
                 Toggle(
@@ -1125,25 +1219,24 @@ private struct WallpaperSections: View {
         }
     }
 
-    private var photoTile: some View {
+    private var photoRow: some View {
         let selectedPhoto = activePhoto.flatMap { appearance.photo(named: $0.file) }
         let isSelected = activePhoto != nil
         return PhotosPicker(selection: $photoItem, matching: .images) {
-            PhotoTileLabel(selectedPhoto: selectedPhoto, isSelected: isSelected)
+            PhotoRowLabel(selectedPhoto: selectedPhoto, isSelected: isSelected)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Choose from Photos"))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
-private struct PhotoTileLabel: View {
+private struct PhotoRowLabel: View {
     let selectedPhoto: WallpaperImage?
     let isSelected: Bool
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        VStack(spacing: 6) {
+        HStack(spacing: 12) {
             Group {
                 if let selectedPhoto {
                     Color.clear
@@ -1152,32 +1245,34 @@ private struct PhotoTileLabel: View {
                                 .resizable()
                                 .scaledToFill()
                         }
-                } else {
-                    theme.list.blocksBackground
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay {
-                            Image(systemName: "photo")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(theme.list.secondaryText)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(.primary.opacity(0.16), lineWidth: 1)
                         }
+                        .accessibilityIgnoresInvertColors()
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(theme.accent)
                 }
             }
-            .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? theme.accent : Color.secondary.opacity(0.25),
-                        lineWidth: isSelected ? 2.5 : 1)
-            }
-            .accessibilityIgnoresInvertColors()
+            .frame(width: 28, height: 28)
 
-            Text("Photo")
-                .font(DiguesTypography.contactSubtitle)
-                .foregroundStyle(isSelected ? theme.accent : theme.list.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            Text("Choose from Photos")
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(theme.list.primaryText)
+
+            Spacer(minLength: 8)
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(DiguesTypography.listRowTitle)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.accent)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }
 

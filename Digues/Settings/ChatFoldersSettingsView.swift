@@ -25,13 +25,16 @@ struct ChatFoldersSettingsView: View {
 
     var body: some View {
         List {
-            headerSection
-            foldersSection
-            if !folderStore.availableRecommended.isEmpty {
-                recommendedSection
+            Group {
+                headerSection
+                foldersSection
+                if !folderStore.availableRecommended.isEmpty {
+                    recommendedSection
+                }
+                tagsSection
+                iCloudSection
             }
-            tagsSection
-            iCloudSection
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

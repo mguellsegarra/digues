@@ -25,96 +25,99 @@ struct RelaysView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(store.transports ?? [], id: \.self) { address in
-                    RelayRow(address: address, status: store.statuses[address], isBusy: store.busyDomain == address)
-                        .swipeActions {
-                            // Core refuses to remove the last relay.
-                            if store.canRemoveTransport, store.busyDomain == nil {
-                                Button("Remove", systemImage: "trash", role: .destructive) { pending = .remove(address) }
-                            }
-                        }
-                }
-            } header: {
-                Text("Your Relays")
-            } footer: {
-                Text(
-                    store.canRemoveTransport
-                        ? "Messages reach you on each of these addresses. Swipe left to remove one"
-                        : "Messages reach you on each of these addresses")
-            }
-            Section {
-                Button {
-                    showingScanner = true
-                } label: {
-                    HStack {
-                        Text("Scan QR Code")
-                            .font(DiguesTypography.listRowTitle)
-                        Spacer()
-                        if isCheckingQR || addingQR {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "qrcode.viewfinder")
-                                .font(DiguesFont(size: 18, weight: .medium))
-                        }
-                    }
-                    .foregroundStyle(theme.accent)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(store.busyDomain != nil || isCheckingQR)
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-
-                HStack {
-                    TextField("Relay Address", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
-                        .font(DiguesTypography.listRowTitle)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .submitLabel(.done)
-                        .onSubmit(addCustom)
-                    Button("Add", action: addCustom)
-                        .font(DiguesTypography.listRowTitle)
-                        .disabled(trimmedCustomInput.isEmpty || store.busyDomain != nil || isCheckingQR)
-                }
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-
-                Button(action: { Task { await store.discover() } }) {
-                    SettingsRowText(
-                        title: Text(store.discovery.title),
-                        detail: Text("Finds the relays your contacts use on all your profiles"),
-                        titleColor: theme.accent)
-                }
-                .disabled(store.discovery != .idle)
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            } header: {
-                Text("Add Relay")
-            }
-            if !store.candidates.isEmpty {
+            Group {
                 Section {
-                    ForEach(store.candidates) { candidate in
-                        Button {
-                            pending = .add(candidate.domain)
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(candidate.domain).font(DiguesTypography.listRowTitle).foregroundStyle(
-                                        theme.list.primaryText)
-                                    Text(candidate.note).font(DiguesTypography.listSectionFooter).foregroundStyle(
-                                        theme.list.secondaryText)
+                    ForEach(store.transports ?? [], id: \.self) { address in
+                        RelayRow(address: address, status: store.statuses[address], isBusy: store.busyDomain == address)
+                            .swipeActions {
+                                // Core refuses to remove the last relay.
+                                if store.canRemoveTransport, store.busyDomain == nil {
+                                    Button("Remove", systemImage: "trash", role: .destructive) { pending = .remove(address) }
                                 }
-                                Spacer()
-                                if store.busyDomain == candidate.domain { ProgressView() }
                             }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.busyDomain != nil)
                     }
                 } header: {
-                    Text("Public Relays")
+                    Text("Your Relays")
+                } footer: {
+                    Text(
+                        store.canRemoveTransport
+                            ? "Messages reach you on each of these addresses. Swipe left to remove one"
+                            : "Messages reach you on each of these addresses")
+                }
+                Section {
+                    Button {
+                        showingScanner = true
+                    } label: {
+                        HStack {
+                            Text("Scan QR Code")
+                                .font(DiguesTypography.listRowTitle)
+                            Spacer()
+                            if isCheckingQR || addingQR {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(DiguesFont(size: 18, weight: .medium))
+                            }
+                        }
+                        .foregroundStyle(theme.accent)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.busyDomain != nil || isCheckingQR)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+
+                    HStack {
+                        TextField("Relay Address", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
+                            .font(DiguesTypography.listRowTitle)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .submitLabel(.done)
+                            .onSubmit(addCustom)
+                        Button("Add", action: addCustom)
+                            .font(DiguesTypography.listRowTitle)
+                            .disabled(trimmedCustomInput.isEmpty || store.busyDomain != nil || isCheckingQR)
+                    }
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+
+                    Button(action: { Task { await store.discover() } }) {
+                        SettingsRowText(
+                            title: Text(store.discovery.title),
+                            detail: Text("Finds the relays your contacts use on all your profiles"),
+                            titleColor: theme.accent)
+                    }
+                    .disabled(store.discovery != .idle)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                } header: {
+                    Text("Add Relay")
+                }
+                if !store.candidates.isEmpty {
+                    Section {
+                        ForEach(store.candidates) { candidate in
+                            Button {
+                                pending = .add(candidate.domain)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(candidate.domain).font(DiguesTypography.listRowTitle).foregroundStyle(
+                                            theme.list.primaryText)
+                                        Text(candidate.note).font(DiguesTypography.listSectionFooter).foregroundStyle(
+                                            theme.list.secondaryText)
+                                    }
+                                    Spacer()
+                                    if store.busyDomain == candidate.domain { ProgressView() }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.busyDomain != nil)
+                        }
+                    } header: {
+                        Text("Public Relays")
+                    }
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollDismissesKeyboard(.interactively)

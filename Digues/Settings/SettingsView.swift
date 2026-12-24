@@ -56,7 +56,10 @@ struct SettingsView: View {
             ScrollViewReader { scrollProxy in
                 List {
                     header
-                    if editing { editSections } else { rows }
+                    Group {
+                        if editing { editSections } else { rows }
+                    }
+                    .listRowBackground(theme.list.blockCardBackground)
                 }
                 .contentMargins(
                     .top, max(0, proxy.safeAreaInsets.top + DiguesMetrics.Settings.listTopMargin), for: .scrollContent
@@ -304,7 +307,8 @@ struct SettingsView: View {
                 }
             }
             .id("settings.bccSelf")
-            .listRowBackground(highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
         } header: {
             Text("Account")
         }
@@ -318,7 +322,8 @@ struct SettingsView: View {
             }
             .tint(theme.list.switchOn)
             .id("settings.offlineMode")
-            .listRowBackground(highlightedRowId == "settings.offlineMode" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.offlineMode" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId, events: events)
             } label: {
@@ -415,7 +420,8 @@ struct SettingsView: View {
             }
             .tint(theme.list.switchOn)
             .id("settings.haptics")
-            .listRowBackground(highlightedRowId == "settings.haptics" ? theme.list.highlightedBackground : nil)
+            .listRowBackground(
+                highlightedRowId == "settings.haptics" ? theme.list.highlightedBackground : theme.list.blockCardBackground)
             TabNavigationLink {
                 PowerSavingView()
             } label: {

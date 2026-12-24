@@ -21,70 +21,73 @@ struct ComposerSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                ComposerSettingsPreviewCard(
-                    showStickers: settings.showStickers,
-                    showCamera: settings.showCamera,
-                    showDictation: settings.showDictation,
-                    showVoiceMessage: settings.showVoiceMessage
-                )
-                .chatPreviewTheme()
-                .overlay {
-                    ConcentricRectangle()
-                        .stroke(theme.list.separator, lineWidth: hairline * 2)
+            Group {
+                Section {
+                    ComposerSettingsPreviewCard(
+                        showStickers: settings.showStickers,
+                        showCamera: settings.showCamera,
+                        showDictation: settings.showDictation,
+                        showVoiceMessage: settings.showVoiceMessage
+                    )
+                    .chatPreviewTheme()
+                    .overlay {
+                        ConcentricRectangle()
+                            .stroke(theme.list.separator, lineWidth: hairline * 2)
+                    }
+                    .clipShape(ConcentricRectangle())
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
                 }
-                .clipShape(ConcentricRectangle())
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
+
+                Section {
+                    Toggle(isOn: animatedBinding(\.showStickers)) {
+                        rowLabel("Stickers") {
+                            StickerGlyph()
+                                .fill(theme.list.secondaryText)
+                                .frame(width: 21, height: 21)
+                        }
+                    }
+                    .tint(theme.list.switchOn)
+
+                    Toggle(isOn: animatedBinding(\.showCamera)) {
+                        rowLabel("Camera") {
+                            Image(systemName: "camera")
+                                .font(.system(size: 18, weight: .regular))
+                                .foregroundStyle(theme.list.secondaryText)
+                        }
+                    }
+                    .tint(theme.list.switchOn)
+
+                    Toggle(isOn: animatedBinding(\.showDictation)) {
+                        rowLabel("Voice Dictation") {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(theme.list.secondaryText)
+                        }
+                    }
+                    .tint(theme.list.switchOn)
+
+                    Toggle(isOn: animatedBinding(\.showVoiceMessage)) {
+                        rowLabel("Voice Message") {
+                            Image(systemName: "mic")
+                                .font(.system(size: 19, weight: .regular))
+                                .foregroundStyle(theme.list.secondaryText)
+                        }
+                    }
+                    .tint(theme.list.switchOn)
+                }
+
+                Section {
+                    Button("Reset to Default") {
+                        let apply = { settings.reset() }
+                        if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesHaptics.tap()
+                    }
+                    .font(DiguesTypography.listRowTitle)
+                    .disabled(settings.isDefault)
+                }
             }
-
-            Section {
-                Toggle(isOn: animatedBinding(\.showStickers)) {
-                    rowLabel("Stickers") {
-                        StickerGlyph()
-                            .fill(theme.list.secondaryText)
-                            .frame(width: 21, height: 21)
-                    }
-                }
-                .tint(theme.list.switchOn)
-
-                Toggle(isOn: animatedBinding(\.showCamera)) {
-                    rowLabel("Camera") {
-                        Image(systemName: "camera")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(theme.list.secondaryText)
-                    }
-                }
-                .tint(theme.list.switchOn)
-
-                Toggle(isOn: animatedBinding(\.showDictation)) {
-                    rowLabel("Voice Dictation") {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(theme.list.secondaryText)
-                    }
-                }
-                .tint(theme.list.switchOn)
-
-                Toggle(isOn: animatedBinding(\.showVoiceMessage)) {
-                    rowLabel("Voice Message") {
-                        Image(systemName: "mic")
-                            .font(.system(size: 19, weight: .regular))
-                            .foregroundStyle(theme.list.secondaryText)
-                    }
-                }
-                .tint(theme.list.switchOn)
-            }
-
-            Section {
-                Button("Reset to Default") {
-                    let apply = { settings.reset() }
-                    if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
-                    DiguesHaptics.tap()
-                }
-                .font(DiguesTypography.listRowTitle)
-                .disabled(settings.isDefault)
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

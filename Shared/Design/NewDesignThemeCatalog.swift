@@ -31,14 +31,23 @@ enum NewDesignMode: String, Codable, CaseIterable, Identifiable, Hashable, Senda
 }
 
 struct NewDesignAccentPair: Equatable, Hashable, Sendable {
+    static let defaultGradientAngleDegrees: Double = 180
+
     let deep: UInt32
     let bright: UInt32
     let gradientBottom: UInt32?
+    let gradientAngleDegrees: Double
 
-    init(deep: UInt32, bright: UInt32, gradientBottom: UInt32? = nil) {
+    init(
+        deep: UInt32,
+        bright: UInt32,
+        gradientBottom: UInt32? = nil,
+        gradientAngleDegrees: Double = Self.defaultGradientAngleDegrees
+    ) {
         self.deep = deep
         self.bright = bright
         self.gradientBottom = gradientBottom
+        self.gradientAngleDegrees = gradientBottom != nil ? gradientAngleDegrees : Self.defaultGradientAngleDegrees
     }
 
     var bubbleFillColors: [Color] {
@@ -54,6 +63,7 @@ struct NewDesignAccentOption: Identifiable, Sendable {
     let deep: UInt32
     let bright: UInt32
     let gradientBottom: UInt32?
+    let gradientAngleDegrees: Double
     let name: LocalizedStringResource
 
     init(
@@ -61,17 +71,24 @@ struct NewDesignAccentOption: Identifiable, Sendable {
         deep: UInt32,
         bright: UInt32,
         gradientBottom: UInt32? = nil,
+        gradientAngleDegrees: Double = NewDesignAccentPair.defaultGradientAngleDegrees,
         name: LocalizedStringResource
     ) {
         self.id = id
         self.deep = deep
         self.bright = bright
         self.gradientBottom = gradientBottom
+        self.gradientAngleDegrees = gradientAngleDegrees
         self.name = name
     }
 
     var pair: NewDesignAccentPair {
-        NewDesignAccentPair(deep: deep, bright: bright, gradientBottom: gradientBottom)
+        NewDesignAccentPair(
+            deep: deep,
+            bright: bright,
+            gradientBottom: gradientBottom,
+            gradientAngleDegrees: gradientAngleDegrees
+        )
     }
 }
 
@@ -191,8 +208,8 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             ),
             list: DiguesTheme.ListColors(
                 plainBackground: Color(hex: p.canvas),
-                blocksBackground: Color(hex: isDark ? p.canvas : p.surface),
-                blockCardBackground: Color(hex: isDark ? p.surface : p.canvas),
+                blocksBackground: Color(hex: p.canvas),
+                blockCardBackground: Color(hex: p.surface),
                 modalCardBackground: Color(hex: p.elevatedSurface),
                 highlightedBackground: Color(hex: p.elevatedSurface),
                 separator: Color(hex: p.border),
@@ -239,6 +256,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 incomingSecondaryText: Color(hex: incomingSecondaryHex),
                 incomingAccentText: Color(hex: incomingAccentHex),
                 outgoingFillColors: pair.bubbleFillColors,
+                outgoingGradientAngleDegrees: pair.gradientAngleDegrees,
                 outgoingStroke: nil,
                 outgoingHighlightedFill: Color(hex: outgoingHighlightedHex),
                 outgoingText: whiteColor,
@@ -321,19 +339,36 @@ enum NewDesignThemeCatalog {
     ]
 
     nonisolated static let gradientAccents: [NewDesignAccentOption] = [
-        .init(id: "gradient-plum", deep: 0x9932C8, bright: 0xD485F9, gradientBottom: 0x5F57C9, name: "Plum"),
-        .init(id: "gradient-slate", deep: 0x2760D4, bright: 0x7BA5F9, gradientBottom: 0x0552F0, name: "Slate"),
-        .init(id: "gradient-ocean", deep: 0x067185, bright: 0x3AB4C9, gradientBottom: 0x326AA1, name: "Ocean"),
-        .init(id: "gradient-sage", deep: 0x197456, bright: 0x4CB894, gradientBottom: 0x397342, name: "Sage"),
-        .init(id: "gradient-graphite", deep: 0x5A6478, bright: 0xA9B4C8, gradientBottom: 0x4A5162, name: "Graphite"),
-        .init(id: "gradient-synthwave", deep: 0xA42BC2, bright: 0xE07FF7, gradientBottom: 0x067185, name: "Synthwave"),
-        .init(id: "gradient-rose", deep: 0xCA163D, bright: 0xF0859C, gradientBottom: 0xAA377A, name: "Rose"),
-        .init(id: "gradient-terracotta", deep: 0xB93B09, bright: 0xF08B63, gradientBottom: 0xAA2244, name: "Terracotta"),
+        .init(
+            id: "gradient-plum", deep: 0xA832D6, bright: 0xD485F9, gradientBottom: 0x4B38B8,
+            gradientAngleDegrees: 192, name: "Plum"),
+        .init(
+            id: "gradient-slate", deep: 0x2E6EE0, bright: 0x7BA5F9, gradientBottom: 0x163996,
+            gradientAngleDegrees: 180, name: "Slate"),
+        .init(
+            id: "gradient-ocean", deep: 0x087E93, bright: 0x3AB4C9, gradientBottom: 0x1D3F8C,
+            gradientAngleDegrees: 180, name: "Ocean"),
+        .init(
+            id: "gradient-sage", deep: 0x1C7F5C, bright: 0x4CB894, gradientBottom: 0x1E4D32,
+            gradientAngleDegrees: 180, name: "Sage"),
+        .init(
+            id: "gradient-graphite", deep: 0x687289, bright: 0xA9B4C8, gradientBottom: 0x343B4C,
+            gradientAngleDegrees: 180, name: "Graphite"),
+        .init(
+            id: "gradient-synthwave", deep: 0xB829D6, bright: 0xE07FF7, gradientBottom: 0x0A5E7A,
+            gradientAngleDegrees: 192, name: "Synthwave"),
+        .init(
+            id: "gradient-rose", deep: 0xD9234B, bright: 0xF0859C, gradientBottom: 0x6D2378,
+            gradientAngleDegrees: 192, name: "Rose"),
+        .init(
+            id: "gradient-terracotta", deep: 0xC64B0A, bright: 0xF08B63, gradientBottom: 0x73122E,
+            gradientAngleDegrees: 168, name: "Terracotta"),
     ]
 
     /// Paired gradient for the Sand theme (not shown in the 8-swatch row, still resolved by theme and migration lookups).
     nonisolated static let sandGradientAccent = NewDesignAccentOption(
-        id: "gradient-sand", deep: 0x875B64, bright: 0xC999A2, gradientBottom: 0x6C6756, name: "Sand"
+        id: "gradient-sand", deep: 0x94646D, bright: 0xC999A2, gradientBottom: 0x575243,
+        gradientAngleDegrees: 180, name: "Sand"
     )
 
     nonisolated static let accents: [NewDesignAccentOption] = solidAccents + gradientAccents
@@ -486,7 +521,11 @@ enum NewDesignThemeCatalog {
     }
 
     /// Derives a contrast-safe solid or two-stop gradient accent pair from arbitrary `0xRRGGBB` values.
-    nonisolated static func derivedAccentPair(from topRGB: UInt32, gradientBottom bottomRGB: UInt32?) -> NewDesignAccentPair {
+    nonisolated static func derivedAccentPair(
+        from topRGB: UInt32,
+        gradientBottom bottomRGB: UInt32?,
+        gradientAngleDegrees: Double? = nil
+    ) -> NewDesignAccentPair {
         guard let bottomRGB else {
             return derivedAccentPair(from: topRGB)
         }
@@ -494,7 +533,8 @@ enum NewDesignThemeCatalog {
         return NewDesignAccentPair(
             deep: safeBubbleStop(topRGB),
             bright: topPair.bright,
-            gradientBottom: safeBubbleStop(bottomRGB)
+            gradientBottom: safeBubbleStop(bottomRGB),
+            gradientAngleDegrees: gradientAngleDegrees ?? NewDesignAccentPair.defaultGradientAngleDegrees
         )
     }
 

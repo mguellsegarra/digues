@@ -15,32 +15,35 @@ struct BlockedContactsView: View {
 
     var body: some View {
         List {
-            // Nothing until the first read, so neither the empty text nor the footer flashes.
-            if let contacts, contacts.isEmpty {
-                Section {
-                    Text("No Blocked Contacts").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.secondaryText)
-                        .frame(maxWidth: .infinity)
-                }
-            } else if let contacts {
-                Section {
-                    ForEach(contacts) { contact in
-                        Button {
-                            selected = contact
-                        } label: {
-                            row(contact)
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions(allowsFullSwipe: false) {
-                            if contact.id > 9 {
-                                Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = contact }
-                            }
-                            Button("Unblock") { unblock(contact) }.tint(theme.accent)
-                        }
+            Group {
+                // Nothing until the first read, so neither the empty text nor the footer flashes.
+                if let contacts, contacts.isEmpty {
+                    Section {
+                        Text("No Blocked Contacts").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.secondaryText)
+                            .frame(maxWidth: .infinity)
                     }
-                } footer: {
-                    Text("Blocked contacts can't message or call you, and they aren't notified")
+                } else if let contacts {
+                    Section {
+                        ForEach(contacts) { contact in
+                            Button {
+                                selected = contact
+                            } label: {
+                                row(contact)
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions(allowsFullSwipe: false) {
+                                if contact.id > 9 {
+                                    Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = contact }
+                                }
+                                Button("Unblock") { unblock(contact) }.tint(theme.accent)
+                            }
+                        }
+                    } footer: {
+                        Text("Blocked contacts can't message or call you, and they aren't notified")
+                    }
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

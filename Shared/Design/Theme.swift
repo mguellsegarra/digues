@@ -289,6 +289,8 @@ public extension DiguesTheme {
 
         /// Top-to-bottom fill colors for outgoing bubbles (1 color for solid, 2+ for gradient).
         public var outgoingFillColors: [Color]
+        /// Gradient direction in degrees (`180` = top to bottom, `168`/`192` = subtle diagonal).
+        public var outgoingGradientAngleDegrees: Double
         public var outgoingStroke: Color?
         public var outgoingHighlightedFill: Color
         public var outgoingText: Color
@@ -329,6 +331,19 @@ public extension DiguesTheme {
             outgoingFillColors.last ?? Color(hex: 0xA9309A)
         }
 
+        /// Unit-square start/end points for a linear gradient at `angleDegrees` (`180` = top→bottom, `168`/`192` = diagonal).
+        public nonisolated static func gradientUnitPoints(angleDegrees: Double) -> (start: CGPoint, end: CGPoint) {
+            let radians = ((angleDegrees - 180.0) / 180.0) * Double.pi
+            let vx = sin(radians)
+            let vy = -cos(radians)
+            let axisMax = max(abs(vx), abs(vy))
+            let scale = axisMax > 0 ? 0.5 / axisMax : 0.5
+            return (
+                CGPoint(x: 0.5 + vx * scale, y: 0.5 + vy * scale),
+                CGPoint(x: 0.5 - vx * scale, y: 0.5 - vy * scale)
+            )
+        }
+
         /// Deterministic 7-color group sender name color for any peer identifier.
         public func groupAuthorColor(for id: Int) -> Color {
             guard !groupAuthorPalette.isEmpty else { return incomingAccentText }
@@ -344,6 +359,7 @@ public extension DiguesTheme {
             incomingSecondaryText: Color,
             incomingAccentText: Color,
             outgoingFillColors: [Color],
+            outgoingGradientAngleDegrees: Double = 180,
             outgoingStroke: Color?,
             outgoingHighlightedFill: Color,
             outgoingText: Color,
@@ -376,6 +392,7 @@ public extension DiguesTheme {
             self.incomingSecondaryText = incomingSecondaryText
             self.incomingAccentText = incomingAccentText
             self.outgoingFillColors = outgoingFillColors
+            self.outgoingGradientAngleDegrees = outgoingGradientAngleDegrees
             self.outgoingStroke = outgoingStroke
             self.outgoingHighlightedFill = outgoingHighlightedFill
             self.outgoingText = outgoingText

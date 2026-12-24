@@ -52,21 +52,24 @@ struct ChatFolderEditorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if editing == nil {
-                    newFolderHeader
-                }
-                nameSection
-                includedSection
-                excludedSection
-                colorSection
-                if let editing {
-                    Section {
-                        Button("Delete Folder", role: .destructive) {
-                            folderStore.delete(editing.id)
-                            dismiss()
+                Group {
+                    if editing == nil {
+                        newFolderHeader
+                    }
+                    nameSection
+                    includedSection
+                    excludedSection
+                    colorSection
+                    if let editing {
+                        Section {
+                            Button("Delete Folder", role: .destructive) {
+                                folderStore.delete(editing.id)
+                                dismiss()
+                            }
                         }
                     }
                 }
+                .listRowBackground(theme.list.blockCardBackground)
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -456,82 +459,85 @@ private struct ChatFolderChatPickerView: View {
 
     var body: some View {
         List {
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Section("Chat Types") {
-                    switch mode {
-                    case .include:
-                        ForEach(ChatFolderIncludeCategory.allCases) { category in
-                            let selected = draft.includeCategories.contains(category)
-                            Button {
-                                DiguesHaptics.tap()
-                                if selected {
-                                    draft.includeCategories.remove(category)
-                                } else {
-                                    draft.includeCategories.insert(category)
+            Group {
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section("Chat Types") {
+                        switch mode {
+                        case .include:
+                            ForEach(ChatFolderIncludeCategory.allCases) { category in
+                                let selected = draft.includeCategories.contains(category)
+                                Button {
+                                    DiguesHaptics.tap()
+                                    if selected {
+                                        draft.includeCategories.remove(category)
+                                    } else {
+                                        draft.includeCategories.insert(category)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        SettingsIconBadge(
+                                            systemName: category.systemImage, background: Color(hex: category.badgeHex))
+                                        Text(category.title)
+                                            .font(DiguesTypography.listRowTitle)
+                                            .foregroundStyle(theme.list.primaryText)
+                                        Spacer()
+                                        selectionCircle(selected: selected)
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    SettingsIconBadge(
-                                        systemName: category.systemImage, background: Color(hex: category.badgeHex))
-                                    Text(category.title)
-                                        .font(DiguesTypography.listRowTitle)
-                                        .foregroundStyle(theme.list.primaryText)
-                                    Spacer()
-                                    selectionCircle(selected: selected)
-                                }
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
-                    case .exclude:
-                        ForEach(ChatFolderExcludeCategory.allCases) { category in
-                            let selected = draft.excludeCategories.contains(category)
-                            Button {
-                                DiguesHaptics.tap()
-                                if selected {
-                                    draft.excludeCategories.remove(category)
-                                } else {
-                                    draft.excludeCategories.insert(category)
+                        case .exclude:
+                            ForEach(ChatFolderExcludeCategory.allCases) { category in
+                                let selected = draft.excludeCategories.contains(category)
+                                Button {
+                                    DiguesHaptics.tap()
+                                    if selected {
+                                        draft.excludeCategories.remove(category)
+                                    } else {
+                                        draft.excludeCategories.insert(category)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        SettingsIconBadge(
+                                            systemName: category.systemImage, background: Color(hex: category.badgeHex))
+                                        Text(category.title)
+                                            .font(DiguesTypography.listRowTitle)
+                                            .foregroundStyle(theme.list.primaryText)
+                                        Spacer()
+                                        selectionCircle(selected: selected)
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    SettingsIconBadge(
-                                        systemName: category.systemImage, background: Color(hex: category.badgeHex))
-                                    Text(category.title)
-                                        .font(DiguesTypography.listRowTitle)
-                                        .foregroundStyle(theme.list.primaryText)
-                                    Spacer()
-                                    selectionCircle(selected: selected)
-                                }
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-            }
 
-            Section("Chats") {
-                ForEach(filteredChats) { chat in
-                    let selected = isChatSelected(chat)
-                    Button {
-                        DiguesHaptics.tap()
-                        toggleChat(chat)
-                    } label: {
-                        HStack(spacing: 12) {
-                            ChatListAvatar(item: chat, size: 40)
-                            Text(chat.displayName)
-                                .font(DiguesTypography.listRowTitle)
-                                .foregroundStyle(theme.list.primaryText)
-                                .lineLimit(1)
-                            Spacer()
-                            selectionCircle(selected: selected)
+                Section("Chats") {
+                    ForEach(filteredChats) { chat in
+                        let selected = isChatSelected(chat)
+                        Button {
+                            DiguesHaptics.tap()
+                            toggleChat(chat)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ChatListAvatar(item: chat, size: 40)
+                                Text(chat.displayName)
+                                    .font(DiguesTypography.listRowTitle)
+                                    .foregroundStyle(theme.list.primaryText)
+                                    .lineLimit(1)
+                                Spacer()
+                                selectionCircle(selected: selected)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

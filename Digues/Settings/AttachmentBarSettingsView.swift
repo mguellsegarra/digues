@@ -13,46 +13,49 @@ struct AttachmentBarSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(bar.entries) { entry in
-                    TabNavigationLink {
-                        AttachmentBarEntryView(client: client, accountId: accountId, entryId: entry.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            AttachmentBarEntryIcon(entry: entry, isOn: true).foregroundStyle(theme.accent)
-                            Text(verbatim: entry.displayName)
-                                .font(DiguesTypography.listRowTitle)
-                                .foregroundStyle(theme.list.primaryText)
-                                .lineLimit(1)
+            Group {
+                Section {
+                    ForEach(bar.entries) { entry in
+                        TabNavigationLink {
+                            AttachmentBarEntryView(client: client, accountId: accountId, entryId: entry.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                AttachmentBarEntryIcon(entry: entry, isOn: true).foregroundStyle(theme.accent)
+                                Text(verbatim: entry.displayName)
+                                    .font(DiguesTypography.listRowTitle)
+                                    .foregroundStyle(theme.list.primaryText)
+                                    .lineLimit(1)
+                            }
                         }
                     }
+                    .onDelete { bar.remove(atOffsets: $0) }
+                    .onMove { bar.move(fromOffsets: $0, toOffset: $1) }
+                    // Always listed, so a delete never inserts a row while the deleted one animates out.
+                    let isFull = bar.entries.count >= AttachmentBar.maxEntries
+                    TabNavigationLink {
+                        AttachmentBarAddView(client: client, accountId: accountId)
+                    } label: {
+                        Text("Add App").font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(isFull ? theme.list.secondaryText : theme.accent)
+                    }
+                    .disabled(isFull)
+                } footer: {
+                    Text("Up to 3 apps")
                 }
-                .onDelete { bar.remove(atOffsets: $0) }
-                .onMove { bar.move(fromOffsets: $0, toOffset: $1) }
-                // Always listed, so a delete never inserts a row while the deleted one animates out.
-                let isFull = bar.entries.count >= AttachmentBar.maxEntries
-                TabNavigationLink {
-                    AttachmentBarAddView(client: client, accountId: accountId)
-                } label: {
-                    Text("Add App").font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(isFull ? theme.list.secondaryText : theme.accent)
+                Section {
+                    TabNavigationLink {
+                        AppCatalogSettingsView(client: client, accountId: accountId)
+                    } label: {
+                        SettingsValueRow(title: "App Catalog", value: appCatalogValue)
+                    }
                 }
-                .disabled(isFull)
-            } footer: {
-                Text("Up to 3 apps")
-            }
-            Section {
-                TabNavigationLink {
-                    AppCatalogSettingsView(client: client, accountId: accountId)
-                } label: {
-                    SettingsValueRow(title: "App Catalog", value: appCatalogValue)
+                Section {
+                    Button("Reset to Default") { bar.reset() }
+                        .font(DiguesTypography.listRowTitle)
+                        .disabled(bar.isDefault)
                 }
             }
-            Section {
-                Button("Reset to Default") { bar.reset() }
-                    .font(DiguesTypography.listRowTitle)
-                    .disabled(bar.isDefault)
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -133,39 +136,42 @@ private struct AttachmentBarEntryView: View {
 
     var body: some View {
         List {
-            if let entry {
-                Section {
-                    preview(entry)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                }
-                Section {
-                    TabNavigationLink {
-                        AttachmentBarAddView(client: client, accountId: accountId, replacing: entryId) { entryId = $0 }
-                    } label: {
-                        LabeledContent {
-                            Text(verbatim: entry.displayName).lineLimit(1)
+            Group {
+                if let entry {
+                    Section {
+                        preview(entry)
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    Section {
+                        TabNavigationLink {
+                            AttachmentBarAddView(client: client, accountId: accountId, replacing: entryId) { entryId = $0 }
                         } label: {
-                            Text("App").foregroundStyle(theme.list.primaryText)
+                            LabeledContent {
+                                Text(verbatim: entry.displayName).lineLimit(1)
+                            } label: {
+                                Text("App").foregroundStyle(theme.list.primaryText)
+                            }
+                            .font(DiguesTypography.listRowTitle)
+                        }
+                    }
+                    Section("Icon") {
+                        iconGrid(entry)
+                    }
+                    Section {
+                        Button("Remove from Bar", role: .destructive) {
+                            if let index = bar.entries.firstIndex(where: { $0.id == entryId }) {
+                                frozen = bar.entries
+                                bar.remove(atOffsets: [index])
+                            }
+                            router?.pop()
                         }
                         .font(DiguesTypography.listRowTitle)
                     }
                 }
-                Section("Icon") {
-                    iconGrid(entry)
-                }
-                Section {
-                    Button("Remove from Bar", role: .destructive) {
-                        if let index = bar.entries.firstIndex(where: { $0.id == entryId }) {
-                            frozen = bar.entries
-                            bar.remove(atOffsets: [index])
-                        }
-                        router?.pop()
-                    }
-                    .font(DiguesTypography.listRowTitle)
-                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -329,61 +335,64 @@ private struct AttachmentBarAddView: View {
 
     var body: some View {
         List {
-            Section {
-                Button {
-                    showsFileImporter = true
-                } label: {
-                    Label("Choose File", systemImage: "doc")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.accent)
+            Group {
+                Section {
+                    Button {
+                        showsFileImporter = true
+                    } label: {
+                        Label("Choose File", systemImage: "doc")
+                            .font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.accent)
+                    }
+                } footer: {
+                    Text("A .xdc app file from Files.")
                 }
-            } footer: {
-                Text("A .xdc app file from Files.")
-            }
-            Section {
-                TextField("Search apps", text: $query)
-                    .font(DiguesFont(size: 17))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                if let catalogue, catalogue.apps != nil {
-                    ForEach(shownApps) { app in
-                        let isAdded = bar.contains(appId: app.appId)
-                        Button {
-                            add(app)
-                        } label: {
-                            HStack {
-                                CatalogueAppRow(app: app, fetch: fetch, catalogue: catalogue)
-                                if adding == app.appId { ProgressView() }
+                Section {
+                    TextField("Search apps", text: $query)
+                        .font(DiguesFont(size: 17))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if let catalogue, catalogue.apps != nil {
+                        ForEach(shownApps) { app in
+                            let isAdded = bar.contains(appId: app.appId)
+                            Button {
+                                add(app)
+                            } label: {
+                                HStack {
+                                    CatalogueAppRow(app: app, fetch: fetch, catalogue: catalogue)
+                                    if adding == app.appId { ProgressView() }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isAdded)
+                            .opacity(isAdded ? 0.4 : 1)
+                            .accessibilityHint(isAdded ? Text("Already in the attachment bar") : Text(verbatim: ""))
+                        }
+                    } else if catalogue?.failed == true {
+                        Button("Retry") { Task { await catalogue?.load(using: fetch) } }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } header: {
+                    Menu {
+                        Picker("Catalog", selection: $source) {
+                            ForEach(sources, id: \.self) { source in
+                                Text(sourceName(source)).tag(source)
                             }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isAdded)
-                        .opacity(isAdded ? 0.4 : 1)
-                        .accessibilityHint(isAdded ? Text("Already in the attachment bar") : Text(verbatim: ""))
-                    }
-                } else if catalogue?.failed == true {
-                    Button("Retry") { Task { await catalogue?.load(using: fetch) } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            } header: {
-                Menu {
-                    Picker("Catalog", selection: $source) {
-                        ForEach(sources, id: \.self) { source in
-                            Text(sourceName(source)).tag(source)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(sourceName(source))
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
                         }
+                        .foregroundStyle(theme.accent)
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(sourceName(source))
-                        Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
-                    }
-                    .foregroundStyle(theme.accent)
+                    .accessibilityLabel(Text("Catalog"))
+                    .accessibilityValue(Text(sourceName(source)))
+                    .textCase(nil)
                 }
-                .accessibilityLabel(Text("Catalog"))
-                .accessibilityValue(Text(sourceName(source)))
-                .textCase(nil)
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

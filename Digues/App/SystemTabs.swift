@@ -53,7 +53,10 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
         let theme = context.environment.diguesTheme
+        let background = UIColor(theme.chatList.background)
         tabs.view.tintColor = UIColor(theme.accent)
+        tabs.view.backgroundColor = background
+        tabs.tabs.view.backgroundColor = background
         tabs.showUnreadCount(
             unread, otherProfiles: otherProfilesUnread, background: UIColor(theme.chrome.tabBadgeBackground),
             text: UIColor(theme.chrome.tabBadgeText))
@@ -641,6 +644,10 @@ final class SplitRoot: UIViewController {
     func host(_ view: some View) -> UIViewController {
         let controller = UIHostingController(
             rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        // Match the theme background from frame 0 so push/pop transitions never flash UIKit's default #000000.
+        controller.view.backgroundColor = UIColor { [appearance] traits in
+            UIColor(appearance.appTheme(isDark: traits.userInterfaceStyle == .dark).list.blocksBackground)
+        }
         source = controller
         return controller
     }

@@ -69,24 +69,27 @@ struct ChatNotificationsView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(Mode.allCases, id: \.self) { mode in
-                    row(mode, selected: mode == current)
+            Group {
+                Section {
+                    ForEach(Mode.allCases, id: \.self) { mode in
+                        row(mode, selected: mode == current)
+                    }
+                } footer: {
+                    if !notificationsEnabled {
+                        Text("Notifications are off in Settings")
+                    } else if !isGroup {
+                        Text("Calls still ring unless the chat is muted")
+                    }
                 }
-            } footer: {
-                if !notificationsEnabled {
-                    Text("Notifications are off in Settings")
-                } else if !isGroup {
-                    Text("Calls still ring unless the chat is muted")
+                Section {
+                    durationRow("1 Hour", seconds: 3600)
+                    durationRow("8 Hours", seconds: 8 * 3600)
+                    durationRow("2 Days", seconds: 2 * 86400)
+                } header: {
+                    Text("Mute For")
                 }
             }
-            Section {
-                durationRow("1 Hour", seconds: 3600)
-                durationRow("8 Hours", seconds: 8 * 3600)
-                durationRow("2 Days", seconds: 2 * 86400)
-            } header: {
-                Text("Mute For")
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -178,16 +181,19 @@ struct DisappearingMessagesView: View {
     var body: some View {
         let current = store.ephemeralTimer ?? 0
         List {
-            Section {
-                ForEach(
-                    DisappearingTimer.choices.contains(current)
-                        ? DisappearingTimer.choices : DisappearingTimer.choices + [current], id: \.self
-                ) {
-                    row($0, selected: $0 == current)
+            Group {
+                Section {
+                    ForEach(
+                        DisappearingTimer.choices.contains(current)
+                            ? DisappearingTimer.choices : DisappearingTimer.choices + [current], id: \.self
+                    ) {
+                        row($0, selected: $0 == current)
+                    }
+                } footer: {
+                    Text("New messages disappear for everyone in this chat after the chosen time")
                 }
-            } footer: {
-                Text("New messages disappear for everyone in this chat after the chosen time")
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -237,10 +243,13 @@ struct EncryptionInfoView: View {
 
     var body: some View {
         List {
-            Text(details)
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(theme.list.primaryText)
-                .textSelection(.enabled)
+            Group {
+                Text(details)
+                    .font(.system(.footnote, design: .monospaced))
+                    .foregroundStyle(theme.list.primaryText)
+                    .textSelection(.enabled)
+            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

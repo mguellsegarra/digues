@@ -33,6 +33,7 @@ final class ViewportGradientUIView: UIView {
 
     private var gradientLayer: CAGradientLayer? { layer as? CAGradientLayer }
     private var uiColors: [UIColor] = []
+    private var angleDegrees: Double = 180
     private weak var host: ViewportGradientHost?
 
     override init(frame: CGRect) {
@@ -49,13 +50,14 @@ final class ViewportGradientUIView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(colors: [Color], host: ViewportGradientHost) {
+    func configure(colors: [Color], angleDegrees: Double, host: ViewportGradientHost) {
         if self.host !== host {
             self.host?.unregister(self)
             self.host = host
             host.register(self)
         }
         uiColors = colors.map { UIColor($0) }
+        self.angleDegrees = angleDegrees
         if window != nil {
             applyColors()
             updateGradient()
@@ -81,29 +83,42 @@ final class ViewportGradientUIView: UIView {
     }
 
     nonisolated static func gradientPoints(
-        localTopY: CGFloat, localBottomY: CGFloat, boundsHeight: CGFloat
+        referenceRectInLocal rect: CGRect,
+        bounds: CGRect,
+        angleDegrees: Double = 180
     ) -> (start: CGPoint, end: CGPoint) {
-        guard boundsHeight > 0, abs(localBottomY - localTopY) >= 1 else {
-            return (CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1))
+        let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: angleDegrees)
+        let r = rect.standardized
+        guard bounds.width > 0, bounds.height > 0, r.width >= 1, r.height >= 1 else {
+            return unit
         }
-        return (
-            CGPoint(x: 0.5, y: localTopY / boundsHeight),
-            CGPoint(x: 0.5, y: localBottomY / boundsHeight)
-        )
+        let refMinX = (r.minX - bounds.minX) / bounds.width
+        let refMaxX = (r.maxX - bounds.minX) / bounds.width
+        let refMinY = (r.minY - bounds.minY) / bounds.height
+        let refMaxY = (r.maxY - bounds.minY) / bounds.height
+        func map(_ p: CGPoint) -> CGPoint {
+            CGPoint(
+                x: refMinX + p.x * (refMaxX - refMinX),
+                y: refMinY + p.y * (refMaxY - refMinY)
+            )
+        }
+        return (map(unit.start), map(unit.end))
     }
 
     func updateGradient() {
         guard let gradientLayer else { return }
         let points: (start: CGPoint, end: CGPoint)
-        if let window, let ref = host?.referenceView, ref.window === window, bounds.height > 0, ref.bounds.height > 0 {
-            let localTop = convert(CGPoint(x: ref.bounds.midX, y: ref.bounds.minY), from: ref)
-            let localBottom = convert(CGPoint(x: ref.bounds.midX, y: ref.bounds.maxY), from: ref)
+        if let window, let ref = host?.referenceView, ref.window === window,
+            bounds.width > 0, bounds.height > 0, ref.bounds.width > 0, ref.bounds.height > 0
+        {
+            let referenceRectInLocal = convert(ref.bounds, from: ref)
             points = Self.gradientPoints(
-                localTopY: localTop.y - bounds.minY,
-                localBottomY: localBottom.y - bounds.minY,
-                boundsHeight: bounds.height)
+                referenceRectInLocal: referenceRectInLocal,
+                bounds: bounds,
+                angleDegrees: angleDegrees
+            )
         } else {
-            points = (CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1))
+            points = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: angleDegrees)
         }
         let changed =
             abs(gradientLayer.startPoint.x - points.start.x) > 0.0005
@@ -129,6 +144,7 @@ final class ViewportGradientUIView: UIView {
 
 private struct ViewportGradientFill: UIViewRepresentable {
     let colors: [Color]
+    let angleDegrees: Double
     let host: ViewportGradientHost
 
     func makeUIView(context: Context) -> ViewportGradientUIView {
@@ -136,11 +152,63 @@ private struct ViewportGradientFill: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ViewportGradientUIView, context: Context) {
-        uiView.configure(colors: colors, host: host)
+        uiView.configure(colors: colors, angleDegrees: angleDegrees, host: host)
     }
 
     static func dismantleUIView(_ uiView: ViewportGradientUIView, coordinator: ()) {
         uiView.detach()
+    }
+}
+
+/// Anchors a `ViewportGradientHost` to its SwiftUI container's bounds (used by chat previews).
+struct ViewportGradientReferenceView: UIViewRepresentable {
+    let host: ViewportGradientHost
+
+    func makeUIView(context: Context) -> ReferenceUIView {
+        let view = ReferenceUIView()
+        view.host = host
+        return view
+    }
+
+    func updateUIView(_ uiView: ReferenceUIView, context: Context) {
+        uiView.host = host
+        host.referenceView = uiView
+        host.updateAll()
+    }
+
+    static func dismantleUIView(_ uiView: ReferenceUIView, coordinator: ()) {
+        if uiView.host?.referenceView === uiView {
+            uiView.host?.referenceView = nil
+        }
+        uiView.host = nil
+    }
+
+    final class ReferenceUIView: UIView {
+        weak var host: ViewportGradientHost?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            host?.referenceView = self
+            host?.updateAll()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            host?.referenceView = self
+            host?.updateAll()
+        }
     }
 }
 
@@ -216,18 +284,21 @@ public struct BubbleBackground: View {
             case .outgoing:
                 let colors = theme.bubbles.outgoingFillColors
                 if colors.count > 1 {
+                    let angleDegrees = theme.bubbles.outgoingGradientAngleDegrees
                     if let viewportGradientHost {
                         shape.fill(.clear)
                             .overlay {
-                                ViewportGradientFill(colors: colors, host: viewportGradientHost)
+                                ViewportGradientFill(
+                                    colors: colors, angleDegrees: angleDegrees, host: viewportGradientHost)
                             }
                             .clipShape(shape)
                     } else {
+                        let unit = DiguesTheme.BubbleColors.gradientUnitPoints(angleDegrees: angleDegrees)
                         shape.fill(
                             LinearGradient(
                                 colors: colors,
-                                startPoint: .top,
-                                endPoint: .bottom
+                                startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
+                                endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
                             )
                         )
                     }

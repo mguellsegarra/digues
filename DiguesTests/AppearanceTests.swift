@@ -238,4 +238,65 @@ struct AppearanceTests {
         #expect(FileManager.default.fileExists(atPath: photos.appending(path: "legacy-bg.jpg").path()))
         #expect(store.photo(named: "legacy-bg.jpg") != nil)
     }
+
+    @Test func classicCustomGradientPureBlackExplicitMagentaAndBuiltInStyleWithPhotoMigrate() throws {
+        // Multi-stop Classic messageColors preserves both gradient stops.
+        let customGradient = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "accents": {},
+              "backgrounds": {"classic": {"solid": {"_0": 0}}},
+              "messageColors": {"classic": [11141120, 2236962]},
+              "chats": {}
+            }
+            """.utf8)
+        let migratedGradient = try JSONDecoder().decode(AppearanceSettings.self, from: customGradient)
+        #expect(migratedGradient.customAccentHex == 11_141_120)
+        #expect(migratedGradient.customAccentGradientBottomHex == 2_236_962)
+        #expect(migratedGradient.wallpaper == .preset(NewDesignWallpaperCatalog.pureBlackId))
+
+        // Built-in Classic style (spring) + custom photo preserves BOTH the photo and spring's green accent.
+        let springWithPhoto = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "selectedStyle": "spring",
+              "accents": {},
+              "backgrounds": {
+                "spring/classic": {"photo": {"file": "spring-photo.jpg", "blurred": false, "dimmed": false}}
+              },
+              "chats": {}
+            }
+            """.utf8)
+        let migratedSpring = try JSONDecoder().decode(AppearanceSettings.self, from: springWithPhoto)
+        #expect(migratedSpring.wallpaper == .photo(file: "spring-photo.jpg", blurred: false, dimmed: false))
+        #expect(migratedSpring.accentId == "gradient-sage")
+
+        // Explicit Digues Magenta accent over a migrated pattern wallpaper stays Magenta instead of adopting the wallpaper's accent.
+        let magentaWithPattern = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "accents": {"classic": 11088026},
+              "backgrounds": {
+                "classic": {"pattern": {"id": "botanical", "colors": [14084020, 13428458], "intensity": 0.5}}
+              },
+              "chats": {}
+            }
+            """.utf8)
+        let migratedMagenta = try JSONDecoder().decode(AppearanceSettings.self, from: magentaWithPattern)
+        #expect(migratedMagenta.accentId == "magenta")
+        #expect(migratedMagenta.wallpaper != nil)
+        #expect(migratedMagenta.resolvedAccentPair() == NewDesignThemeCatalog.defaultAccentPair)
+    }
 }

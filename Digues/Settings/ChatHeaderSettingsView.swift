@@ -35,72 +35,75 @@ struct ChatHeaderSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                ChatHeaderPreviewCard(
-                    style: settings.style,
-                    actions: settings.resolvedActions(canCall: true, canSearch: true, canMute: true)
-                )
-                .chatPreviewTheme()
-                .overlay {
-                    ConcentricRectangle()
-                        .stroke(theme.list.separator, lineWidth: hairline * 2)
-                }
-                .clipShape(ConcentricRectangle())
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-            }
-
-            Section {
-                Picker("Style", selection: styleBinding) {
-                    ForEach(ChatHeaderStyle.allCases) { style in
-                        Text(style.title).tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-            } header: {
-                Text("Style")
-            } footer: {
-                Text(settings.style.description)
-            }
-
-            if settings.style != .classic {
+            Group {
                 Section {
-                    ForEach(ChatHeaderAction.allCases) { action in
-                        let isEnabled = settings.isEnabled(action)
-                        let isLocked = !isEnabled && settings.isAtLimit
-                        Toggle(isOn: actionBinding(action)) {
-                            HStack(spacing: 12) {
-                                Image(systemName: action.symbolName)
-                                    .font(.system(size: 18, weight: .regular))
-                                    .foregroundStyle(theme.list.secondaryText)
-                                    .frame(width: 26, height: 26)
-                                    .accessibilityHidden(true)
-                                Text(action.title)
-                                    .font(DiguesTypography.listRowTitle)
-                                    .foregroundStyle(isLocked ? theme.list.secondaryText : theme.list.primaryText)
-                            }
-                        }
-                        .tint(theme.list.switchOn)
-                        .disabled(isLocked)
+                    ChatHeaderPreviewCard(
+                        style: settings.style,
+                        actions: settings.resolvedActions(canCall: true, canSearch: true, canMute: true)
+                    )
+                    .chatPreviewTheme()
+                    .overlay {
+                        ConcentricRectangle()
+                            .stroke(theme.list.separator, lineWidth: hairline * 2)
                     }
-                } header: {
-                    Text("Header Buttons")
-                } footer: {
-                    Text("Choose up to 2 buttons. Calls appear only in one-to-one chats.")
+                    .clipShape(ConcentricRectangle())
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
                 }
-            }
 
-            Section {
-                Button("Reset to Default") {
-                    let apply = { settings.reset() }
-                    if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
-                    DiguesHaptics.tap()
+                Section {
+                    Picker("Style", selection: styleBinding) {
+                        ForEach(ChatHeaderStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                } header: {
+                    Text("Style")
+                } footer: {
+                    Text(settings.style.description)
                 }
-                .font(DiguesTypography.listRowTitle)
-                .disabled(settings.isDefault)
+
+                if settings.style != .classic {
+                    Section {
+                        ForEach(ChatHeaderAction.allCases) { action in
+                            let isEnabled = settings.isEnabled(action)
+                            let isLocked = !isEnabled && settings.isAtLimit
+                            Toggle(isOn: actionBinding(action)) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: action.symbolName)
+                                        .font(.system(size: 18, weight: .regular))
+                                        .foregroundStyle(theme.list.secondaryText)
+                                        .frame(width: 26, height: 26)
+                                        .accessibilityHidden(true)
+                                    Text(action.title)
+                                        .font(DiguesTypography.listRowTitle)
+                                        .foregroundStyle(isLocked ? theme.list.secondaryText : theme.list.primaryText)
+                                }
+                            }
+                            .tint(theme.list.switchOn)
+                            .disabled(isLocked)
+                        }
+                    } header: {
+                        Text("Header Buttons")
+                    } footer: {
+                        Text("Choose up to 2 buttons. Calls appear only in one-to-one chats.")
+                    }
+                }
+
+                Section {
+                    Button("Reset to Default") {
+                        let apply = { settings.reset() }
+                        if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesHaptics.tap()
+                    }
+                    .font(DiguesTypography.listRowTitle)
+                    .disabled(settings.isDefault)
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

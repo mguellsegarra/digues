@@ -83,15 +83,18 @@ private struct ReorderProfilesSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(model.profiles.profiles) { profile in
-                        ProfileRow(profile: profile, isActive: profile.id == accountId)
-                            .deleteDisabled(true)
-                    }
-                    .onMove { source, destination in
-                        model.profiles.reorder(fromOffsets: source, toOffset: destination)
+                Group {
+                    Section {
+                        ForEach(model.profiles.profiles) { profile in
+                            ProfileRow(profile: profile, isActive: profile.id == accountId)
+                                .deleteDisabled(true)
+                        }
+                        .onMove { source, destination in
+                            model.profiles.reorder(fromOffsets: source, toOffset: destination)
+                        }
                     }
                 }
+                .listRowBackground(theme.list.blockCardBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)

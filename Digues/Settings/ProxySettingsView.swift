@@ -19,49 +19,52 @@ struct ProxySettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                Toggle(isOn: Binding(get: { enabled ?? false }, set: setEnabled)) {
-                    Text("Use Proxy").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                }
-                .tint(theme.list.switchOn)
-                .disabled(enabled == nil || proxies?.isEmpty != false)
-            } footer: {
-                Text("A proxy helps when your network blocks your relay. It sees which relay you use, not your messages")
-            }
-            if let proxies, !proxies.isEmpty {
+            Group {
                 Section {
-                    ForEach(proxies, id: \.self) { url in
-                        Button {
-                            select(url)
-                        } label: {
-                            ProxyRow(url: url, inUse: url == proxies.first && enabled == true)
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = url }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("Share", systemImage: "square.and.arrow.up") { sharing = SharedProxy(url: url) }
-                                .tint(.green)
-                        }
-                        .contextMenu {
-                            Button("Share", systemImage: "square.and.arrow.up") { sharing = SharedProxy(url: url) }
-                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = url }
-                        }
+                    Toggle(isOn: Binding(get: { enabled ?? false }, set: setEnabled)) {
+                        Text("Use Proxy").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                     }
-                } header: {
-                    Text("Proxies")
+                    .tint(theme.list.switchOn)
+                    .disabled(enabled == nil || proxies?.isEmpty != false)
+                } footer: {
+                    Text("A proxy helps when your network blocks your relay. It sees which relay you use, not your messages")
+                }
+                if let proxies, !proxies.isEmpty {
+                    Section {
+                        ForEach(proxies, id: \.self) { url in
+                            Button {
+                                select(url)
+                            } label: {
+                                ProxyRow(url: url, inUse: url == proxies.first && enabled == true)
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                Button("Delete", systemImage: "trash", role: .destructive) { deleting = url }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Share", systemImage: "square.and.arrow.up") { sharing = SharedProxy(url: url) }
+                                    .tint(.green)
+                            }
+                            .contextMenu {
+                                Button("Share", systemImage: "square.and.arrow.up") { sharing = SharedProxy(url: url) }
+                                Button("Delete", systemImage: "trash", role: .destructive) { deleting = url }
+                            }
+                        }
+                    } header: {
+                        Text("Proxies")
+                    }
+                }
+                Section {
+                    Button {
+                        newURL = ""
+                        adding = true
+                    } label: {
+                        Label("Add Proxy", systemImage: "plus").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                    }
+                    .disabled(proxies == nil)
                 }
             }
-            Section {
-                Button {
-                    newURL = ""
-                    adding = true
-                } label: {
-                    Label("Add Proxy", systemImage: "plus").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
-                }
-                .disabled(proxies == nil)
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

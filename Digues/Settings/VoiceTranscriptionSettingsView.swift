@@ -31,200 +31,203 @@ struct VoiceTranscriptionSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                engineRow(
-                    .onDevice,
-                    title: "This Device",
-                    detail: "Audio stays on this device"
-                )
-                engineRow(
-                    .customServer,
-                    title: "Custom Server",
-                    detail: "OpenAI-compatible /v1/audio/transcriptions"
-                )
-            } header: {
-                Text("Transcribe On")
-            } footer: {
-                Text("Used for the Transcribe button on voice messages and for dictation.")
-            }
-
-            Section {
-                Picker(selection: $settings.language) {
-                    Text("Automatic").tag("")
-                    ForEach(TranscriptionSettings.languages, id: \.code) { item in
-                        Text(verbatim: item.name).tag(item.code)
-                    }
-                } label: {
-                    Text("Language")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
-                }
-            }
-
-            if settings.engine == .customServer {
+            Group {
                 Section {
-                    HStack(spacing: 12) {
-                        Text("URL")
+                    engineRow(
+                        .onDevice,
+                        title: "This Device",
+                        detail: "Audio stays on this device"
+                    )
+                    engineRow(
+                        .customServer,
+                        title: "Custom Server",
+                        detail: "OpenAI-compatible /v1/audio/transcriptions"
+                    )
+                } header: {
+                    Text("Transcribe On")
+                } footer: {
+                    Text("Used for the Transcribe button on voice messages and for dictation.")
+                }
+
+                Section {
+                    Picker(selection: $settings.language) {
+                        Text("Automatic").tag("")
+                        ForEach(TranscriptionSettings.languages, id: \.code) { item in
+                            Text(verbatim: item.name).tag(item.code)
+                        }
+                    } label: {
+                        Text("Language")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
-                            .layoutPriority(1)
-                        TextField(text: $settings.serverURL, prompt: Text(verbatim: "https://host/v1")) {
+                    }
+                }
+
+                if settings.engine == .customServer {
+                    Section {
+                        HStack(spacing: 12) {
                             Text("URL")
-                        }
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .submitLabel(.done)
-                        .focused($focusedField, equals: .url)
-                        .onSubmit { focusedField = nil }
-                        .font(DiguesTypography.listRowDetail)
-                    }
-                    HStack(spacing: 12) {
-                        Text("Model")
-                            .font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.list.primaryText)
-                            .layoutPriority(1)
-                        TextField(text: $settings.model, prompt: Text(verbatim: TranscriptionSettings.defaultModel)) {
-                            Text("Model")
-                        }
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($focusedField, equals: .model)
-                        .onSubmit { focusedField = nil }
-                        .font(DiguesTypography.listRowDetail)
-                    }
-                    HStack(spacing: 12) {
-                        Text("API Key")
-                            .font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.list.primaryText)
-                            .layoutPriority(1)
-                        SecureField(text: $apiKey, prompt: Text("Token")) {
-                            Text("API Key")
-                        }
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($focusedField, equals: .apiKey)
-                        .onSubmit { focusedField = nil }
-                        .font(DiguesTypography.listRowDetail)
-                        .onChange(of: apiKey) { _, newValue in
-                            // Programmatic sync when the URL changes matches settings.apiKey() and must not wipe the Keychain.
-                            if newValue != settings.apiKey() {
-                                settings.setAPIKey(newValue)
-                            }
-                        }
-                    }
-                    Button {
-                        focusedField = nil
-                        runConnectionTest()
-                    } label: {
-                        HStack {
-                            Text("Test Connection")
                                 .font(DiguesTypography.listRowTitle)
-                                .foregroundStyle(theme.accent)
-                            Spacer()
-                            switch testState {
-                            case .idle:
-                                EmptyView()
-                            case .running:
-                                ProgressView().controlSize(.small)
-                            case .ok(let ms):
-                                Text("Connected (\(ms) ms)")
-                                    .font(DiguesTypography.listRowDetail)
-                                    .foregroundStyle(.green)
-                            case .failed:
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.red)
-                                    .accessibilityLabel("Connection failed")
+                                .foregroundStyle(theme.list.primaryText)
+                                .layoutPriority(1)
+                            TextField(text: $settings.serverURL, prompt: Text(verbatim: "https://host/v1")) {
+                                Text("URL")
+                            }
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .submitLabel(.done)
+                            .focused($focusedField, equals: .url)
+                            .onSubmit { focusedField = nil }
+                            .font(DiguesTypography.listRowDetail)
+                        }
+                        HStack(spacing: 12) {
+                            Text("Model")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                                .layoutPriority(1)
+                            TextField(text: $settings.model, prompt: Text(verbatim: TranscriptionSettings.defaultModel)) {
+                                Text("Model")
+                            }
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .focused($focusedField, equals: .model)
+                            .onSubmit { focusedField = nil }
+                            .font(DiguesTypography.listRowDetail)
+                        }
+                        HStack(spacing: 12) {
+                            Text("API Key")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                                .layoutPriority(1)
+                            SecureField(text: $apiKey, prompt: Text("Token")) {
+                                Text("API Key")
+                            }
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .focused($focusedField, equals: .apiKey)
+                            .onSubmit { focusedField = nil }
+                            .font(DiguesTypography.listRowDetail)
+                            .onChange(of: apiKey) { _, newValue in
+                                // Programmatic sync when the URL changes matches settings.apiKey() and must not wipe the Keychain.
+                                if newValue != settings.apiKey() {
+                                    settings.setAPIKey(newValue)
+                                }
                             }
                         }
-                    }
-                    .disabled(testState == .running || !hasValidServerURL)
-                    Button {
-                        focusedField = nil
-                        scanningQR = true
-                    } label: {
-                        Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
-                            .font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.accent)
-                    }
-                    if hasValidServerURL {
                         Button {
                             focusedField = nil
-                            sharingQR = true
+                            runConnectionTest()
                         } label: {
-                            Label("Share Server QR Code", systemImage: "qrcode")
+                            HStack {
+                                Text("Test Connection")
+                                    .font(DiguesTypography.listRowTitle)
+                                    .foregroundStyle(theme.accent)
+                                Spacer()
+                                switch testState {
+                                case .idle:
+                                    EmptyView()
+                                case .running:
+                                    ProgressView().controlSize(.small)
+                                case .ok(let ms):
+                                    Text("Connected (\(ms) ms)")
+                                        .font(DiguesTypography.listRowDetail)
+                                        .foregroundStyle(.green)
+                                case .failed:
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.red)
+                                        .accessibilityLabel("Connection failed")
+                                }
+                            }
+                        }
+                        .disabled(testState == .running || !hasValidServerURL)
+                        Button {
+                            focusedField = nil
+                            scanningQR = true
+                        } label: {
+                            Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
                                 .font(DiguesTypography.listRowTitle)
                                 .foregroundStyle(theme.accent)
                         }
-                    }
-                } header: {
-                    Text("Server")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if TranscriptionSettings.isPlainHTTP(settings.serverURL) {
-                            Text(TranscriptionSettings.plainHTTPWarning).foregroundStyle(.orange)
+                        if hasValidServerURL {
+                            Button {
+                                focusedField = nil
+                                sharingQR = true
+                            } label: {
+                                Label("Share Server QR Code", systemImage: "qrcode")
+                                    .font(DiguesTypography.listRowTitle)
+                                    .foregroundStyle(theme.accent)
+                            }
                         }
-                        if case .failed(let message) = testState {
-                            Text(message).foregroundStyle(.red)
-                        } else {
-                            Text("API keys stay in the Keychain on this device.")
+                    } header: {
+                        Text("Server")
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if TranscriptionSettings.isPlainHTTP(settings.serverURL) {
+                                Text(TranscriptionSettings.plainHTTPWarning).foregroundStyle(.orange)
+                            }
+                            if case .failed(let message) = testState {
+                                Text(message).foregroundStyle(.red)
+                            } else {
+                                Text("API keys stay in the Keychain on this device.")
+                            }
+                        }
+                    }
+
+                    Section {
+                        Toggle(isOn: $settings.ttsOnServer) {
+                            Text("Read Messages on Server")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                        }
+                        .tint(theme.list.switchOn)
+                    } header: {
+                        Text("Read Aloud")
+                    } footer: {
+                        Text("Uses your server for Speak, with automatic language detection.")
+                    }
+                } else {
+                    Section {
+                        Button {
+                            focusedField = nil
+                            scanningQR = true
+                        } label: {
+                            Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.accent)
                         }
                     }
                 }
 
                 Section {
-                    Toggle(isOn: $settings.ttsOnServer) {
-                        Text("Read Messages on Server")
+                    Toggle(isOn: $settings.dictationEnabled.animation()) {
+                        Text("Voice Dictation")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
                     }
                     .tint(theme.list.switchOn)
                 } header: {
-                    Text("Read Aloud")
+                    Text("Dictation")
                 } footer: {
-                    Text("Uses your server for Speak, with automatic language detection.")
+                    Text("Adds a dictation button to the message bar.")
                 }
-            } else {
-                Section {
-                    Button {
-                        focusedField = nil
-                        scanningQR = true
-                    } label: {
-                        Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
-                            .font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.accent)
+
+                if settings.dictationEnabled {
+                    Section {
+                        styleRow(.original, title: "Original")
+                        styleRow(.casual, title: "Casual")
+                    } header: {
+                        Text("Dictation Style")
+                    } footer: {
+                        Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
                     }
                 }
             }
-
-            Section {
-                Toggle(isOn: $settings.dictationEnabled.animation()) {
-                    Text("Voice Dictation")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
-                }
-                .tint(theme.list.switchOn)
-            } header: {
-                Text("Dictation")
-            } footer: {
-                Text("Adds a dictation button to the message bar.")
-            }
-
-            if settings.dictationEnabled {
-                Section {
-                    styleRow(.original, title: "Original")
-                    styleRow(.casual, title: "Casual")
-                } header: {
-                    Text("Dictation Style")
-                } footer: {
-                    Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
-                }
-            }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollDismissesKeyboard(.interactively)

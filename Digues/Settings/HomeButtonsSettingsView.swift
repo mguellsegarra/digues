@@ -43,44 +43,47 @@ struct HomeButtonsSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                HomeButtonsPreviewCard(top: store.top, bottom: store.bottom)
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-            }
-
-            Section {
-                Picker("Top", selection: topBinding) {
-                    ForEach(HomeButtonAction.allCases) { action in
-                        Label(action.title, systemImage: action.pickerSymbolName).tag(action)
-                    }
+            Group {
+                Section {
+                    HomeButtonsPreviewCard(top: store.top, bottom: store.bottom)
+                        .overlay {
+                            ConcentricRectangle()
+                                .stroke(theme.list.separator, lineWidth: hairline * 2)
+                        }
+                        .clipShape(ConcentricRectangle())
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
                 }
-                .font(DiguesTypography.listRowTitle)
-                .tint(theme.list.secondaryText)
 
-                Picker("Bottom", selection: bottomBinding) {
-                    ForEach(HomeButtonAction.allCases) { action in
-                        Label(action.title, systemImage: action.pickerSymbolName).tag(action)
+                Section {
+                    Picker("Top", selection: topBinding) {
+                        ForEach(HomeButtonAction.allCases) { action in
+                            Label(action.title, systemImage: action.pickerSymbolName).tag(action)
+                        }
                     }
-                }
-                .font(DiguesTypography.listRowTitle)
-                .tint(theme.list.secondaryText)
-            }
+                    .font(DiguesTypography.listRowTitle)
+                    .tint(theme.list.secondaryText)
 
-            Section {
-                Button("Reset to Default") {
-                    let apply = { store.reset() }
-                    if shouldReduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
-                    DiguesHaptics.tap()
+                    Picker("Bottom", selection: bottomBinding) {
+                        ForEach(HomeButtonAction.allCases) { action in
+                            Label(action.title, systemImage: action.pickerSymbolName).tag(action)
+                        }
+                    }
+                    .font(DiguesTypography.listRowTitle)
+                    .tint(theme.list.secondaryText)
                 }
-                .font(DiguesTypography.listRowTitle)
-                .disabled(store.isDefault)
+
+                Section {
+                    Button("Reset to Default") {
+                        let apply = { store.reset() }
+                        if shouldReduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesHaptics.tap()
+                    }
+                    .font(DiguesTypography.listRowTitle)
+                    .disabled(store.isDefault)
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

@@ -4,6 +4,7 @@ import SwiftUI
 struct NewDesignWallpaperPreset: Identifiable, Sendable {
     enum Style: String, Hashable, Sendable {
         case none
+        case pureBlack
         case grainGradient
         case smoothGradient
         case solidTint
@@ -42,6 +43,7 @@ struct NewDesignWallpaperPreset: Identifiable, Sendable {
 
 enum NewDesignWallpaperCatalog {
     static let noneId = "none"
+    static let pureBlackId = "pure-black"
     static let themeGrainId = "theme-grain"
     static let themeSmoothId = "theme-smooth"
     static let themeSolidId = "theme-solid"
@@ -50,10 +52,11 @@ enum NewDesignWallpaperCatalog {
     nonisolated static let darkPhotoWorstCaseBubbleHex: UInt32 = 0x3A3A3D
 
     static let all: [NewDesignWallpaperPreset] = [
-        .init(id: noneId, name: "None", isAdaptive: true, style: .none),
+        .init(id: noneId, name: "Default", isAdaptive: true, style: .none),
         .init(id: themeGrainId, name: "Grain", isAdaptive: true, style: .grainGradient),
         .init(id: themeSmoothId, name: "Smooth", isAdaptive: true, style: .smoothGradient),
         .init(id: themeSolidId, name: "Solid", isAdaptive: true, style: .solidTint),
+        .init(id: pureBlackId, name: "Pure Black", isAdaptive: true, style: .pureBlack),
         .init(
             id: "plum-dust", name: "Plum", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF0E8F9, 0xDFD0F0], darkColors: [0x281D36, 0x16101F],
@@ -151,7 +154,7 @@ enum NewDesignWallpaperCatalog {
     }
 
     static func defaultWallpaperId(for flavour: NewDesignThemeFlavour) -> String {
-        themeGrainId
+        noneId
     }
 
     static func palette(
@@ -160,7 +163,7 @@ enum NewDesignWallpaperCatalog {
         accentDeep: UInt32? = nil
     ) -> DiguesTheme.WallpaperPalette {
         let resolvedId = canonicalId(id ?? defaultWallpaperId(for: flavour))
-        let chosen = preset(id: resolvedId) ?? byId[themeGrainId]!
+        let chosen = preset(id: resolvedId) ?? byId[noneId]!
         return palette(for: chosen, flavour: flavour, accentDeep: accentDeep)
     }
 
@@ -179,7 +182,10 @@ enum NewDesignWallpaperCatalog {
         )
         switch preset.style {
         case .none:
-            let color = Color(hex: flavour.isDark ? 0x000000 : p.canvas)
+            let color = Color(hex: p.canvas)
+            return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
+        case .pureBlack:
+            let color = Color(hex: 0x000000)
             return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
         case .grainGradient:
             let colors: [UInt32]

@@ -162,11 +162,7 @@ final class ModernFilterBar: UIView {
     private func applyProgressAppearance(scrollIntoView: Bool) {
         let activeBackground = UIColor(currentTheme.list.primaryText).resolvedColor(with: traitCollection)
         let activeText = UIColor(currentTheme.chatList.background).resolvedColor(with: traitCollection)
-        let inactiveBackground =
-            (currentTheme.isDark
-            ? UIColor(currentTheme.list.blockCardBackground)
-            : UIColor(currentTheme.list.blocksBackground))
-            .resolvedColor(with: traitCollection)
+        let inactiveBackground = UIColor(currentTheme.list.blockCardBackground).resolvedColor(with: traitCollection)
         let inactiveText = UIColor(currentTheme.chatList.previewText).resolvedColor(with: traitCollection)
 
         activeLensView.backgroundColor = activeBackground

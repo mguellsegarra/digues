@@ -14,7 +14,9 @@ struct NewDesignThemeTests {
         #expect(NewDesignThemeCatalog.defaultAccentOption.id == "magenta")
         #expect(NewDesignThemeCatalog.defaultAccentPair.deep == 0xA9309A)
         #expect(NewDesignThemeCatalog.defaultAccentPair.bright == 0xE070CE)
-        #expect(NewDesignWallpaperCatalog.all.count == 14)
+        #expect(NewDesignWallpaperCatalog.all.count == 15)
+        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .light) == NewDesignWallpaperCatalog.noneId)
+        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .dark) == NewDesignWallpaperCatalog.noneId)
         #expect(NewDesignMode.allCases == [.system, .light, .dark])
     }
 
@@ -34,11 +36,12 @@ struct NewDesignThemeTests {
         #expect(NewDesignThemeCatalog.wcagContrastRatio(p.primaryText, p.surface) >= 4.5)
 
         let plain = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: flavour)
+        let pureBlack = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.pureBlackId, flavour: flavour)
         let grain = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.themeGrainId, flavour: flavour)
         let synthwave = NewDesignWallpaperCatalog.palette(forId: "synthwave-dusk", flavour: flavour)
 
         for option in NewDesignThemeCatalog.accents {
-            for wallpaper in [plain, grain, synthwave] {
+            for wallpaper in [plain, pureBlack, grain, synthwave] {
                 let theme = flavour.theme(accentPair: option.pair, wallpaper: wallpaper)
                 let expectedStops = option.gradientBottom == nil ? 1 : 2
                 #expect(theme.bubbles.outgoingFillColors.count == expectedStops)
@@ -97,11 +100,12 @@ struct NewDesignThemeTests {
                 "synthwave-dusk", "rose-dust", "terracotta-dust", "warm-sand", "ochre-dust",
             ])
 
-        // Picking a theme sets both wallpaper and paired accent; pill selection follows the active accent.
+        // Picking a theme sets its paired accent and resets the chat wallpaper to Default; pill selection follows the accent.
         settings.selectAccent(teal)
         #expect(settings.selectedThemeId == nil)
         settings.selectTheme("ocean-mist")
-        #expect(settings.accentId == nil)
+        #expect(settings.accentId == "gradient-ocean")
+        #expect(settings.wallpaper == nil)
         #expect(settings.customAccentHex == nil)
         #expect(settings.effectiveAccentId == "gradient-ocean")
         #expect(settings.selectedThemeId == "ocean-mist")
@@ -118,10 +122,18 @@ struct NewDesignThemeTests {
         #expect(settings.accentId == magenta.id)
         #expect(settings.selectedThemeId == AppearanceSettings.defaultThemeId)
 
-        // Dark mode None wallpaper is pure black (#000000) and keeps standard dark incoming bubbles.
-        let darkNone = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .dark)
-        #expect(darkNone.baseBackground.rgbHex == 0x000000)
-        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkNone, flavour: .dark) == nil)
+        // Dark mode Default wallpaper matches the dark canvas (#141414) used by Chat List & Settings,
+        // while Pure Black is #000000; both keep standard dark incoming bubbles.
+        let darkDefault = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .dark)
+        #expect(darkDefault.baseBackground.rgbHex == NewDesignThemeFlavour.dark.palette.canvas)
+        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkDefault, flavour: .dark) == nil)
+        let darkPureBlack = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.pureBlackId, flavour: .dark)
+        #expect(darkPureBlack.baseBackground.rgbHex == 0x000000)
+        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkPureBlack, flavour: .dark) == nil)
+        let lightDefault = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .light)
+        #expect(lightDefault.baseBackground.rgbHex == NewDesignThemeFlavour.light.palette.canvas)
+        let lightPureBlack = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.pureBlackId, flavour: .light)
+        #expect(lightPureBlack.baseBackground.rgbHex == 0x000000)
 
         // Per-chat theme matching and wallpaper-only selection.
         var chatStyle = NewDesignChatStyle()
@@ -134,11 +146,13 @@ struct NewDesignThemeTests {
 
     @Test func customGradientRoundTripsMeetsContrastAndClearsOnSolidOrPreset() throws {
         var settings = AppearanceSettings()
-        settings.selectCustomAccent(0xFFFF00, gradientBottom: 0x0000FF)
+        settings.selectCustomAccent(0xFFFF00, gradientBottom: 0x0000FF, gradientAngleDegrees: 195)
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(AppearanceSettings.self, from: data)
         #expect(decoded.customAccentHex == 0xFFFF00)
         #expect(decoded.customAccentGradientBottomHex == 0x0000FF)
+        #expect(decoded.customAccentGradientAngleDegrees == 195)
+        #expect(decoded.resolvedAccentPair().gradientAngleDegrees == 195)
 
         // Extreme stops (yellow, white, black, pure blue) always clear WCAG white-text contrast.
         for (top, bottom) in [(0xFFFF00 as UInt32, 0x0000FF as UInt32), (0xFFFFFF, 0x000000)] {
@@ -147,37 +161,55 @@ struct NewDesignThemeTests {
             #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, pair.gradientBottom!) >= 5.6)
         }
 
-        // Chat inherits both stops when picking a preset wallpaper.
+        // Chat inherits stops and angle when picking a preset wallpaper.
         var chatStyle = NewDesignChatStyle()
         chatStyle.selectWallpaperOnly(
             .preset("ocean-mist"),
             fallbackAccentId: nil,
             fallbackCustomHex: settings.customAccentHex,
-            fallbackCustomBottomHex: settings.customAccentGradientBottomHex
+            fallbackCustomBottomHex: settings.customAccentGradientBottomHex,
+            fallbackCustomAngleDegrees: settings.customAccentGradientAngleDegrees
         )
         #expect(chatStyle.customAccentHex == 0xFFFF00)
         #expect(chatStyle.customAccentGradientBottomHex == 0x0000FF)
+        #expect(chatStyle.customAccentGradientAngleDegrees == 195)
 
-        // Switching to a custom solid or built-in preset clears the bottom stop.
+        // Switching to a custom solid or built-in preset clears the bottom stop and angle.
         settings.selectCustomAccent(0x2459D6, gradientBottom: nil)
         #expect(settings.customAccentGradientBottomHex == nil)
-        settings.selectCustomAccent(0x2459D6, gradientBottom: 0x9932C8)
+        #expect(settings.customAccentGradientAngleDegrees == nil)
+        settings.selectCustomAccent(0x2459D6, gradientBottom: 0x9932C8, gradientAngleDegrees: 165)
         settings.selectAccent(NewDesignThemeCatalog.accentOption(id: "teal")!)
         #expect(settings.customAccentHex == nil)
         #expect(settings.customAccentGradientBottomHex == nil)
+        #expect(settings.customAccentGradientAngleDegrees == nil)
     }
 
-    @Test func verticalViewportGradientPointsMapBubblesCleanlyAcrossScreen() {
-        let topBubble = ViewportGradientUIView.gradientPoints(localTopY: -120, localBottomY: 732, boundsHeight: 40)
-        let bottomBubble = ViewportGradientUIView.gradientPoints(localTopY: -640, localBottomY: 212, boundsHeight: 40)
-        #expect(topBubble.start.x == 0.5)
-        #expect(topBubble.end.x == 0.5)
+    @Test func viewportGradientPointsMapVerticalAndAngledBubblesCleanlyAcrossScreen() {
+        let bubbleBounds = CGRect(x: 0, y: 0, width: 160, height: 40)
+        let topViewport = CGRect(x: -214, y: -120, width: 390, height: 852)
+        let bottomViewport = CGRect(x: -214, y: -640, width: 390, height: 852)
+
+        let topBubble = ViewportGradientUIView.gradientPoints(
+            referenceRectInLocal: topViewport, bounds: bubbleBounds, angleDegrees: 180)
+        let bottomBubble = ViewportGradientUIView.gradientPoints(
+            referenceRectInLocal: bottomViewport, bounds: bubbleBounds, angleDegrees: 180)
+        #expect(abs(topBubble.start.x - topBubble.end.x) < 0.0001)
         #expect(bottomBubble.start.y < topBubble.start.y)
         #expect(bottomBubble.end.y < topBubble.end.y)
 
-        let zero = ViewportGradientUIView.gradientPoints(localTopY: 0, localBottomY: 0, boundsHeight: 0)
-        #expect(zero.start == CGPoint(x: 0.5, y: 0))
-        #expect(zero.end == CGPoint(x: 0.5, y: 1))
+        // Angled gradients tilt horizontally across the viewport rather than staying purely vertical.
+        let tiltedRight = ViewportGradientUIView.gradientPoints(
+            referenceRectInLocal: topViewport, bounds: bubbleBounds, angleDegrees: 192)
+        let tiltedLeft = ViewportGradientUIView.gradientPoints(
+            referenceRectInLocal: topViewport, bounds: bubbleBounds, angleDegrees: 168)
+        #expect(tiltedRight.start.x > tiltedRight.end.x)
+        #expect(tiltedLeft.start.x < tiltedLeft.end.x)
+
+        let zero = ViewportGradientUIView.gradientPoints(
+            referenceRectInLocal: .zero, bounds: .zero, angleDegrees: 180)
+        #expect(abs(zero.start.x - 0.5) < 0.0001 && abs(zero.start.y - 0) < 0.0001)
+        #expect(abs(zero.end.x - 0.5) < 0.0001 && abs(zero.end.y - 1) < 0.0001)
     }
 
     @Test func earlierNewDesignSchemasMigrateCleanly() throws {
@@ -223,6 +255,28 @@ struct NewDesignThemeTests {
         #expect(decodedEarly.chatStyles["1:6"]?.accentId == "gradient-ocean")
         #expect(decodedEarly.chatStyles["1:6"]?.wallpaper == .plain)
         #expect(decodedEarly.chatStyles["1:9"]?.accentId == "rose")
+
+        // Earlier New Design custom gradient + pureBlack without wallpaper preserves both gradient stops and Pure Black.
+        let earlierGradientJSON = Data(
+            """
+            {
+              "designMode": "modern",
+              "newDesign": {
+                "mode": "dark",
+                "pureBlack": true,
+                "chatColor": {"type": "custom", "id": "g1"}
+              },
+              "newDesignCustomColors": [
+                {"id": "g1", "setting": {"gradient": {"color1": 11023062, "color2": 4929720, "angleRadians": 3.141592653589793}}, "createdAt": 1}
+              ]
+            }
+            """.utf8)
+        let migratedGradient = try JSONDecoder().decode(AppearanceSettings.self, from: earlierGradientJSON)
+        #expect(migratedGradient.mode == .dark)
+        #expect(migratedGradient.wallpaper == .preset(NewDesignWallpaperCatalog.pureBlackId))
+        #expect(migratedGradient.customAccentHex == 11_023_062)
+        #expect(migratedGradient.customAccentGradientBottomHex == 4_929_720)
+        #expect(migratedGradient.customAccentGradientAngleDegrees == 180)
     }
 
     @Test @MainActor func globalAndChatPhotoPersistenceAndPruning() async throws {

@@ -39,88 +39,91 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         List {
-            if deniedInSystem {
-                Section {
-                    Button(action: openSystemSettings) {
-                        SettingsRowText(
-                            "Notifications Are Off", detail: "Allow them in iOS Settings to get alerts for new messages",
-                            titleColor: theme.list.destructive)
+            Group {
+                if deniedInSystem {
+                    Section {
+                        Button(action: openSystemSettings) {
+                            SettingsRowText(
+                                "Notifications Are Off", detail: "Allow them in iOS Settings to get alerts for new messages",
+                                titleColor: theme.list.destructive)
+                        }
                     }
                 }
-            }
-            if pushRelayState != .notNeeded {
-                Section {
-                    Button {
-                        showPushRelaySheet = true
-                    } label: {
-                        SettingsRowText(
-                            "Add chat.digues.me for Notifications",
-                            detail: "Needed to receive push alerts on this iPhone",
-                            titleColor: theme.accent)
+                if pushRelayState != .notNeeded {
+                    Section {
+                        Button {
+                            showPushRelaySheet = true
+                        } label: {
+                            SettingsRowText(
+                                "Add chat.digues.me for Notifications",
+                                detail: "Needed to receive push alerts on this iPhone",
+                                titleColor: theme.accent)
+                        }
                     }
                 }
-            }
-            Section {
-                Toggle(isOn: $enabled.animation()) {
-                    Text("Show Notifications").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                Section {
+                    Toggle(isOn: $enabled.animation()) {
+                        Text("Show Notifications").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                    }
+                    .tint(theme.list.switchOn)
+                }
+                Section {
+                    Toggle(isOn: $showsPreview) {
+                        SettingsRowText("Show Preview", detail: "Sender and message text")
+                    }
+                    .disabled(!enabled)
+                    Toggle(isOn: $playsSound) {
+                        Text("Sound").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                    }
+                    .disabled(!enabled)
+                    Toggle(isOn: $showsBadge) {
+                        SettingsRowText("Badge", detail: "Unread count on the app icon")
+                    }
+                    .disabled(!enabled)
+                } header: {
+                    Text("Messages")
                 }
                 .tint(theme.list.switchOn)
-            }
-            Section {
-                Toggle(isOn: $showsPreview) {
-                    SettingsRowText("Show Preview", detail: "Sender and message text")
-                }
-                .disabled(!enabled)
-                Toggle(isOn: $playsSound) {
-                    Text("Sound").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                }
-                .disabled(!enabled)
-                Toggle(isOn: $showsBadge) {
-                    SettingsRowText("Badge", detail: "Unread count on the app icon")
-                }
-                .disabled(!enabled)
-            } header: {
-                Text("Messages")
-            }
-            .tint(theme.list.switchOn)
-            Section {
-                ProfileConfigToggle(client: client, accountId: accountId, key: "ui.mute_mentions_if_muted", inverted: true) {
-                    SettingsRowText(
-                        "Replies and Mentions in Muted Groups", detail: "Notify when someone replies to or mentions you")
-                }
-                .disabled(!enabled)
-            } header: {
-                Text("Groups")
-            }
-            Section {
-                Picker(selection: Binding(get: { whoCanCall ?? 1 }, set: saveWhoCanCall)) {
-                    Text("Everybody").tag(0)
-                    Text("My Contacts").tag(1)
-                    Text("Nobody").tag(2)
-                } label: {
-                    Text("Who Can Call Me").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                }
-                .disabled(whoCanCall == nil)
-            } header: {
-                Text("Calls")
-            } footer: {
-                Text("Everybody includes people whose chat you haven't accepted yet")
-            }
-            Section {
-                Button(action: openSystemSettings) {
-                    HStack {
-                        Text("iOS Notification Settings").font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.list.primaryText)
-                        Spacer()
-                        Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
+                Section {
+                    ProfileConfigToggle(client: client, accountId: accountId, key: "ui.mute_mentions_if_muted", inverted: true) {
+                        SettingsRowText(
+                            "Replies and Mentions in Muted Groups", detail: "Notify when someone replies to or mentions you")
                     }
-                    .contentShape(Rectangle())
+                    .disabled(!enabled)
+                } header: {
+                    Text("Groups")
                 }
-                .buttonStyle(.plain)
-            } footer: {
-                Text("Banners, Lock Screen and Focus are set in iOS Settings")
+                Section {
+                    Picker(selection: Binding(get: { whoCanCall ?? 1 }, set: saveWhoCanCall)) {
+                        Text("Everybody").tag(0)
+                        Text("My Contacts").tag(1)
+                        Text("Nobody").tag(2)
+                    } label: {
+                        Text("Who Can Call Me").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                    }
+                    .disabled(whoCanCall == nil)
+                } header: {
+                    Text("Calls")
+                } footer: {
+                    Text("Everybody includes people whose chat you haven't accepted yet")
+                }
+                Section {
+                    Button(action: openSystemSettings) {
+                        HStack {
+                            Text("iOS Notification Settings").font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                            Spacer()
+                            Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("Banners, Lock Screen and Focus are set in iOS Settings")
+                }
             }
+            .listRowBackground(theme.list.blockCardBackground)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
