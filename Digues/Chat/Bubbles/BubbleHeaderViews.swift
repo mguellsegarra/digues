@@ -32,11 +32,11 @@ struct ReplyQuoteView: View {
         let stripeColor: Color =
             isOutgoing
             ? Color.white.opacity(0.80)
-            : (theme.isDark ? Color.white.opacity(0.48) : Color.white)
+            : (theme.isDark ? Color.white.opacity(0.48) : accent)
         let fillColor: Color =
             isOutgoing
             ? Color.white.opacity(theme.isDark ? 0.48 : 0.60)
-            : (theme.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.65))
+            : (theme.isDark ? Color.white.opacity(0.16) : accent.opacity(0.12))
         let authorColor: Color = isOutgoing ? Color.black.opacity(0.92) : theme.bubbles.incomingText
         let snippetColor: Color = isOutgoing ? Color.black.opacity(0.86) : theme.bubbles.incomingText.opacity(0.92)
 

@@ -88,12 +88,20 @@ public struct ChatWallpaperView: View {
     private func gradientLayer(palette: DiguesTheme.WallpaperPalette) -> some View {
         if palette.patternId == NewDesignWallpaperCatalog.grainPatternId {
             let colors = palette.meshColors.isEmpty ? [palette.baseBackground] : palette.meshColors
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-                .overlay {
+            Group {
+                if colors.count >= 4 {
+                    meshLayer(colors: colors)
+                } else {
+                    LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .overlay {
+                if palette.patternIntensity > 0 {
                     Image(uiImage: Self.grainTile)
                         .resizable(resizingMode: .tile)
                         .opacity(palette.patternIntensity)
                 }
+            }
         } else if palette.meshColors.count == 2 && palette.patternId.isEmpty {
             LinearGradient(colors: palette.meshColors, startPoint: .top, endPoint: .bottom)
         } else {
@@ -152,8 +160,8 @@ public struct ChatWallpaperView: View {
         else {
             return UIImage()
         }
-        // @1.5x scale keeps tactile mineral grain perceptible on @3x OLEDs without aliasing.
-        return UIImage(cgImage: cgImage, scale: 1.5, orientation: .up)
+        // @3x native pixel scale avoids chunky blotches on Light canvases while keeping fine mineral grain on OLEDs.
+        return UIImage(cgImage: cgImage, scale: 3.0, orientation: .up)
     }
 
     private func meshLayer(colors: [Color]) -> some View {

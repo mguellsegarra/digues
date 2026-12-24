@@ -13,8 +13,8 @@ struct NewDesignThemeTests {
         #expect(NewDesignThemeCatalog.defaultAccentPair.deep == 0xA9309A)
         #expect(NewDesignThemeCatalog.defaultAccentPair.bright == 0xE070CE)
         #expect(NewDesignWallpaperCatalog.all.count == 14)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .light) == NewDesignWallpaperCatalog.noneId)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .dark) == NewDesignWallpaperCatalog.noneId)
+        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .light) == NewDesignWallpaperCatalog.themeGrainId)
+        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .dark) == NewDesignWallpaperCatalog.themeGrainId)
         #expect(NewDesignMode.allCases == [.system, .light, .dark])
     }
 
@@ -120,17 +120,23 @@ struct NewDesignThemeTests {
         #expect(settings.accentId == magenta.id)
         #expect(settings.selectedThemeId == AppearanceSettings.defaultThemeId)
 
-        // Dark mode uses pure black (#000000) for the entire app canvas and Default chat wallpaper;
-        // Light mode stays #FFFFFF everywhere.
-        let darkDefault = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .dark)
-        #expect(darkDefault.baseBackground.rgbHex == 0x000000)
-        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkDefault, flavour: .dark) == nil)
-        let lightDefault = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .light)
-        #expect(lightDefault.baseBackground.rgbHex == 0xFFFFFF)
+        // Dark mode uses pure black (#000000) for app chrome and None wallpaper,
+        // while the default chat wallpaper uses adaptive Grain.
+        let darkPlain = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .dark)
+        #expect(darkPlain.baseBackground.rgbHex == 0x000000)
+        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkPlain, flavour: .dark) == nil)
+        let lightPlain = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .light)
+        #expect(lightPlain.baseBackground.rgbHex == 0xFFFFFF)
         var darkSettings = AppearanceSettings(mode: .system)
         #expect(darkSettings.appTheme(isDark: true).chatList.background.rgbHex == 0x000000)
         #expect(darkSettings.appTheme(isDark: true).list.blocksBackground.rgbHex == 0x000000)
-        #expect(darkSettings.chatTheme(isDark: true).wallpaper.baseBackground.rgbHex == 0x000000)
+        #expect(darkSettings.chatTheme(isDark: true).wallpaper.patternId == NewDesignWallpaperCatalog.grainPatternId)
+        #expect(darkSettings.chatTheme(isDark: false).wallpaper.patternId == NewDesignWallpaperCatalog.grainPatternId)
+        let lightGrainTheme = darkSettings.chatTheme(isDark: false)
+        #expect(lightGrainTheme.bubbles.incomingFill.rgbHex == 0xFFFFFF)
+        #expect(
+            NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, lightGrainTheme.wallpaper.baseBackground.rgbHex) >= 1.4
+        )
         #expect(darkSettings.appTheme(isDark: false).chatList.background.rgbHex == 0xFFFFFF)
         darkSettings.mode = .dark
         #expect(darkSettings.appTheme(isDark: false).chatList.background.rgbHex == 0x000000)

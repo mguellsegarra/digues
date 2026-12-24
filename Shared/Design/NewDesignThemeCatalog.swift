@@ -121,6 +121,9 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             accentBase, against: [p.canvas, p.surface], minRatio: 4.5, isDark: isDark)
         let incomingAccentHex = NewDesignThemeCatalog.ensureMinimumContrast(
             accentBase, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
+        let incomingReactionBgHex = NewDesignThemeCatalog.mixRGB(incomingBgHex, with: incomingAccentHex, amount: 0.12)
+        let incomingReactionFgHex = NewDesignThemeCatalog.ensureMinimumContrast(
+            incomingAccentHex, against: incomingTextBackgrounds + [incomingReactionBgHex], minRatio: 4.5, isDark: isDark)
         let incomingSecondaryHex = NewDesignThemeCatalog.ensureMinimumContrast(
             p.secondaryText, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
 
@@ -228,7 +231,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 groupAuthorPalette: groupAuthorColors(additionalBackgrounds: extraAuthorBg),
                 incomingReaction: .init(
                     inactiveBackground: Color(hex: incomingAccentHex).opacity(0.12),
-                    inactiveForeground: Color(hex: incomingAccentHex),
+                    inactiveForeground: Color(hex: incomingReactionFgHex),
                     activeBackground: accentFillColor,
                     activeForeground: whiteColor
                 ),

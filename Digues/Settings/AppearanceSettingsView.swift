@@ -479,7 +479,7 @@ private func wallpaperDisplayName(for choice: NewDesignWallpaperChoice?, flavour
         return NewDesignWallpaperCatalog.preset(id: id).map { String(localized: $0.name) } ?? String(localized: "Grain")
     case .plain:
         return NewDesignWallpaperCatalog.preset(id: NewDesignWallpaperCatalog.noneId).map { String(localized: $0.name) }
-            ?? String(localized: "Default")
+            ?? String(localized: "None")
     case .preset(let id):
         return NewDesignWallpaperCatalog.preset(id: id).map { String(localized: $0.name) } ?? String(localized: "Default")
     case .photo:

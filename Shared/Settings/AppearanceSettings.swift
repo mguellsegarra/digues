@@ -10,7 +10,7 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
     /// `nil` means the theme's paired accent (or Digues Magenta when no theme wallpaper is set).
     var accentId: String?
     var customAccentHex: UInt32?
-    /// `nil` follows the default wallpaper (Default).
+    /// `nil` follows the default wallpaper (Grain).
     var wallpaper: NewDesignWallpaperChoice?
     /// Per-conversation overrides keyed by `chatKey(accountId:chatId:)`. Local to this device.
     var chatStyles: [String: NewDesignChatStyle] = [:]
@@ -618,7 +618,7 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
                     ?? NewDesignWallpaperCatalog.preset(id: id)?.defaultAccentId
             }
         customAccentHex = nil
-        wallpaper = themeId == nil ? nil : .plain
+        wallpaper = nil
     }
 
     mutating func selectWallpaperOnly(
