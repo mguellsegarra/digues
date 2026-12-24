@@ -535,25 +535,20 @@ struct ComposerIconButton: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerRowControl, context: Context) -> CGSize? { Self.size }
 }
 
-/// Starts a dictation: the waveform on a tinted 28pt circle, inside the field next to the sticker toggle.
+/// Starts a dictation: the waveform inside the field next to the sticker or camera button.
 struct ComposerDictationToggle: UIViewRepresentable {
     let color: Color
     let action: () -> Void
 
-    static let size = CGSize(width: 32, height: 40)
+    static let size = CGSize(width: 36, height: 40)
 
     final class Control: ComposerRowControl {
-        let circle = UIView(frame: CGRect(x: 2, y: 6, width: 28, height: 28))
-
         override init(frame: CGRect) {
             super.init(frame: frame)
-            circle.layer.cornerRadius = 14
-            circle.layer.cornerCurve = .continuous
-            content.addSubview(circle)
             content.addSubview(
                 UIImageView(
                     image: UIImage(
-                        systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+                        systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
             )
             accessibilityLabel = String(localized: "Dictate message")
         }
@@ -564,7 +559,6 @@ struct ComposerDictationToggle: UIViewRepresentable {
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
         control.tintColor = UIColor(color)
-        control.circle.backgroundColor = UIColor(color.opacity(0.14))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }

@@ -43,8 +43,8 @@ struct ComposerTextView: UIViewRepresentable {
     static func font(_ dynamicTypeSize: DynamicTypeSize, useInter: Bool = false) -> UIFont {
         DiguesTypography.composerInput().uiFont(for: dynamicTypeSize, useInter: useInter)
     }
-    /// 40pt minimum field height around one line of 17pt text.
-    static let insets = UIEdgeInsets(top: 9.5, left: 12, bottom: 9.5, right: 4)
+    /// 40pt minimum field height around one line of 17pt text, optically centred in the pill.
+    static let insets = UIEdgeInsets(top: 8.5, left: 12, bottom: 10.5, right: 4)
     /// Lines are a fixed 20pt with 1pt between them (a 21pt pitch) at the default text size.
     static func lineHeight(_ font: UIFont) -> CGFloat {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()

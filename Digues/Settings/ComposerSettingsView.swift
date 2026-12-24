@@ -156,16 +156,11 @@ private struct ComposerSettingsPreviewCard: View {
                         .transition(.scale(scale: 0.75).combined(with: .opacity))
                 }
                 if showDictation {
-                    ZStack {
-                        Circle()
-                            .fill(theme.accent.opacity(0.14))
-                            .frame(width: 28, height: 28)
-                        Image(systemName: "waveform")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(theme.accent)
-                    }
-                    .frame(width: 32, height: DiguesMetrics.Composer.rowHeight)
-                    .transition(.scale(scale: 0.75).combined(with: .opacity))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(theme.composer.inputText)
+                        .frame(width: 36, height: DiguesMetrics.Composer.rowHeight)
+                        .transition(.scale(scale: 0.75).combined(with: .opacity))
                 }
             }
             .padding(.trailing, trailingPadding)

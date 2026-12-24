@@ -61,13 +61,18 @@ extension DiguesMetrics {
         public static let buttonSize: CGFloat = 40
         public static let pillCornerRadius: CGFloat = 20
         public static let horizontalEdgeInset: CGFloat = 12
-        public static let elementGap: CGFloat = 10
+        /// Concentric with the bottom display corners when the keyboard is closed on rounded-corner iPhones.
+        static let restingHorizontalEdgeInset: CGFloat = 28
+        public static let elementGap: CGFloat = 12
         public static let actionBarSideInset: CGFloat = 16
         public static let actionBarButtonHeight: CGFloat = 44
         public static let readOnlyBarHeight: CGFloat = 40
 
         static func insets(keyboardPresented: Bool, safeBottom: CGFloat) -> (horizontal: CGFloat, bottom: CGFloat) {
-            (horizontalEdgeInset, keyboardPresented ? 8 : max(-10, 8 - safeBottom))
+            let concentric = !keyboardPresented && safeBottom >= 24
+            let horizontal = concentric ? restingHorizontalEdgeInset : horizontalEdgeInset
+            let bottom: CGFloat = keyboardPresented ? 8 : max(-6, 8 - safeBottom)
+            return (horizontal, bottom)
         }
     }
 

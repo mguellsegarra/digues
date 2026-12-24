@@ -2068,7 +2068,7 @@ private struct ChatComposerContainerView: View {
         ) {
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "", isSearching: isSearching,
-                keyboardPresented: keyboardHold.isPresented,
+                keyboardHold: keyboardHold,
                 onSendText: { text, mode, hidesLinkPreview, linkPreview in
                     let sent = await store.send(
                         text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)

@@ -5,6 +5,7 @@ struct ComposerBar: View {
     @Binding var mode: ComposerMode?
     let isSearching: Bool
     let keyboardPresented: Bool
+    let keyboardHold: KeyboardHold?
     /// The text, the reply or edit, and whether the user removed the link preview.
     /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
     let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
@@ -78,6 +79,7 @@ struct ComposerBar: View {
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
+        keyboardHold: KeyboardHold? = nil,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping (String) -> Void, onSendVoice: @escaping (URL) async -> Bool,
         stickerFlight: StickerFlight? = nil,
@@ -101,6 +103,7 @@ struct ComposerBar: View {
         self.aboveMinimizedApp = aboveMinimizedApp
         self.isSearching = isSearching
         self.keyboardPresented = keyboardPresented
+        self.keyboardHold = keyboardHold
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
@@ -127,6 +130,7 @@ struct ComposerBar: View {
         self.onCamera = onCamera
     }
 
+    private var isKeyboardPresented: Bool { keyboardHold?.isPresented ?? keyboardPresented }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
@@ -204,6 +208,7 @@ struct ComposerBar: View {
     }
 
     private var controls: some View {
+        let keyboardPresented = isKeyboardPresented
         let insets = DiguesMetrics.Composer.insets(
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
@@ -334,6 +339,7 @@ struct ComposerBar: View {
             value: suggestions
         )
         .padding(.bottom, insets.bottom)
+        .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: keyboardPresented)
     }
 
     var body: some View {
@@ -750,7 +756,7 @@ struct ComposerBar: View {
     static let sendSlotWidth: CGFloat = DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
     /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
     private var trailingButtonsWidth: CGFloat {
-        let inlineWidth: CGFloat = (showEmojiToggle ? 36 : 0) + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)
+        let inlineWidth: CGFloat = (showEmojiToggle ? 36 : 0) + (showDictationButton ? 36 : 0) + (showCameraButton ? 36 : 0)
         return inlineWidth + innerTrailingPadding
     }
 
@@ -776,7 +782,7 @@ struct ComposerBar: View {
                 .font(DiguesTypography.composerInput())
                 .foregroundStyle(theme.composer.placeholderText)
                 .padding(.leading, ComposerTextView.insets.left)
-                .padding(.top, ComposerTextView.insets.top + hairline)
+                .padding(.top, ComposerTextView.insets.top)
                 .opacity(text.isEmpty ? 1 : 0)
                 .animation(nil, value: text.isEmpty)
                 .allowsHitTesting(false)
@@ -792,7 +798,7 @@ struct ComposerBar: View {
                 .lineLimit(1)
                 .padding(.leading, ComposerTextView.insets.left)
                 .padding(.trailing, ComposerTextView.insets.right)
-                .padding(.top, ComposerTextView.insets.top + hairline)
+                .padding(.top, ComposerTextView.insets.top)
                 .opacity(hint == nil ? 0 : 1)
                 .animation(nil, value: hint)
                 .allowsHitTesting(false)
@@ -801,7 +807,7 @@ struct ComposerBar: View {
     }
 
     private var dictationToggle: some View {
-        ComposerDictationToggle(color: theme.accent) { dictation.start() }
+        ComposerDictationToggle(color: theme.composer.inputText) { dictation.start() }
     }
 
     private func finishDictation(_ destination: VoiceDictation.Destination) {

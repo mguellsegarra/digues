@@ -78,7 +78,7 @@ struct ComposerSettingsTests {
                 showVoiceMessage: true, showDictation: false, showCamera: false, showStickers: false) == 40)
         #expect(
             ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: false, showDictation: true, showCamera: true, showStickers: true) == 4)
+                showVoiceMessage: false, showDictation: true, showCamera: true, showStickers: true) == 2)
         #expect(
             ComposerSettings.innerTrailingPadding(
                 showVoiceMessage: false, showDictation: false, showCamera: true, showStickers: true) == 2)

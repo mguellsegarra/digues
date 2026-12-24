@@ -59,7 +59,7 @@ final class ComposerSettings {
         showStickers: Bool
     ) -> CGFloat {
         if showVoiceMessage { return 40 }
-        if showDictation { return 4 }
+        if showDictation { return 2 }
         if showCamera { return 2 }
         if showStickers { return 0 }
         return 8
