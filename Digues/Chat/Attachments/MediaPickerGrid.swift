@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Photos
 import SwiftUI
 
@@ -145,6 +146,7 @@ struct MediaPickerGrid: View {
     var thumbnails: [String: UIImage] = [:]
     let selection: [String]
     let showsCamera: Bool
+    var isCameraPreviewActive = true
     var showsLimitedBanner = false
     /// Content starts below the sheet's floating header and scrolls beneath it.
     var topInset: CGFloat = 0
@@ -154,6 +156,7 @@ struct MediaPickerGrid: View {
     let onCamera: () -> Void
     var onScroll: (CGFloat) -> Void = { _ in }
 
+    @State private var isCameraVisible = true
     private let spacing: CGFloat = 1
 
     var body: some View {
@@ -164,7 +167,7 @@ struct MediaPickerGrid: View {
                     if showsLimitedBanner { LimitedAccessBanner() }
                     if showsCamera {
                         HStack(alignment: .top, spacing: spacing) {
-                            CameraTile(action: onCamera)
+                            CameraTile(isActive: isCameraPreviewActive && isCameraVisible, action: onCamera)
                                 .frame(width: side, height: side * 2 + spacing)
                             LazyVGrid(columns: columns(side, count: 2), spacing: spacing) {
                                 cells(assets.prefix(4), side: side)
@@ -181,8 +184,10 @@ struct MediaPickerGrid: View {
             .scrollEdgeEffectHidden(true, for: .all)  // the sheet draws its own edge effects
             .onScrollGeometryChange(for: CGFloat.self) {
                 $0.contentOffset.y + $0.contentInsets.top
-            } action: {
-                onScroll($1)
+            } action: { _, offset in
+                onScroll(offset)
+                let visible = offset < side * 2 + spacing + topInset
+                if visible != isCameraVisible { isCameraVisible = visible }
             }
         }
     }
@@ -334,21 +339,172 @@ struct SelectionCheck: View {
     }
 }
 
-/// First grid cell. shortcut: static icon instead of a live camera preview; upgrade with AVCaptureSession.
+/// First grid cell: live back-camera preview with a centred camera icon, falling back to a dark tile
+/// when there is no camera (simulator), access is denied, or before the first frame arrives.
 private struct CameraTile: View {
+    let isActive: Bool
     let action: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Button(action: action) {
-            Color(white: 0.11)
-                .overlay {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(.white)
-                }
+            ZStack {
+                Color(white: 0.11)
+                CameraTilePreview(isActive: isActive && scenePhase == .active)
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            }
+            .clipped()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Camera")
+    }
+}
+
+/// Live back-camera preview layer for the attachment grid tile.
+private struct CameraTilePreview: UIViewRepresentable {
+    let isActive: Bool
+
+    final class Coordinator {
+        var permission: Task<Void, Never>?
+        var wantsActive = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> PreviewView {
+        let view = PreviewView()
+        view.backgroundColor = .clear
+        view.clipsToBounds = true
+        view.alpha = 0
+        context.coordinator.wantsActive = isActive
+        startIfAuthorized(view: view, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateUIView(_ view: PreviewView, context: Context) {
+        guard context.coordinator.wantsActive != isActive else { return }
+        context.coordinator.wantsActive = isActive
+        if isActive {
+            startIfAuthorized(view: view, coordinator: context.coordinator)
+        } else {
+            context.coordinator.permission?.cancel()
+            context.coordinator.permission = nil
+            view.stop()
+        }
+    }
+
+    static func dismantleUIView(_ view: PreviewView, coordinator: Coordinator) {
+        coordinator.permission?.cancel()
+        coordinator.permission = nil
+        view.teardown()
+    }
+
+    @MainActor
+    private func startIfAuthorized(view: PreviewView, coordinator: Coordinator) {
+        guard coordinator.wantsActive else { return }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            view.start()
+        case .notDetermined:
+            guard coordinator.permission == nil else { return }
+            coordinator.permission = Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                coordinator.permission = nil
+                guard granted, !Task.isCancelled, coordinator.wantsActive else { return }
+                view.start()
+            }
+        case .denied, .restricted:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    final class PreviewView: UIView {
+        override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        private var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        private let session = AVCaptureSession()
+        /// Serial, so configure/start/stop never race each other.
+        private let sessionQueue = DispatchQueue(label: "dev.ondori.Digues.attachmentCamera", qos: .userInitiated)
+        nonisolated(unsafe) private var isConfigured = false
+        private var previewingObservation: NSKeyValueObservation?
+        private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+        private var rotationObservation: NSKeyValueObservation?
+
+        func start() {
+            guard
+                let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+                    ?? AVCaptureDevice.default(for: .video)
+            else { return }
+            let preview = previewLayer
+            if preview.session !== session {
+                preview.session = session
+                preview.videoGravity = .resizeAspectFill
+            }
+            if previewingObservation == nil {
+                previewingObservation = preview.observe(\.isPreviewing, options: [.initial, .new]) { [weak self] layer, _ in
+                    let isPreviewing = layer.isPreviewing
+                    Task { @MainActor [weak self] in
+                        guard let self, isPreviewing else { return }
+                        self.applyRotation()
+                        if self.alpha < 1 {
+                            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+                        }
+                    }
+                }
+            }
+            if rotationCoordinator == nil {
+                let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
+                rotationCoordinator = coordinator
+                rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
+                    [weak self] _, _ in
+                    Task { @MainActor [weak self] in self?.applyRotation() }
+                }
+            }
+            let session = session
+            sessionQueue.async { [weak self] in
+                guard let self else { return }
+                if !self.isConfigured {
+                    guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
+                    session.beginConfiguration()
+                    session.sessionPreset = .high
+                    session.addInput(input)
+                    session.commitConfiguration()
+                    self.isConfigured = true
+                    Task { @MainActor [weak self] in self?.applyRotation() }
+                }
+                if !session.isRunning {
+                    session.startRunning()
+                }
+            }
+        }
+
+        func stop() {
+            let session = session
+            sessionQueue.async {
+                if session.isRunning { session.stopRunning() }
+            }
+        }
+
+        func teardown() {
+            previewingObservation?.invalidate()
+            previewingObservation = nil
+            rotationObservation?.invalidate()
+            rotationObservation = nil
+            rotationCoordinator = nil
+            stop()
+        }
+
+        private func applyRotation() {
+            guard let connection = previewLayer.connection, let coordinator = rotationCoordinator else { return }
+            let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        }
     }
 }
 

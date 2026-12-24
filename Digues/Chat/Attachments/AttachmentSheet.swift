@@ -524,6 +524,7 @@ struct AttachmentSheet: View {
                     thumbnails: library.thumbnails,
                     selection: selection,
                     showsCamera: !showsSelectedOnly && library.album == nil,
+                    isCameraPreviewActive: !showsCamera && opened == nil && review == nil,
                     showsLimitedBanner: library.status == .limited && !showsSelectedOnly,
                     topInset: Self.headerHeight,
                     photos: photos,
