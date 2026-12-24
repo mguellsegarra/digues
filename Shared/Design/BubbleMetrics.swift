@@ -24,8 +24,8 @@ public enum DiguesMetrics {
         public static let timestampInlineGap: CGFloat = 5
         public static let timestampItemSpacing: CGFloat = 3
         public static let groupAvatarSize: CGFloat = 28
-        public static let groupAvatarLeadingInset: CGFloat = 3
-        public static let groupAvatarTrailingGap: CGFloat = 7
+        public static let groupAvatarLeadingInset: CGFloat = 0
+        public static let groupAvatarTrailingGap: CGFloat = 8
         public static let groupAvatarColumnWidth = groupAvatarLeadingInset + groupAvatarSize + groupAvatarTrailingGap
         public static let mediaInset: CGFloat = 1
         public static let mediaOuterRadius: CGFloat = 15

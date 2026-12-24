@@ -272,7 +272,7 @@ struct MessageRow: View {
             }
             if !message.isOutgoing { Spacer(minLength: 0) }
         }
-        .padding(.horizontal, metrics.rowHorizontalInset)
+        .padding(.horizontal, metrics.rowHorizontalInset(reservesAvatarColumn: reservesAvatarColumn))
         .padding(.top, metrics.rowTopInset(for: effectivePosition))
         .padding(.bottom, metrics.rowBottomInset(for: effectivePosition))
         .padding(.vertical, kind == .sticker || kind == .emoji ? DiguesMetrics.Bubble.backgroundInset : 0)
@@ -547,8 +547,8 @@ struct MessageRow: View {
                             MessageMarkup.format(text), base: bodySize, mentions: mentions,
                             linksCommands: linksCommands, useInter: true),
                         inlineGap: metrics.timestampInlineGap,
-                        wrappedSpacing: -2,
-                        baselineOffset: 1 - hairline, fillsWidth: fillsWidth,
+                        wrappedSpacing: 2,
+                        baselineOffset: -1, fillsWidth: fillsWidth,
                         stretchesWhenPlaced: !fillsWidth && hasHeader
                     ) {
                         textView(text)
@@ -598,7 +598,6 @@ struct MessageRow: View {
         FormattedMessageText(formatted: MessageMarkup.format(text), isOutgoing: message.isOutgoing, base: bodySize)
             // A reused cell starts the next message with spoilers hidden.
             .id(message.id)
-            .padding(.bottom, DiguesTypography.messageLineSpacing(size: bodySize))
     }
 
     /// Body point size at the current text size; the date placement measures text at the same size.
@@ -672,9 +671,11 @@ private struct BubbleMetrics {
     let regularWidth: Bool
     let tailGutter: CGFloat
 
-    var rowHorizontalInset: CGFloat { 12 }
+    func rowHorizontalInset(reservesAvatarColumn: Bool) -> CGFloat {
+        reservesAvatarColumn ? 12 : 16
+    }
 
-    private var clusterGap: CGFloat { 6 }
+    private var clusterGap: CGFloat { 5 }
 
     func rowTopInset(for position: BubbleMergePosition) -> CGFloat {
         position == .first || position == .standalone ? clusterGap : 0
@@ -699,7 +700,7 @@ private struct BubbleMetrics {
 
     func textContentInsets(for direction: BubbleDirection) -> EdgeInsets {
         EdgeInsets(
-            top: 9,
+            top: 7,
             leading: 12 + (direction == .incoming ? tailGutter : 0),
             bottom: 7,
             trailing: 12 + (direction == .outgoing ? tailGutter : 0)

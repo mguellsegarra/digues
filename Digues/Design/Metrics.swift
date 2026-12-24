@@ -44,7 +44,7 @@ extension DiguesMetrics {
     }
 
     public enum Pills {
-        public static let dateRowHeight: CGFloat = 34
+        public static let dateRowHeight: CGFloat = 44
         public static let datePillHeight: CGFloat = 24
         public static let datePillHorizontalPadding: CGFloat = 12
         public static let servicePillHorizontalPadding: CGFloat = 7

@@ -49,7 +49,7 @@ public struct DatePillView: View {
             }
         let label = Text(displayText)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(theme.bubbles.pillText)
+            .foregroundStyle(theme.list.primaryText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)

@@ -210,10 +210,8 @@ public enum DiguesTypography {
         DiguesFont(size: base)
     }
 
-    /// Extra leading between message lines and below the last one, where the date sits.
-    static func messageLineSpacing(for font: UIFont) -> CGFloat {
-        (font.ascender - font.descender) * 0.12
-    }
+    /// Extra leading between message lines (0 matches native font metrics).
+    static func messageLineSpacing(for font: UIFont) -> CGFloat { 0 }
 
     static func messageLineSpacing(size: CGFloat, useInter: Bool = true) -> CGFloat {
         let font = useInter ? DiguesInterFont.uiFont(size: size) : .systemFont(ofSize: size)
@@ -253,7 +251,7 @@ public enum DiguesTypography {
 
     static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 12 / 17).rounded() }
 
-    public static let datePill: Font = .system(size: 13, weight: .medium)
+    public static let datePill: Font = .system(size: 13, weight: .semibold)
     public static let servicePill = DiguesFont(size: 13)
     public static let unreadBanner: Font = .system(size: 13, weight: .regular)
     public static let replyAuthor = DiguesFont(size: 13, weight: .semibold)
