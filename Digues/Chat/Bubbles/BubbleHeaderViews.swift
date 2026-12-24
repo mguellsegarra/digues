@@ -163,15 +163,15 @@ struct ReactionChip: View {
                 .frame(width: 16, height: 16)
             if let avatars {
                 avatarStack(avatars, size: Self.modernAvatarSize, step: Self.modernAvatarStep)
-            } else if reaction.count > 0 {
+            } else if reaction.count > 1 {
                 Text(BubbleFormat.compactCount(Int(reaction.count)))
                     .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
                     .foregroundStyle(reaction.isFromSelf ? Color.white : theme.list.primaryText)
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, avatars != nil ? 4 : 8)
-        .frame(minHeight: 24)
+        .padding(.leading, reaction.count > 1 || avatars != nil ? 8 : 6)
+        .padding(.trailing, avatars != nil ? 4 : (reaction.count > 1 ? 8 : 6))
+        .frame(minWidth: 28, minHeight: 24)
         .background {
             Capsule()
                 .fill(cutoutColor)
