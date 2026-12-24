@@ -1,35 +1,40 @@
 import Foundation
 import SwiftUI
 import Testing
+import UIKit
 
 @testable import Digues
 
 @MainActor
 struct AppearanceTests {
     @Test func settingsSurviveAnEncodeDecodeRoundTrip() throws {
-        var settings = AppearanceSettings()
-        settings.followsSystem = false
-        settings.fixedTheme = .nightBlue
-        settings.accents = ["nightBlue": 0x007AFF]
-        settings.backgrounds = [
-            "classic": .pattern(id: "doodles", colors: [0x112233, 0x445566], intensity: -0.4),
-            "day": .gradient(colors: [0xFFFFFF, 0x000000]),
-            "night": .photo(file: "a.jpg", blurred: true, dimmed: false),
-            "nightBlue": .solid(0x123456),
-        ]
+        let settings = AppearanceSettings(
+            mode: .dark,
+            pureBlack: true,
+            accentId: "gradient-plum",
+            customAccentHex: nil,
+            wallpaper: .preset("plum-dust"),
+            chatStyles: [
+                "1:10": NewDesignChatStyle(accentId: "teal", wallpaper: .photo(file: "a.jpg", blurred: true, dimmed: false)),
+                "1:11": NewDesignChatStyle(wallpaper: .plain),
+            ]
+        )
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(AppearanceSettings.self, from: data) == settings)
     }
 
-    @Test func storePersistsAndFallsBackOnUnreadableData() {
-        let defaults = UserDefaults(suiteName: "AppearanceTests-\(UUID().uuidString)")!
-        // Changing settings prunes the photo directory: never the app's own.
-        let photos = FileManager.default.temporaryDirectory.appending(path: "AppearanceTests-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: photos) }
+    @Test func storePersistsAndFallsBackOnUnreadableData() throws {
+        let domain = "AppearanceTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        let photos = FileManager.default.temporaryDirectory.appending(path: domain)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: photos)
+        }
         func open() -> AppearanceStore { AppearanceStore(defaults: defaults, photoDirectory: photos) }
         let store = open()
-        store.settings.accents["day"] = 0xE5484D
-        #expect(open().settings.accents["day"] == 0xE5484D)
+        store.update { $0.accentId = "teal" }
+        #expect(open().settings.accentId == "teal")
 
         defaults.set(Data("nonsense".utf8), forKey: AppearanceStore.defaultsKey)
         #expect(open().settings == AppearanceSettings())
@@ -37,136 +42,207 @@ struct AppearanceTests {
 
     @Test func systemModeFollowsTheAppearanceAndFixedModeDoesNot() {
         var settings = AppearanceSettings()
-        settings.lightTheme = .day
-        settings.darkTheme = .nightBlue
-        #expect(settings.preset(isDark: false) == .day)
-        #expect(settings.preset(isDark: true) == .nightBlue)
         #expect(settings.colorScheme == nil)
+        #expect(settings.resolvedFlavour(systemIsDark: false) == .light)
+        #expect(settings.resolvedFlavour(systemIsDark: true) == .dark)
 
-        settings.followsSystem = false
-        settings.fixedTheme = .night
-        #expect(settings.preset(isDark: false) == .night)
-        #expect(settings.preset(isDark: true) == .night)
+        settings.pureBlack = true
+        #expect(settings.resolvedFlavour(systemIsDark: false) == .light)
+        #expect(settings.resolvedFlavour(systemIsDark: true) == .pureBlack)
+
+        settings.mode = .dark
         #expect(settings.colorScheme == .dark)
+        #expect(settings.resolvedFlavour(systemIsDark: false) == .pureBlack)
+
+        settings.mode = .light
+        #expect(settings.colorScheme == .light)
+        #expect(settings.resolvedFlavour(systemIsDark: true) == .light)
     }
 
-    @Test func selectingAThemeForTheOtherAppearanceFixesIt() {
-        var settings = AppearanceSettings()
-        settings.select(.day, currentlyDark: false)
-        #expect(settings.followsSystem && settings.lightTheme == .day)
+    @Test func classicGlobalAndPerChatCustomPhotoSurviveMigration() async throws {
+        let domain = "AppearanceTests-photo-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        let photos = FileManager.default.temporaryDirectory.appending(path: domain)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: photos)
+        }
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        let jpeg = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }.jpegData(compressionQuality: 1))
+        try jpeg.write(to: photos.appending(path: "global-night.jpg"))
+        try jpeg.write(to: photos.appending(path: "chat-photo.jpg"))
 
-        settings.select(.nightBlue, currentlyDark: false)
-        #expect(!settings.followsSystem && settings.fixedTheme == .nightBlue)
+        let json = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "accents": {"classic": 31487},
+              "backgrounds": {
+                "night": {"photo": {"file": "global-night.jpg", "blurred": true, "dimmed": false}}
+              },
+              "chats": {
+                "1:10": {
+                  "accent": "terracotta",
+                  "background": {"photo": {"file": "chat-photo.jpg", "blurred": false, "dimmed": true}}
+                }
+              }
+            }
+            """.utf8)
+        defaults.set(json, forKey: AppearanceStore.defaultsKey)
+        let store = AppearanceStore(defaults: defaults, photoDirectory: photos)
+        await store.prepareWallpapers()
 
-        settings.setFollowsSystem(true, currentlyDark: false)
-        #expect(settings.followsSystem && settings.darkTheme == .nightBlue && settings.lightTheme == .day)
-        settings.setFollowsSystem(false, currentlyDark: false)
-        #expect(settings.fixedTheme == .day)
+        #expect(store.settings.mode == .system)
+        #expect(store.settings.accentId == "blue")
+        #expect(store.settings.wallpaper == .photo(file: "global-night.jpg", blurred: true, dimmed: false))
+        #expect(store.photo(named: "global-night.jpg") != nil)
+        #expect(store.settings.chatStyles["1:10"]?.accentId == "amber")
+        #expect(store.settings.chatStyles["1:10"]?.wallpaper == .photo(file: "chat-photo.jpg", blurred: false, dimmed: true))
+        #expect(store.photo(named: "chat-photo.jpg") != nil)
     }
 
-    @Test func accentOverrideRetintsAccentTokens() {
-        let blue = Color(hex: 0x007AFF)
-        var settings = AppearanceSettings()
-        settings.accents = ["classic": 0x007AFF, "day": 0x007AFF, "night": 0x007AFF]
+    @Test func classicDefaultsFixedModeScenerySolidGradientPatternAndSavedThemesMigrate() throws {
+        // Default Classic -> .system, Digues Magenta, default wallpaper.
+        let defaultClassic = Data(
+            #"{"followsSystem":true,"lightTheme":"classic","darkTheme":"night","fixedTheme":"classic","accents":{},"backgrounds":{},"chats":{}}"#
+                .utf8)
+        let migratedDefault = try JSONDecoder().decode(AppearanceSettings.self, from: defaultClassic)
+        #expect(migratedDefault.mode == .system)
+        #expect(!migratedDefault.pureBlack)
+        #expect(migratedDefault.accentId == nil)
+        #expect(migratedDefault.wallpaper == nil)
+        #expect(migratedDefault.resolvedAccentPair() == NewDesignThemeCatalog.defaultAccentPair)
 
-        let classic = settings.theme(.classic)
-        #expect(classic.accent == blue)
-        #expect(classic.chatList.unreadBadgeActiveBackground == blue)
-        #expect(classic.composer.sendButtonBackground == blue)
-        #expect(classic.bubbles.incomingAccentText == blue)
-        // Every theme derives the outgoing bubble from the accent.
-        #expect(classic.bubbles.outgoingFillColors != DiguesTheme.classic.bubbles.outgoingFillColors)
-        #expect(settings.theme(.day).bubbles.outgoingFillColors != DiguesTheme.day.bubbles.outgoingFillColors)
-        let night = settings.theme(.night)
-        #expect(night.accent == blue)
-        #expect(night.chrome.tabBarIconSelected == blue)
-        #expect(night.bubbles.outgoingFillColors != DiguesTheme.night.bubbles.outgoingFillColors)
-        // Tokens that never used the accent stay.
-        #expect(night.chrome.tabBarLabelSelected == DiguesTheme.night.chrome.tabBarLabelSelected)
+        // Fixed Dark Classic with scenery nebula -> .dark + synthwave-dusk.
+        let fixedDark = Data(
+            """
+            {"followsSystem":false,"lightTheme":"day","darkTheme":"nightBlue","fixedTheme":"nightBlue",
+             "accents":{},"backgrounds":{"nightBlue":{"scenery":{"_0":"nebula","blurred":false,"dimmed":true}}},"chats":{}}
+            """.utf8)
+        let migratedDark = try JSONDecoder().decode(AppearanceSettings.self, from: fixedDark)
+        #expect(migratedDark.mode == .dark)
+        #expect(migratedDark.wallpaper == .preset("synthwave-dusk"))
 
-        #expect(AppearanceSettings().theme(.classic) == DiguesTheme.classic)
-        // Each theme keeps its own accent: one without an entry is untouched.
-        #expect(settings.theme(.nightBlue) == DiguesTheme.nightBlue)
+        // Fixed Light Classic with white solid -> .light + .plain.
+        let whiteSolid = Data(
+            """
+            {"followsSystem":false,"lightTheme":"day","darkTheme":"night","fixedTheme":"day",
+             "accents":{},"backgrounds":{"day":{"solid":{"_0":16777215}}},"chats":{}}
+            """.utf8)
+        let migratedWhite = try JSONDecoder().decode(AppearanceSettings.self, from: whiteSolid)
+        #expect(migratedWhite.mode == .light)
+        #expect(migratedWhite.wallpaper == .plain)
+
+        // Colored gradient + Classic built-in theme with custom messageColors.
+        let customSaved = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "selectedStyle": "style-1",
+              "savedStyles": [{"id": "style-1", "name": "My Ocean", "base": "snow"}],
+              "accents": {},
+              "backgrounds": {"style-1/classic": {"gradient": {"colors": [13034229, 13428458]}}},
+              "messageColors": {"style-1/classic": [11141120]},
+              "chats": {
+                "2:4": {"accent": "violet", "background": {"pattern": {"id": "botanical", "colors": [15199964], "intensity": 0.5}}},
+                "2:5": {"accent": "graphite", "background": {"scenery": {"_0": "forest", "blurred": false, "dimmed": false}}},
+                "2:6": {"background": {"scenery": {"_0": "coffee", "blurred": false, "dimmed": false}}}
+              }
+            }
+            """.utf8)
+        let migratedCustom = try JSONDecoder().decode(AppearanceSettings.self, from: customSaved)
+        #expect(migratedCustom.customAccentHex == 11_141_120)
+        #expect(migratedCustom.wallpaper == .preset("ocean-mist"))
+        #expect(migratedCustom.chatStyles["2:4"]?.accentId == "purple")
+        #expect(migratedCustom.chatStyles["2:4"]?.wallpaper != nil)
+        #expect(migratedCustom.chatStyles["2:5"]?.accentId == "indigo")
+        #expect(migratedCustom.chatStyles["2:5"]?.wallpaper == .preset("sage-dust"))
+        #expect(migratedCustom.chatStyles["2:6"]?.wallpaper == .preset("warm-sand"))
+
+        // Built-in Classic studio theme without overrides -> teal + ocean-mist.
+        let studio = Data(
+            #"{"followsSystem":true,"lightTheme":"classic","darkTheme":"night","fixedTheme":"classic","selectedStyle":"studio","accents":{},"backgrounds":{},"chats":{}}"#
+                .utf8)
+        let migratedStudio = try JSONDecoder().decode(AppearanceSettings.self, from: studio)
+        #expect(migratedStudio.accentId == "teal")
+        #expect(migratedStudio.wallpaper == .preset("ocean-mist"))
     }
 
-    @Test func backgroundsResolvePerTheme() {
-        var settings = AppearanceSettings()
-        settings.backgrounds["day"] = .solid(0x123456)
-        settings.backgrounds["night"] = .gradient(colors: [0x111111, 0x222222])
-        #expect(settings.theme(.day).wallpaper.kind == .solid)
-        #expect(settings.theme(.day).wallpaper.baseBackground == Color(hex: 0x123456))
-        #expect(settings.theme(.night).wallpaper.kind == .gradient)
-        #expect(settings.theme(.classic).wallpaper == DiguesTheme.classic.wallpaper)
+    @Test func modernFlagWithoutNewDesignFallsThroughToClassicAndToleratesCorruptValues() throws {
+        let modernEmpty = Data(
+            """
+            {
+              "designMode": "modern",
+              "followsSystem": false,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "night",
+              "accents": {"night": 31487},
+              "backgrounds": {"night": {"scenery": {"_0": "nebula", "blurred": false, "dimmed": false}}},
+              "chats": {"1:2": {"accent": "violet"}}
+            }
+            """.utf8)
+        let fromModernEmpty = try JSONDecoder().decode(AppearanceSettings.self, from: modernEmpty)
+        #expect(fromModernEmpty.mode == .dark)
+        #expect(fromModernEmpty.accentId == "blue")
+        #expect(fromModernEmpty.wallpaper == .preset("synthwave-dusk"))
+        #expect(fromModernEmpty.chatStyles["1:2"]?.accentId == "purple")
 
-        // A missing photo or an empty gradient keeps the theme's own wallpaper.
-        settings.backgrounds["day"] = .photo(file: "gone.jpg", blurred: false, dimmed: false)
-        settings.backgrounds["night"] = .gradient(colors: [])
-        #expect(settings.theme(.day).wallpaper == DiguesTheme.day.wallpaper)
-        #expect(settings.theme(.night).wallpaper == DiguesTheme.night.wallpaper)
-
-        let image = UIImage()
-        settings.backgrounds["day"] = .photo(file: "here.jpg", blurred: true, dimmed: true)
-        #expect(
-            settings.theme(.day) { $0 == "here.jpg" ? image : nil }.wallpaper.kind
-                == .photo(image, blurred: true, dimmed: true))
+        let corruptClean = Data(
+            """
+            {
+              "mode": "unknown-mode",
+              "pureBlack": "yes",
+              "accentId": "no-such-accent",
+              "wallpaper": {"preset": {"_0": "no-such-preset"}},
+              "chatStyles": "invalid"
+            }
+            """.utf8)
+        let decodedCorrupt = try JSONDecoder().decode(AppearanceSettings.self, from: corruptClean)
+        #expect(decodedCorrupt.mode == .system)
+        #expect(!decodedCorrupt.pureBlack)
+        #expect(decodedCorrupt.accentId == nil)
+        #expect(decodedCorrupt.wallpaper == .plain)
+        #expect(decodedCorrupt.chatStyles.isEmpty)
     }
 
-    @Test func unknownPatternFallsBackToDefault() {
-        #expect(WallpaperPattern.resolvedId("no-such-pattern") == WallpaperPattern.defaultId)
-        #expect(WallpaperPattern.resolvedId(WallpaperPattern.defaultId) == WallpaperPattern.defaultId)
-        #expect(WallpaperPattern.available.contains(WallpaperPattern.defaultId))
+    @Test func migratedClassicPhotoIsNotPrunedOnUnrelatedUpdates() async throws {
+        let domain = "AppearanceTests-keep-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        let photos = FileManager.default.temporaryDirectory.appending(path: domain)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: photos)
+        }
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        let jpeg = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }.jpegData(compressionQuality: 1))
+        try jpeg.write(to: photos.appending(path: "legacy-bg.jpg"))
 
-        var settings = AppearanceSettings()
-        settings.backgrounds["classic"] = .pattern(id: "no-such-pattern", colors: [0xFFFFFF], intensity: 0.5)
-        #expect(settings.theme(.classic).wallpaper.patternId == WallpaperPattern.defaultId)
-    }
-
-    @Test func themeDefaultsConvertBackToTheirBackground() {
-        // The gallery marks the theme's own wallpaper as selected through this conversion.
-        #expect(
-            ChatBackground(DiguesTheme.classic.wallpaper)
-                == .pattern(id: WallpaperPattern.defaultId, colors: [0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884], intensity: 0.5))
-        #expect(ChatBackground(DiguesTheme.day.wallpaper) == .solid(0xFFFFFF))
-    }
-
-    @Test func accentChoiceBringsItsWallpaperToPatternThemesOnly() {
-        let teal = AccentChoice.all.first { $0.id == "teal" }!
-        var settings = AppearanceSettings()
-        settings.accents = ["classic": teal.light, "night": teal.dark, "day": teal.light]
-
-        let classic = settings.theme(.classic)
-        #expect(classic.wallpaper.meshColors == teal.lightMesh.map { Color(hex: $0) })
-        #expect(classic.wallpaper.patternId == WallpaperPattern.resolvedId(teal.pattern))
-        #expect(settings.theme(.night).wallpaper.meshColors == teal.darkMesh.map { Color(hex: $0) })
-        // A plain wallpaper stays plain.
-        #expect(settings.theme(.day).wallpaper == DiguesTheme.day.wallpaper)
-        // A custom background still wins over the accent's.
-        settings.backgrounds["classic"] = .solid(0x123456)
-        #expect(settings.theme(.classic).wallpaper.kind == .solid)
-    }
-
-    @Test func chatStyleOverridesOnlyThatChat() {
-        let violet = AccentChoice.all.first { $0.id == "violet" }!
-        var settings = AppearanceSettings()
-        settings.accents["classic"] = 0x007AFF
-        let chat = AppearanceSettings.chatKey(accountId: 1, chatId: 10)
-        settings.setChatAccent("violet", chat: chat)
-        settings.setBackground(.solid(0x123456), .classic, chat: chat)
-
-        let styled = settings.theme(.classic, chat: chat)
-        #expect(styled.accent == Color(hex: violet.light))
-        #expect(styled.wallpaper.kind == .solid)
-        // The chat's accent follows the appearance, its background doesn't.
-        #expect(settings.theme(.night, chat: chat).accent == Color(hex: violet.dark))
-        #expect(settings.theme(.night, chat: chat).wallpaper.kind == .solid)
-        // Other chats and the global theme keep the global settings.
-        let other = AppearanceSettings.chatKey(accountId: 1, chatId: 11)
-        #expect(settings.theme(.classic, chat: other) == settings.theme(.classic))
-        #expect(settings.theme(.classic).accent == Color(hex: 0x007AFF))
-
-        // Clearing both overrides forgets the chat.
-        settings.setChatAccent(nil, chat: chat)
-        settings.setBackground(nil, .classic, chat: chat)
-        #expect(settings.chats.isEmpty)
+        let json = Data(
+            """
+            {
+              "followsSystem": true,
+              "lightTheme": "classic",
+              "darkTheme": "night",
+              "fixedTheme": "classic",
+              "backgrounds": {
+                "classic": {"photo": {"file": "legacy-bg.jpg", "blurred": false, "dimmed": true}}
+              }
+            }
+            """.utf8)
+        defaults.set(json, forKey: AppearanceStore.defaultsKey)
+        let store = AppearanceStore(defaults: defaults, photoDirectory: photos)
+        await store.prepareWallpapers()
+        store.update { $0.pureBlack = true }
+        #expect(FileManager.default.fileExists(atPath: photos.appending(path: "legacy-bg.jpg").path()))
+        #expect(store.photo(named: "legacy-bg.jpg") != nil)
     }
 }

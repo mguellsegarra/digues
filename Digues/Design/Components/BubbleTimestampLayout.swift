@@ -260,7 +260,6 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 /// Standard bottom-right metadata cluster (`edited`, time, optional unencrypted icon, outgoing checkmarks).
 public struct BubbleTimestampView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
 
     private let timeText: String
     private let isOutgoing: Bool
@@ -314,7 +313,7 @@ public struct BubbleTimestampView: View {
     }
 
     public var body: some View {
-        HStack(spacing: modernChat ? 4 : DiguesMetrics.Bubble.timestampItemSpacing) {
+        HStack(spacing: 4) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -323,7 +322,7 @@ public struct BubbleTimestampView: View {
             }
 
             if isEdited {
-                Text(modernChat ? "Edited" : "edited")
+                Text("Edited")
                     .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
                     .foregroundStyle(secondaryColor)
             }
@@ -367,7 +366,6 @@ public struct BubbleTimestampView: View {
 /// Translucent dark capsule timestamp overlay for photos, videos, albums, and stickers (spec §3.4).
 public struct MediaTimestampPill: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.hairline) private var hairline
 
     private let timeText: String
@@ -412,7 +410,7 @@ public struct MediaTimestampPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: modernChat ? 4 : DiguesMetrics.Bubble.timestampItemSpacing) {
+        HStack(spacing: 4) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -420,7 +418,7 @@ public struct MediaTimestampPill: View {
             }
 
             if isEdited {
-                Text(modernChat ? "Edited" : "edited")
+                Text("Edited")
                     .font(DiguesTypography.bubbleTimestamp())
                     .foregroundStyle(theme.bubbles.mediaOverlayPillText)
             }

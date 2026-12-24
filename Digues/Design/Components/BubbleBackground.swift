@@ -1,4 +1,3 @@
-// Adapted from Signal-iOS (AGPL-3.0-only), see NOTICE
 import SwiftUI
 import UIKit
 
@@ -34,7 +33,6 @@ final class ViewportGradientUIView: UIView {
 
     private var gradientLayer: CAGradientLayer? { layer as? CAGradientLayer }
     private var uiColors: [UIColor] = []
-    private var angleRadians: Double = 0
     private weak var host: ViewportGradientHost?
 
     override init(frame: CGRect) {
@@ -51,13 +49,12 @@ final class ViewportGradientUIView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(colors: [Color], angleRadians: Double, host: ViewportGradientHost) {
+    func configure(colors: [Color], host: ViewportGradientHost) {
         if self.host !== host {
             self.host?.unregister(self)
             self.host = host
             host.register(self)
         }
-        self.angleRadians = angleRadians
         uiColors = colors.map { UIColor($0) }
         if window != nil {
             applyColors()
@@ -83,49 +80,30 @@ final class ViewportGradientUIView: UIView {
         updateGradient()
     }
 
-    /// Maps an angle-oriented gradient spanning `referenceFrame` (in local points) into this view's unit square.
     nonisolated static func gradientPoints(
-        referenceFrame: CGRect, bounds: CGRect, angleRadians: Double
+        localTopY: CGFloat, localBottomY: CGFloat, boundsHeight: CGFloat
     ) -> (start: CGPoint, end: CGPoint) {
-        guard bounds.width > 0, bounds.height > 0, abs(referenceFrame.width) >= 1, abs(referenceFrame.height) >= 1 else {
+        guard boundsHeight > 0, abs(localBottomY - localTopY) >= 1 else {
             return (CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1))
         }
-        let sx = sin(angleRadians)
-        let sy = -cos(angleRadians)
-        let maxAxis = max(abs(sx), abs(sy))
-        let scale = maxAxis > 0 ? 0.5 / maxAxis : 0.5
-        let startRef = CGPoint(x: 0.5 + sx * scale, y: 0.5 + sy * scale)
-        let endRef = CGPoint(x: 0.5 - sx * scale, y: 0.5 - sy * scale)
-
-        let refMinX = (referenceFrame.minX - bounds.minX) / bounds.width
-        let refMaxX = (referenceFrame.maxX - bounds.minX) / bounds.width
-        let refMinY = (referenceFrame.minY - bounds.minY) / bounds.height
-        let refMaxY = (referenceFrame.maxY - bounds.minY) / bounds.height
-
-        func lerp(_ t: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
         return (
-            CGPoint(x: lerp(startRef.x, refMinX, refMaxX), y: lerp(startRef.y, refMinY, refMaxY)),
-            CGPoint(x: lerp(endRef.x, refMinX, refMaxX), y: lerp(endRef.y, refMinY, refMaxY))
+            CGPoint(x: 0.5, y: localTopY / boundsHeight),
+            CGPoint(x: 0.5, y: localBottomY / boundsHeight)
         )
     }
 
     func updateGradient() {
         guard let gradientLayer else { return }
         let points: (start: CGPoint, end: CGPoint)
-        if let window, let ref = host?.referenceView, ref.window === window, bounds.width > 0, bounds.height > 0,
-            ref.bounds.width > 0, ref.bounds.height > 0
-        {
-            let topLeft = convert(CGPoint(x: ref.bounds.minX, y: ref.bounds.minY), from: ref)
-            let bottomRight = convert(CGPoint(x: ref.bounds.maxX, y: ref.bounds.maxY), from: ref)
-            let refFrame = CGRect(
-                x: min(topLeft.x, bottomRight.x),
-                y: min(topLeft.y, bottomRight.y),
-                width: abs(bottomRight.x - topLeft.x),
-                height: abs(bottomRight.y - topLeft.y))
-            points = Self.gradientPoints(referenceFrame: refFrame, bounds: bounds, angleRadians: angleRadians)
+        if let window, let ref = host?.referenceView, ref.window === window, bounds.height > 0, ref.bounds.height > 0 {
+            let localTop = convert(CGPoint(x: ref.bounds.midX, y: ref.bounds.minY), from: ref)
+            let localBottom = convert(CGPoint(x: ref.bounds.midX, y: ref.bounds.maxY), from: ref)
+            points = Self.gradientPoints(
+                localTopY: localTop.y - bounds.minY,
+                localBottomY: localBottom.y - bounds.minY,
+                boundsHeight: bounds.height)
         } else {
-            let fallback = ColorOrGradientSetting.gradientPoints(angleRadians: angleRadians, isCircle: false)
-            points = (CGPoint(x: fallback.start.x, y: fallback.start.y), CGPoint(x: fallback.end.x, y: fallback.end.y))
+            points = (CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1))
         }
         let changed =
             abs(gradientLayer.startPoint.x - points.start.x) > 0.0005
@@ -151,7 +129,6 @@ final class ViewportGradientUIView: UIView {
 
 private struct ViewportGradientFill: UIViewRepresentable {
     let colors: [Color]
-    let angleRadians: Double
     let host: ViewportGradientHost
 
     func makeUIView(context: Context) -> ViewportGradientUIView {
@@ -159,7 +136,7 @@ private struct ViewportGradientFill: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ViewportGradientUIView, context: Context) {
-        uiView.configure(colors: colors, angleRadians: angleRadians, host: host)
+        uiView.configure(colors: colors, host: host)
     }
 
     static func dismantleUIView(_ uiView: ViewportGradientUIView, coordinator: ()) {
@@ -169,7 +146,7 @@ private struct ViewportGradientFill: UIViewRepresentable {
 
 // MARK: - BubbleBackground
 
-/// Theme-aware fill and optional outline for `BubbleShape`.
+/// Theme-aware fill and optional Classic outline (`1px + 0.25pt`) for `BubbleShape`.
 public struct BubbleBackground: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
@@ -177,7 +154,6 @@ public struct BubbleBackground: View {
     @Environment(\.bubbleAuxiliaryRadius) private var auxiliaryRadius
     @Environment(\.bubbleTailGutter) private var tailGutter
     @Environment(\.viewportGradientHost) private var viewportGradientHost
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     private let direction: BubbleDirection
@@ -236,33 +212,22 @@ public struct BubbleBackground: View {
         } else {
             switch direction {
             case .incoming:
-                if !reduceTransparency, let blurStyle = theme.bubbles.incomingBlurStyle {
-                    switch blurStyle {
-                    case .thin:
-                        shape.fill(.thinMaterial)
-                    case .ultraThin:
-                        shape.fill(.ultraThinMaterial)
-                    }
-                } else {
-                    shape.fill(theme.bubbles.incomingFill)
-                }
+                shape.fill(theme.bubbles.incomingFill)
             case .outgoing:
                 let colors = theme.bubbles.outgoingFillColors
-                let angle = theme.bubbles.outgoingGradientAngle
                 if colors.count > 1 {
                     if let viewportGradientHost {
                         shape.fill(.clear)
                             .overlay {
-                                ViewportGradientFill(colors: colors, angleRadians: angle, host: viewportGradientHost)
+                                ViewportGradientFill(colors: colors, host: viewportGradientHost)
                             }
                             .clipShape(shape)
                     } else {
-                        let points = ColorOrGradientSetting.gradientPoints(angleRadians: angle, isCircle: false)
                         shape.fill(
                             LinearGradient(
                                 colors: colors,
-                                startPoint: points.start,
-                                endPoint: points.end
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
                         )
                     }

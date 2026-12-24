@@ -3,7 +3,6 @@ import SwiftUI
 /// Centered translucent chat service/system notice pill (`13pt` regular white, 7pt sides, 22pt per line).
 public struct ServicePillView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.historySearchQuery) private var searchQuery
 
     private let text: String
@@ -27,7 +26,7 @@ public struct ServicePillView: View {
     }
 
     public var body: some View {
-        let textColor = modernChat ? theme.list.secondaryText : theme.bubbles.pillText
+        let textColor = theme.list.secondaryText
         HStack(spacing: 5) {
             if reservesLeadingIcon || leadingIcon != nil {
                 Group {
@@ -57,21 +56,6 @@ public struct ServicePillView: View {
         }
         .padding(.horizontal, DiguesMetrics.Pills.servicePillHorizontalPadding)
         .padding(.vertical, DiguesMetrics.Pills.servicePillVerticalPadding)
-        .background {
-            if !modernChat {
-                let shape = RoundedRectangle(
-                    cornerRadius: DiguesMetrics.Pills.datePillHeight * 0.5,
-                    style: .continuous
-                )
-                if useBlur {
-                    shape
-                        .fill(.ultraThinMaterial)
-                        .overlay(shape.fill(theme.bubbles.servicePillBackground))
-                } else {
-                    shape.fill(theme.bubbles.servicePillBackground)
-                }
-            }
-        }
         .background(HistoryBubbleMarker())
         .frame(maxWidth: .infinity)
     }

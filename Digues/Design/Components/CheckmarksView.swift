@@ -5,7 +5,6 @@ import SwiftUI
 public struct CheckmarksView: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historyRowId) private var historyRowId
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
@@ -27,22 +26,14 @@ public struct CheckmarksView: View {
     }
 
     public var body: some View {
-        let checkWidth = size * 17 / 11
-        let checkLeadingInset: CGFloat = -2
         let failedDiameter = max(12, size + 2)
         let isList = context == .chatList
-        let isModernReceipt =
-            !isList && modernChat
-            && (status == .sending || status == .sent || status == .delivered || status == .read)
-        // The date advances 13pt for an 11pt receipt, including the space before it.
-        // The second stroke can draw into the bubble's trailing inset.
-        let receiptWidth: CGFloat =
-            isModernReceipt ? 18 : max(0, size * 13 / 11 - DiguesMetrics.Bubble.timestampItemSpacing)
-        let receiptHeight: CGFloat = isModernReceipt ? 12 : failedDiameter
+        let receiptWidth = max(18, failedDiameter)
+        let receiptHeight = failedDiameter
         return Group {
             switch status {
             case .sending:
-                if modernChat && !isList {
+                if !isList {
                     ModernSendingCircleView(color: sendingTint, animate: !reduceMotion)
                 } else {
                     SendingClockView(
@@ -50,27 +41,16 @@ public struct CheckmarksView: View {
                         size: size,
                         animate: !reduceMotion
                     )
-                    // Clock centre 8.5pt past the date: 3pt item spacing + half the 13pt slot - 1.
-                    .padding(.leading, isList ? 0 : -1)
                 }
             case .sent where isList, .delivered where isList, .read where isList:
                 ListChecksShape(isRead: status == .read)
                     .stroke(resolvedTint, style: StrokeStyle(lineWidth: 4.0 / 3, lineCap: .round, lineJoin: .round))
             case .sent, .delivered, .read:
-                if modernChat {
-                    ModernDoubleCheckView(
-                        isRead: status == .read,
-                        isDelivered: status == .delivered || status == .read,
-                        color: resolvedTint
-                    )
-                } else {
-                    // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
-                    // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
-                    DoubleChecksShape(isRead: status == .read)
-                        .stroke(resolvedTint, style: StrokeStyle(lineWidth: 0.99 * size / 11, lineCap: .round, lineJoin: .round))
-                        .frame(width: checkWidth, height: size * 9 / 11)
-                        .padding(.leading, checkLeadingInset)
-                }
+                ModernDoubleCheckView(
+                    isRead: status == .read,
+                    isDelivered: status == .delivered || status == .read,
+                    color: resolvedTint
+                )
             case .failed:
                 FailedIndicatorView(
                     color: theme.bubbles.failedIndicator,

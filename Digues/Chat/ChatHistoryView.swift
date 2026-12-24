@@ -226,7 +226,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var messageAppearance = MessageAppearance() {
         didSet {
             if messageAppearance != oldValue { refreshPresentation = true }
-            if messageAppearance.modern != oldValue.modern, isViewLoaded { updateTopEdgeBackdrop() }
         }
     }
     var showsLargeEmoji = true {
@@ -297,7 +296,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
     private var stickyFlashTimer: Timer?
-    /// Subtle two-band progressive blur over the status bar and nav buttons in Modern mode.
+    /// Subtle two-band progressive blur over the status bar and nav buttons.
     private let topEdgeBackdrop = SubtleTopBlurView()
     private let gradientHost = ViewportGradientHost()
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
@@ -337,6 +336,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         view.addSubview(collectionView)
 
         topEdgeBackdrop.isHidden = true
+        topEdgeBackdrop.accessibilityIdentifier = "history.topEdgeBackdrop"
         view.addSubview(topEdgeBackdrop)
         gradientHost.referenceView = view
 
@@ -516,7 +516,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private func updateTopEdgeBackdrop() {
         let safeTop = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
         let height = Self.topEdgeHeight(navigationInset: navigationInset, safeAreaTop: safeTop)
-        guard messageAppearance.modern, height > 0, view.bounds.height > 0 else {
+        guard height > 0, view.bounds.height > 0 else {
             topEdgeBackdrop.isHidden = true
             return
         }
@@ -628,7 +628,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .environment(\.historyLinksCommands, rowLinksCommands)
             .environment(\.chatActions, actions)
             .environment(\.diguesTheme, theme)
-            .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
             .messageAppearance(messageAppearance)
         }.margins(.all, 0).minSize(width: 0, height: 0)
     }
@@ -1308,14 +1307,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             } else if isOutgoing, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
                 flew = true
-            } else if isOutgoing, case let .message(message, position, _, _, _, _, _, burstPosition, _)? = itemsById[id],
+            } else if isOutgoing, case let .message(message, _, _, _, _, _, _, burstPosition, _)? = itemsById[id],
                 message.viewType == "Text",
                 SendFlight.fly(
                     cell: cell,
-                    position: messageAppearance.modern ? burstPosition : position,
+                    position: burstPosition,
                     theme: theme,
-                    cornerRadius: messageAppearance.resolvedCornerRadius,
-                    modern: messageAppearance.modern,
                     under: view)
             {
                 // The copy over the composer stands in for the row until it lands.
@@ -1474,7 +1471,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 pill.configuration = UIHostingConfiguration {
                     DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                         .environment(\.diguesTheme, theme)
-                        .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
                         .messageAppearance(messageAppearance)
                 }.margins(.all, 0)
             }
@@ -1482,7 +1478,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let configuration = UIHostingConfiguration {
                 DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                     .environment(\.diguesTheme, theme)
-                    .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
                     .messageAppearance(messageAppearance)
             }.margins(.all, 0)
             pill = configuration.makeContentView()
@@ -1545,8 +1540,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
-            (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(
-                theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius, modern: messageAppearance.modern)
+            (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)
         }
         flashAfterScroll = nil
     }
@@ -1773,8 +1767,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()
         }
-        (collectionView.cellForItem(at: index) as? HistoryMessageCell)?
-            .flash(theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius, modern: messageAppearance.modern)
+        (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)
         return true
     }
 
@@ -2134,7 +2127,6 @@ private struct HistoryRowMeasurement: Layout {
 
 struct HistoryRow: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.chatActions) private var actions
     let item: HistoryItem
     let width: CGFloat
@@ -2153,7 +2145,7 @@ struct HistoryRow: View {
                     .padding(.vertical, 4)
                     .padding(.horizontal, 16)
             } else {
-                ServicePillView(text, systemImage: modernChat ? systemImage : nil)
+                ServicePillView(text, systemImage: systemImage)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 16)

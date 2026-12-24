@@ -1,16 +1,5 @@
-// Adapted from Signal-iOS (AGPL-3.0-only), see NOTICE
 import Foundation
 import SwiftUI
-
-enum DesignMode: String, Codable, Hashable, Sendable {
-    case classic
-    case modern
-
-    init(from decoder: Decoder) throws {
-        let raw = try? decoder.singleValueContainer().decode(String.self)
-        self = raw.flatMap(DesignMode.init(rawValue:)) ?? .classic
-    }
-}
 
 enum NewDesignMode: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case system
@@ -41,321 +30,48 @@ enum NewDesignMode: String, Codable, CaseIterable, Identifiable, Hashable, Senda
     }
 }
 
-enum ColorOrGradientSetting: Codable, Hashable, Sendable {
-    case solidColor(UInt32)
-    /// `angleRadians`: `0` places `color1` at North, `pi / 2` at East.
-    case gradient(color1: UInt32, color2: UInt32, angleRadians: Double)
+struct NewDesignAccentPair: Equatable, Hashable, Sendable {
+    let deep: UInt32
+    let bright: UInt32
+    let gradientBottom: UInt32?
 
-    nonisolated static func parseAngleDegreesFromSpec(_ degrees: Double) -> Double {
-        ((degrees - 180.0) / 180.0) * .pi
+    init(deep: UInt32, bright: UInt32, gradientBottom: UInt32? = nil) {
+        self.deep = deep
+        self.bright = bright
+        self.gradientBottom = gradientBottom
     }
 
-    nonisolated static func gradientPoints(angleRadians: Double, isCircle: Bool) -> (start: UnitPoint, end: UnitPoint) {
-        let sx = sin(angleRadians)
-        let sy = -cos(angleRadians)
-        let scale: Double
-        if isCircle {
-            scale = 0.5
-        } else {
-            let maxAxis = max(abs(sx), abs(sy))
-            scale = maxAxis > 0 ? 0.5 / maxAxis : 0.5
+    var bubbleFillColors: [Color] {
+        if let gradientBottom {
+            return [Color(hex: deep), Color(hex: gradientBottom)]
         }
-        return (
-            start: UnitPoint(x: 0.5 + sx * scale, y: 0.5 + sy * scale),
-            end: UnitPoint(x: 0.5 - sx * scale, y: 0.5 - sy * scale)
-        )
-    }
-
-    var fillColors: [Color] {
-        switch self {
-        case .solidColor(let hex):
-            [Color(hex: hex)]
-        case .gradient(let color1, let color2, _):
-            [Color(hex: color1), Color(hex: color2)]
-        }
-    }
-
-    var angleRadians: Double {
-        switch self {
-        case .solidColor:
-            0
-        case .gradient(_, _, let angleRadians):
-            angleRadians
-        }
-    }
-
-    var representativeHex: UInt32 {
-        switch self {
-        case .solidColor(let hex):
-            hex
-        case .gradient(let color1, let color2, _):
-            NewDesignThemeCatalog.mixRGB(color1, with: color2, amount: 0.5)
-        }
-    }
-
-    var isGradient: Bool {
-        if case .gradient = self { return true }
-        return false
+        return [Color(hex: deep)]
     }
 }
 
-struct NewDesignCustomChatColor: Codable, Hashable, Identifiable, Sendable {
+struct NewDesignAccentOption: Identifiable, Sendable {
     let id: String
-    var setting: ColorOrGradientSetting
-    var createdAt: TimeInterval
+    let deep: UInt32
+    let bright: UInt32
+    let gradientBottom: UInt32?
+    let name: LocalizedStringResource
 
-    init(id: String = UUID().uuidString, setting: ColorOrGradientSetting, createdAt: TimeInterval = Date().timeIntervalSince1970)
-    {
+    init(
+        id: String,
+        deep: UInt32,
+        bright: UInt32,
+        gradientBottom: UInt32? = nil,
+        name: LocalizedStringResource
+    ) {
         self.id = id
-        self.setting = setting
-        self.createdAt = createdAt
-    }
-}
-
-enum NewDesignChatColorSetting: Codable, Hashable, Sendable {
-    case auto
-    case builtIn(String)
-    case custom(String)
-
-    private enum CodingKeys: String, CodingKey {
-        case type, id
+        self.deep = deep
+        self.bright = bright
+        self.gradientBottom = gradientBottom
+        self.name = name
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try? container.decode(String.self, forKey: .type)
-        let id = try? container.decodeIfPresent(String.self, forKey: .id)
-        switch type {
-        case "builtIn":
-            if let id, NewDesignPaletteColor(rawValue: id) != nil {
-                self = .builtIn(id)
-            } else {
-                self = .auto
-            }
-        case "custom":
-            if let id, !id.isEmpty {
-                self = .custom(id)
-            } else {
-                self = .auto
-            }
-        default:
-            self = .auto
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .auto:
-            try container.encode("auto", forKey: .type)
-        case .builtIn(let id):
-            try container.encode("builtIn", forKey: .type)
-            try container.encode(id, forKey: .id)
-        case .custom(let id):
-            try container.encode("custom", forKey: .type)
-            try container.encode(id, forKey: .id)
-        }
-    }
-}
-
-enum NewDesignPaletteColor: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case ultramarine = "Ultramarine"
-    case crimson = "Crimson"
-    case vermilion = "Vermilion"
-    case burlap = "Burlap"
-    case forest = "Forest"
-    case wintergreen = "Wintergreen"
-    case teal = "Teal"
-    case blue = "Blue"
-    case indigo = "Indigo"
-    case violet = "Violet"
-    case plum = "Plum"
-    case taupe = "Taupe"
-    case steel = "Steel"
-    case ember = "Ember"
-    case midnight = "Midnight"
-    case infrared = "Infrared"
-    case lagoon = "Lagoon"
-    case fluorescent = "Fluorescent"
-    case basil = "Basil"
-    case sublime = "Sublime"
-    case sea = "Sea"
-    case tangerine = "Tangerine"
-
-    var id: String { rawValue }
-
-    nonisolated static let defaultColor: NewDesignPaletteColor = .ultramarine
-
-    var colorSetting: ColorOrGradientSetting {
-        switch self {
-        case .ultramarine:
-            .gradient(color1: 0x0552F0, color2: 0x2C6BED, angleRadians: 0)
-        case .crimson:
-            .solidColor(0xCF163E)
-        case .vermilion:
-            .solidColor(0xC73F0A)
-        case .burlap:
-            .solidColor(0x6F6A58)
-        case .forest:
-            .solidColor(0x3B7845)
-        case .wintergreen:
-            .solidColor(0x1D8663)
-        case .teal:
-            .solidColor(0x077D92)
-        case .blue:
-            .solidColor(0x336BA3)
-        case .indigo:
-            .solidColor(0x6058CA)
-        case .violet:
-            .solidColor(0x9932C8)
-        case .plum:
-            .solidColor(0xAA377A)
-        case .taupe:
-            .solidColor(0x8F616A)
-        case .steel:
-            .solidColor(0x71717F)
-        case .ember:
-            .gradient(
-                color1: 0xE57C00, color2: 0x5E0000,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(168))
-        case .midnight:
-            .gradient(
-                color1: 0x2C2C3A, color2: 0x787891,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(180))
-        case .infrared:
-            .gradient(
-                color1: 0xF65560, color2: 0x442CED,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(192))
-        case .lagoon:
-            .gradient(
-                color1: 0x004066, color2: 0x32867D,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(180))
-        case .fluorescent:
-            .gradient(
-                color1: 0xEC13DD, color2: 0x1B36C6,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(192))
-        case .basil:
-            .gradient(
-                color1: 0x2F9373, color2: 0x077343,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(180))
-        case .sublime:
-            .gradient(
-                color1: 0x6281D5, color2: 0x974460,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(180))
-        case .sea:
-            .gradient(
-                color1: 0x498FD4, color2: 0x2C66A0,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(180))
-        case .tangerine:
-            .gradient(
-                color1: 0xDB7133, color2: 0x911231,
-                angleRadians: ColorOrGradientSetting.parseAngleDegreesFromSpec(192))
-        }
-    }
-}
-
-enum NewDesignColorSpectrum {
-    nonisolated static let lightnessStops: [(alpha: Double, lightness: Double)] = [
-        (0.0 / 360.0, 0.45),
-        (60.0 / 360.0, 0.40),
-        (180.0 / 360.0, 0.40),
-        (240.0 / 360.0, 0.50),
-        (300.0 / 360.0, 0.40),
-        (360.0 / 360.0, 0.45),
-    ]
-
-    nonisolated static func lightness(forHueAlpha rawAlpha: Double) -> Double {
-        let alpha = min(max(rawAlpha, 0), 1)
-        for index in 0..<(lightnessStops.count - 1) {
-            let left = lightnessStops[index]
-            let right = lightnessStops[index + 1]
-            if alpha >= left.alpha && alpha <= right.alpha {
-                let span = right.alpha - left.alpha
-                let t = span > 0 ? (alpha - left.alpha) / span : 0
-                return left.lightness + (right.lightness - left.lightness) * t
-            }
-        }
-        return 0.45
-    }
-
-    nonisolated static func rgbHex(hueAlpha: Double, saturationAlpha: Double) -> UInt32 {
-        let h = min(max(hueAlpha, 0), 1)
-        let sHSL = min(max(saturationAlpha, 0), 1)
-        let l = min(max(lightness(forHueAlpha: h), 0), 1)
-
-        let b = min(max(l + sHSL * min(l, 1 - l), 0), 1)
-        let sHSB = b == 0 ? 0 : min(max(2 * (1 - l / b), 0), 1)
-        return hsbToRGB(h: h, s: sHSB, b: b)
-    }
-
-    nonisolated static func hueAndSaturation(from rgbHex: UInt32) -> (hueAlpha: Double, saturationAlpha: Double) {
-        let (h, sHSB, b) = rgbToHSB(rgbHex)
-        let lightness = (2 - sHSB) * b / 2
-        let sHSL: Double
-        if lightness == 0 {
-            sHSL = sHSB
-        } else if lightness == 1 {
-            sHSL = 0
-        } else if lightness < 0.5 {
-            sHSL = (sHSB * b) / (lightness * 2)
-        } else {
-            sHSL = (sHSB * b) / (2 - lightness * 2)
-        }
-        return (min(max(h, 0), 1), min(max(sHSL, 0), 1))
-    }
-
-    nonisolated private static func rgbToHSB(_ rgb: UInt32) -> (h: Double, s: Double, b: Double) {
-        let r = Double((rgb >> 16) & 0xFF) / 255.0
-        let g = Double((rgb >> 8) & 0xFF) / 255.0
-        let bl = Double(rgb & 0xFF) / 255.0
-        let maxC = max(r, g, bl)
-        let minC = min(r, g, bl)
-        let delta = maxC - minC
-
-        let b = maxC
-        let s = maxC == 0 ? 0 : delta / maxC
-        var h = 0.0
-        if delta > 0 {
-            if maxC == r {
-                h = ((g - bl) / delta).truncatingRemainder(dividingBy: 6.0)
-            } else if maxC == g {
-                h = (bl - r) / delta + 2.0
-            } else {
-                h = (r - g) / delta + 4.0
-            }
-            h /= 6.0
-            if h < 0 { h += 1.0 }
-        }
-        return (h, s, b)
-    }
-
-    nonisolated private static func hsbToRGB(h: Double, s: Double, b: Double) -> UInt32 {
-        let hue = h.truncatingRemainder(dividingBy: 1.0)
-        let normalizedH = hue < 0 ? hue + 1.0 : hue
-        let sat = min(max(s, 0.0), 1.0)
-        let bri = min(max(b, 0.0), 1.0)
-
-        let sector = normalizedH * 6.0
-        let i = Int(sector.rounded(.down)) % 6
-        let f = sector - sector.rounded(.down)
-        let p = bri * (1.0 - sat)
-        let q = bri * (1.0 - sat * f)
-        let t = bri * (1.0 - sat * (1.0 - f))
-
-        let (r, g, bl): (Double, Double, Double) =
-            switch i {
-            case 0: (bri, t, p)
-            case 1: (q, bri, p)
-            case 2: (p, bri, t)
-            case 3: (p, q, bri)
-            case 4: (t, p, bri)
-            default: (bri, p, q)
-            }
-
-        let ri = UInt32((r * 255.0).rounded())
-        let gi = UInt32((g * 255.0).rounded())
-        let bi = UInt32((bl * 255.0).rounded())
-        return (ri << 16) | (gi << 8) | bi
+    var pair: NewDesignAccentPair {
+        NewDesignAccentPair(deep: deep, bright: bright, gradientBottom: gradientBottom)
     }
 }
 
@@ -386,12 +102,12 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             .init(
                 canvas: 0xFFFFFF, surface: 0xF2F2F7, elevatedSurface: 0xE5E5EA,
                 primaryText: 0x111111, secondaryText: 0x595960, tertiaryText: 0x76767D,
-                incomingBubble: 0xE9E9E9, border: 0xDCDCE2)
+                incomingBubble: 0xF2F2F7, border: 0xDCDCE2)
         case .dark:
             .init(
                 canvas: 0x141414, surface: 0x1E1E1E, elevatedSurface: 0x282828,
                 primaryText: 0xF5F5F5, secondaryText: 0xA3A3A8, tertiaryText: 0x7A7A80,
-                incomingBubble: 0x2C2C2E, border: 0x2E2E30)
+                incomingBubble: 0x1E1E1E, border: 0x2E2E30)
         case .pureBlack:
             .init(
                 canvas: 0x000000, surface: 0x121212, elevatedSurface: 0x1E1E1E,
@@ -400,7 +116,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Clamps every group author color to WCAG AA against both base and frosted incoming bubbles.
+    /// Clamps every group author color to WCAG AA against both the base incoming bubble and harmonized wallpaper bubbles.
     func groupAuthorColors(additionalBackgrounds: [UInt32] = []) -> [Color] {
         let p = palette
         let defaults: [UInt32] = isDark ? [p.incomingBubble, p.surface] : [p.incomingBubble, 0xFFFFFF]
@@ -413,54 +129,47 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
     }
 
     func theme(
-        chatColor: ColorOrGradientSetting? = nil,
-        wallpaper: DiguesTheme.WallpaperPalette? = nil,
-        dimInDarkMode: Bool = true
+        accentPair: NewDesignAccentPair? = nil,
+        wallpaper: DiguesTheme.WallpaperPalette? = nil
     ) -> DiguesTheme {
         let p = palette
-        let color = chatColor ?? NewDesignPaletteColor.defaultColor.colorSetting
-        let resolvedWallpaper = wallpaper ?? NewDesignWallpaperCatalog.plainPalette(for: self)
-        let hasWallpaper = resolvedWallpaper.hasWallpaper
-
-        let incomingBlurStyle: DiguesTheme.BubbleColors.IncomingBlurStyle?
-        let incomingFill: Color
-        let incomingHighlightedFill: Color
-        let incomingStroke: Color?
-        let incomingTextBackgrounds: [UInt32]
-        if hasWallpaper {
-            incomingBlurStyle = (isDark && dimInDarkMode) ? .ultraThin : .thin
-            incomingStroke = isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.18)
-            incomingFill = isDark ? Color(hex: 0x1F1F23, alpha: 0.88) : Color(hex: 0xFFFFFF, alpha: 0.90)
-            incomingHighlightedFill = isDark ? Color(hex: 0x2C2C32, alpha: 0.92) : Color(hex: 0xF2F2F7, alpha: 0.95)
-            incomingTextBackgrounds = [
-                isDark ? NewDesignWallpaperCatalog.darkPhotoWorstCaseBubbleHex : 0xE5E5EA
-            ]
-        } else {
-            incomingBlurStyle = nil
-            incomingFill = Color(hex: p.incomingBubble)
-            incomingHighlightedFill = Color(hex: p.elevatedSurface)
-            incomingStroke = isPureBlack ? Color(hex: p.border) : nil
-            incomingTextBackgrounds = [p.incomingBubble]
+        let pair = accentPair ?? NewDesignThemeCatalog.defaultAccentPair
+        let resolvedWallpaper =
+            wallpaper
+            ?? NewDesignWallpaperCatalog.palette(
+                forId: NewDesignWallpaperCatalog.defaultWallpaperId(for: self),
+                flavour: self,
+                accentDeep: pair.deep)
+        let harmonized = NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: resolvedWallpaper, flavour: self)
+        let incomingFill = harmonized?.fill ?? Color(hex: p.incomingBubble)
+        let incomingHighlightedFill = harmonized?.highlightedFill ?? Color(hex: p.elevatedSurface)
+        let incomingStroke = harmonized?.stroke ?? (isPureBlack ? Color(hex: p.border) : nil)
+        let incomingBgHex = incomingFill.rgbHex
+        // A dark-mode photo bubble uses 0x1F1F23 at 88% alpha, which composites to ~0x3A3A3D over white photo areas.
+        var incomingTextBackgrounds = [incomingBgHex]
+        if isDark, case .photo = resolvedWallpaper.kind {
+            incomingTextBackgrounds.append(NewDesignWallpaperCatalog.darkPhotoWorstCaseBubbleHex)
         }
+        let extraAuthorBg = harmonized == nil ? [] : incomingTextBackgrounds
 
-        let representative = color.representativeHex
-        let accentFillHex = NewDesignThemeCatalog.ensureMinimumContrast(
-            representative, against: [0xFFFFFF], minRatio: 4.5, isDark: false)
+        let accentBase = isDark ? pair.bright : pair.deep
         let accentHex = NewDesignThemeCatalog.ensureMinimumContrast(
-            representative, against: [p.canvas, p.surface], minRatio: 4.5, isDark: isDark)
+            accentBase, against: [p.canvas, p.surface], minRatio: 4.5, isDark: isDark)
         let incomingAccentHex = NewDesignThemeCatalog.ensureMinimumContrast(
-            representative, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
+            accentBase, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
         let incomingSecondaryHex = NewDesignThemeCatalog.ensureMinimumContrast(
             p.secondaryText, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
 
-        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(representative, with: 0xFFFFFF, amount: 0.14)
+        let deepHex = pair.deep
+        let highlightBaseHex =
+            pair.gradientBottom.map { NewDesignThemeCatalog.mixRGB(deepHex, with: $0, amount: 0.5) } ?? deepHex
+        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(highlightBaseHex, with: 0xFFFFFF, amount: 0.14)
         let selectedRowHex = NewDesignThemeCatalog.mixRGB(p.surface, with: accentHex, amount: isDark ? 0.22 : 0.16)
 
         let accentColor = Color(hex: accentHex)
-        let accentFillColor = Color(hex: accentFillHex)
+        let accentFillColor = Color(hex: deepHex)
         let whiteColor = Color(hex: 0xFFFFFF)
-        let outgoingInk = isDark ? Color(hex: 0xF2F2F7) : whiteColor
-        let outgoingSecondaryColor = outgoingInk.opacity(0.85)
+        let outgoingSecondaryColor = Color(hex: 0xFFFFFF, alpha: 0.85)
         let destructiveColor = Color(hex: isDark ? 0xF36868 : 0xCC2E2E)
 
         return DiguesTheme(
@@ -536,27 +245,25 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 incomingText: Color(hex: p.primaryText),
                 incomingSecondaryText: Color(hex: incomingSecondaryHex),
                 incomingAccentText: Color(hex: incomingAccentHex),
-                outgoingFillColors: color.fillColors,
-                outgoingGradientAngle: color.angleRadians,
+                outgoingFillColors: pair.bubbleFillColors,
                 outgoingStroke: nil,
-                incomingBlurStyle: incomingBlurStyle,
                 outgoingHighlightedFill: Color(hex: outgoingHighlightedHex),
-                outgoingText: outgoingInk,
+                outgoingText: whiteColor,
                 outgoingSecondaryText: outgoingSecondaryColor,
-                outgoingAccentText: outgoingInk,
-                outgoingCheckmark: outgoingInk.opacity(0.90),
-                outgoingAccentControl: outgoingInk,
+                outgoingAccentText: whiteColor,
+                outgoingCheckmark: Color(hex: 0xFFFFFF, alpha: 0.90),
+                outgoingAccentControl: whiteColor,
                 failedIndicator: destructiveColor,
                 unencryptedWarning: Color(hex: isDark ? 0xE5A037 : 0xB86E00),
                 mediaOverlayPillBackground: Color(hex: 0x000000, alpha: 0.45),
                 mediaOverlayPillText: whiteColor,
-                datePillBackground: Color(hex: p.surface, alpha: hasWallpaper ? 0.80 : 0.92),
-                servicePillBackground: Color(hex: p.surface, alpha: hasWallpaper ? 0.80 : 0.92),
-                pillText: Color(hex: hasWallpaper ? p.primaryText : p.secondaryText),
+                datePillBackground: Color(hex: p.surface, alpha: 0.92),
+                servicePillBackground: Color(hex: p.surface, alpha: 0.92),
+                pillText: Color(hex: p.secondaryText),
                 unreadBannerBackground: Color(hex: p.surface),
                 unreadBannerStroke: Color(hex: p.border),
                 unreadBannerText: Color(hex: p.secondaryText),
-                groupAuthorPalette: groupAuthorColors(additionalBackgrounds: hasWallpaper ? incomingTextBackgrounds : []),
+                groupAuthorPalette: groupAuthorColors(additionalBackgrounds: extraAuthorBg),
                 incomingReaction: .init(
                     inactiveBackground: Color(hex: incomingAccentHex).opacity(0.12),
                     inactiveForeground: Color(hex: incomingAccentHex),
@@ -565,13 +272,13 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 ),
                 outgoingReaction: .init(
                     inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.18),
-                    inactiveForeground: outgoingInk,
+                    inactiveForeground: whiteColor,
                     activeBackground: whiteColor,
                     activeForeground: accentFillColor
                 ),
                 incomingFileTitle: Color(hex: incomingAccentHex),
                 incomingFileDescription: Color(hex: incomingSecondaryHex),
-                outgoingFileTitle: outgoingInk,
+                outgoingFileTitle: whiteColor,
                 outgoingFileDescription: outgoingSecondaryColor
             ),
             composer: DiguesTheme.ComposerColors(
@@ -596,55 +303,138 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
         )
     }
 
-    /// Neutral chrome tinted solely with the resolved chat color so wallpapers stay scoped to conversations.
+    /// Neutral Digues chrome tinted solely with the user's accent pair so chat wallpapers stay scoped to conversations.
     static func appChromeTheme(
         isDark: Bool,
         pureBlack: Bool,
-        chatColor: ColorOrGradientSetting
+        accentPair: NewDesignAccentPair
     ) -> DiguesTheme {
         let baseFlavour: NewDesignThemeFlavour = isDark ? (pureBlack ? .pureBlack : .dark) : .light
-        return baseFlavour.theme(chatColor: chatColor, wallpaper: NewDesignWallpaperCatalog.plainPalette(for: baseFlavour))
+        let plainWallpaper = NewDesignWallpaperCatalog.palette(
+            forId: NewDesignWallpaperCatalog.noneId, flavour: baseFlavour, accentDeep: accentPair.deep)
+        return baseFlavour.theme(accentPair: accentPair, wallpaper: plainWallpaper)
     }
 }
 
 enum NewDesignThemeCatalog {
+    nonisolated static let solidAccents: [NewDesignAccentOption] = [
+        .init(id: "magenta", deep: 0xA9309A, bright: 0xE070CE, name: "Magenta"),
+        .init(id: "blue", deep: 0x2459D6, bright: 0x6FA3FF, name: "Blue"),
+        .init(id: "teal", deep: 0x076C80, bright: 0x3CC4DA, name: "Teal"),
+        .init(id: "green", deep: 0x187252, bright: 0x45CB99, name: "Green"),
+        .init(id: "amber", deep: 0xA34A08, bright: 0xF7A83E, name: "Amber"),
+        .init(id: "rose", deep: 0xC4183F, bright: 0xFF7D98, name: "Rose"),
+        .init(id: "purple", deep: 0x7C3FC4, bright: 0xC39BFF, name: "Purple"),
+        .init(id: "indigo", deep: 0x5A52C8, bright: 0xA29DFF, name: "Indigo"),
+    ]
+
+    nonisolated static let gradientAccents: [NewDesignAccentOption] = [
+        .init(id: "gradient-slate", deep: 0x2760D4, bright: 0x7BA5F9, gradientBottom: 0x0552F0, name: "Slate"),
+        .init(id: "gradient-plum", deep: 0x9932C8, bright: 0xD485F9, gradientBottom: 0x5F57C9, name: "Plum"),
+        .init(id: "gradient-rose", deep: 0xCA163D, bright: 0xF0859C, gradientBottom: 0xAA377A, name: "Rose"),
+        .init(id: "gradient-terracotta", deep: 0xB93B09, bright: 0xF08B63, gradientBottom: 0xAA2244, name: "Terracotta"),
+        .init(id: "gradient-ocean", deep: 0x067185, bright: 0x3AB4C9, gradientBottom: 0x326AA1, name: "Ocean"),
+        .init(id: "gradient-sage", deep: 0x197456, bright: 0x4CB894, gradientBottom: 0x397342, name: "Sage"),
+        .init(id: "gradient-synthwave", deep: 0xA42BC2, bright: 0xE07FF7, gradientBottom: 0x067185, name: "Synthwave"),
+        .init(id: "gradient-sand", deep: 0x875B64, bright: 0xC999A2, gradientBottom: 0x6C6756, name: "Sand"),
+    ]
+
+    nonisolated static let accents: [NewDesignAccentOption] = solidAccents + gradientAccents
+
+    nonisolated static let defaultAccentOption: NewDesignAccentOption = solidAccents[0]
+    nonisolated static let defaultAccentPair: NewDesignAccentPair = defaultAccentOption.pair
     nonisolated static let rawGroupAuthorPalette: [UInt32] = [0xE05A4F, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x9333EA]
 
-    nonisolated static func paletteColor(id: String?) -> NewDesignPaletteColor? {
+    nonisolated static func accentOption(id: String?) -> NewDesignAccentOption? {
         guard let id else { return nil }
-        return NewDesignPaletteColor(rawValue: id)
+        return accents.first { $0.id == id }
     }
 
-    nonisolated static func migratedColorId(fromLegacyId id: String) -> String? {
-        if NewDesignPaletteColor(rawValue: id) != nil {
-            return id
+    nonisolated static func matchingAccentId(forLegacyHex hex: UInt32) -> String? {
+        if let solid = solidAccents.first(where: { $0.deep == hex || $0.bright == hex }) {
+            return solid.id
         }
-        return switch id {
-        case "magenta", "pink", "gradient-rose": NewDesignPaletteColor.plum.rawValue
-        case "blue": NewDesignPaletteColor.blue.rawValue
-        case "teal", "cyan": NewDesignPaletteColor.teal.rawValue
-        case "green", "lime", "mint": NewDesignPaletteColor.wintergreen.rawValue
-        case "amber", "orange", "yellow": NewDesignPaletteColor.vermilion.rawValue
-        case "rose", "monokai", "cyberpunk": NewDesignPaletteColor.crimson.rawValue
-        case "purple", "gradient-plum": NewDesignPaletteColor.violet.rawValue
-        case "indigo", "lavender": NewDesignPaletteColor.indigo.rawValue
-        case "gradient-slate": NewDesignPaletteColor.ultramarine.rawValue
-        case "gradient-terracotta": NewDesignPaletteColor.tangerine.rawValue
-        case "gradient-ocean": NewDesignPaletteColor.lagoon.rawValue
-        case "gradient-sage": NewDesignPaletteColor.basil.rawValue
-        case "gradient-synthwave": NewDesignPaletteColor.fluorescent.rawValue
-        case "gradient-sand": NewDesignPaletteColor.burlap.rawValue
+        return gradientAccents.first { $0.deep == hex || $0.bright == hex }?.id
+    }
+
+    nonisolated static func classicAccentId(forHex hex: UInt32) -> String? {
+        switch hex {
+        case 0x007AFF, 0x3E88F7: "blue"
+        case 0x156370, 0x88CFC2: "teal"
+        case 0x3B6048, 0x7FC08F: "green"
+        case 0x914630, 0xECB982: "amber"
+        case 0xC2456F, 0xF08DB4: "rose"
+        case 0x694D87, 0xB3B7FE: "purple"
+        case 0x4E5966, 0xD3D9E4: "indigo"
         default: nil
         }
     }
 
-    nonisolated static func defaultColorId(forLegacyFamily rawFamily: String, includeDefault: Bool) -> String? {
+    nonisolated static func migratedAccentId(fromLegacyId id: String) -> String? {
+        if accents.contains(where: { $0.id == id }) {
+            return id
+        }
+        return switch id {
+        // Earlier feat/new-design-v2 and Classic AccentChoice names
+        case "cyan": "teal"
+        case "lavender", "graphite": "indigo"
+        case "violet": "purple"
+        case "orange", "yellow", "terracotta": "amber"
+        case "lime", "mint": "green"
+        case "pink": "magenta"
+        case "monokai", "cyberpunk": "rose"
+        // Retired 22-color palette names
+        case "Ultramarine", "Blue", "Sea": "blue"
+        case "Crimson": "rose"
+        case "Infrared": "gradient-rose"
+        case "Vermilion": "amber"
+        case "Ember", "Tangerine": "gradient-terracotta"
+        case "Burlap": "gradient-sand"
+        case "Forest", "Wintergreen": "green"
+        case "Basil": "gradient-sage"
+        case "Teal": "teal"
+        case "Lagoon": "gradient-ocean"
+        case "Indigo", "Steel": "indigo"
+        case "Midnight": "gradient-slate"
+        case "Violet": "purple"
+        case "Sublime": "gradient-plum"
+        case "Plum", "Taupe": "magenta"
+        case "Fluorescent": "gradient-synthwave"
+        default: nil
+        }
+    }
+
+    nonisolated static func averageRGB(_ hexes: [UInt32]) -> UInt32 {
+        guard !hexes.isEmpty else { return defaultAccentPair.deep }
+        var r = 0.0
+        var g = 0.0
+        var b = 0.0
+        for hex in hexes {
+            r += Double((hex >> 16) & 0xFF)
+            g += Double((hex >> 8) & 0xFF)
+            b += Double(hex & 0xFF)
+        }
+        let count = Double(hexes.count)
+        let ri = UInt32(min(max((r / count).rounded(), 0), 255))
+        let gi = UInt32(min(max((g / count).rounded(), 0), 255))
+        let bi = UInt32(min(max((b / count).rounded(), 0), 255))
+        return (ri << 16) | (gi << 8) | bi
+    }
+
+    nonisolated static func colorDistanceSquared(_ a: UInt32, _ b: UInt32) -> Int {
+        let dr = Int((a >> 16) & 0xFF) - Int((b >> 16) & 0xFF)
+        let dg = Int((a >> 8) & 0xFF) - Int((b >> 8) & 0xFF)
+        let db = Int(a & 0xFF) - Int(b & 0xFF)
+        return dr * dr + dg * dg + db * db
+    }
+
+    nonisolated static func defaultAccentId(forLegacyFamily rawFamily: String, includeDiguesDefault: Bool) -> String? {
         switch rawFamily {
-        case "tokyoNight": NewDesignPaletteColor.blue.rawValue
-        case "catppuccin": NewDesignPaletteColor.violet.rawValue
-        case "gruvbox": NewDesignPaletteColor.vermilion.rawValue
-        case "monokai", "cyberpunk": NewDesignPaletteColor.crimson.rawValue
-        case "digues": includeDefault ? NewDesignPaletteColor.plum.rawValue : nil
+        case "tokyoNight": "blue"
+        case "catppuccin": "purple"
+        case "gruvbox": "amber"
+        case "monokai", "cyberpunk": "rose"
+        case "digues": includeDiguesDefault ? defaultAccentOption.id : nil
         default: nil
         }
     }
@@ -687,5 +477,148 @@ enum NewDesignThemeCatalog {
             }
         }
         return target
+    }
+
+    /// Derives a guaranteed white-text-safe `deep` fill (`>= 5.6:1`) and dark-mode-safe `bright` accent
+    /// from any arbitrary `0xRRGGBB` value using pure RGB/HSB maths.
+    nonisolated static func derivedAccentPair(from rgb: UInt32) -> NewDesignAccentPair {
+        let (rawH, rawS, rawB) = rgbToHSB(rgb)
+        let isNeutral = rawS < 0.08
+
+        // Deep: keep hue (shifting pure yellow slightly warm to avoid muddy olive), avoid brightening already-dark hues.
+        var deepH = rawH
+        if !isNeutral, (0.115...0.19).contains(deepH) {
+            deepH = min(deepH, 0.11)
+        }
+        let deepS = isNeutral ? 0.0 : max(rawS, 0.62)
+        let startB = max(rawB, 0.28)
+        let deepStartRGB = hsbToRGB(h: deepH, s: deepS, b: startB)
+        let deep: UInt32
+        if wcagContrastRatio(0xFFFFFF, deepStartRGB) >= 5.6 {
+            deep = deepStartRGB
+        } else {
+            var low = 0.0
+            var high = startB
+            var best = hsbToRGB(h: deepH, s: deepS, b: 0.28)
+            for _ in 0..<24 {
+                let mid = (low + high) * 0.5
+                let candidate = hsbToRGB(h: deepH, s: deepS, b: mid)
+                if wcagContrastRatio(0xFFFFFF, candidate) >= 5.6 {
+                    best = candidate
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            deep = best
+        }
+
+        // Lift very dark chromatic hues (like deep violet/blue) so the bubble stays visible on Pure Black `#000000`.
+        let finalDeep: UInt32
+        if wcagContrastRatio(deep, 0x000000) >= 1.8 {
+            finalDeep = deep
+        } else {
+            var low = startB
+            var high = 1.0
+            var lifted = deep
+            for _ in 0..<24 {
+                let mid = (low + high) * 0.5
+                let candidate = hsbToRGB(h: deepH, s: deepS, b: mid)
+                if wcagContrastRatio(candidate, 0x000000) >= 1.8 {
+                    lifted = candidate
+                    high = mid
+                } else {
+                    low = mid
+                }
+            }
+            finalDeep =
+                wcagContrastRatio(0xFFFFFF, lifted) >= 5.6
+                ? lifted : ensureMinimumContrast(lifted, against: [0x000000], minRatio: 1.8, isDark: true)
+        }
+
+        // Bright: lift brightness on dark surfaces, mixing slightly toward white only if max brightness falls short.
+        let brightS = isNeutral ? 0.0 : rawS
+        var bright = hsbToRGB(h: rawH, s: brightS, b: rawB)
+        func passesDark(_ hex: UInt32) -> Bool {
+            wcagContrastRatio(hex, 0x141414) >= 5.0 && wcagContrastRatio(hex, 0x282828) >= 4.5
+        }
+        if !passesDark(bright) {
+            var low = rawB
+            var high = 1.0
+            var found: UInt32?
+            for _ in 0..<20 {
+                let mid = (low + high) * 0.5
+                let candidate = hsbToRGB(h: rawH, s: brightS, b: mid)
+                if passesDark(candidate) {
+                    found = candidate
+                    high = mid
+                } else {
+                    low = mid
+                }
+            }
+            if let found {
+                bright = found
+            } else {
+                let maxBright = hsbToRGB(h: rawH, s: brightS, b: 1.0)
+                bright = ensureMinimumContrast(maxBright, against: [0x141414], minRatio: 5.0, isDark: true)
+                bright = ensureMinimumContrast(bright, against: [0x282828], minRatio: 4.5, isDark: true)
+            }
+        }
+
+        return NewDesignAccentPair(deep: finalDeep, bright: bright)
+    }
+
+    nonisolated private static func rgbToHSB(_ rgb: UInt32) -> (h: Double, s: Double, b: Double) {
+        let r = Double((rgb >> 16) & 0xFF) / 255.0
+        let g = Double((rgb >> 8) & 0xFF) / 255.0
+        let bl = Double(rgb & 0xFF) / 255.0
+        let maxC = max(r, g, bl)
+        let minC = min(r, g, bl)
+        let delta = maxC - minC
+
+        let b = maxC
+        let s = maxC == 0 ? 0 : delta / maxC
+        var h = 0.0
+        if delta > 0 {
+            if maxC == r {
+                h = ((g - bl) / delta).truncatingRemainder(dividingBy: 6.0)
+            } else if maxC == g {
+                h = (bl - r) / delta + 2.0
+            } else {
+                h = (r - g) / delta + 4.0
+            }
+            h /= 6.0
+            if h < 0 { h += 1.0 }
+        }
+        return (h, s, b)
+    }
+
+    nonisolated private static func hsbToRGB(h: Double, s: Double, b: Double) -> UInt32 {
+        let hue = h.truncatingRemainder(dividingBy: 1.0)
+        let normalizedH = hue < 0 ? hue + 1.0 : hue
+        let sat = min(max(s, 0.0), 1.0)
+        let bri = min(max(b, 0.0), 1.0)
+
+        let sector = normalizedH * 6.0
+        let i = Int(sector.rounded(.down)) % 6
+        let f = sector - sector.rounded(.down)
+        let p = bri * (1.0 - sat)
+        let q = bri * (1.0 - sat * f)
+        let t = bri * (1.0 - sat * (1.0 - f))
+
+        let (r, g, bl): (Double, Double, Double) =
+            switch i {
+            case 0: (bri, t, p)
+            case 1: (q, bri, p)
+            case 2: (p, bri, t)
+            case 3: (p, q, bri)
+            case 4: (t, p, bri)
+            default: (bri, p, q)
+            }
+
+        let ri = UInt32((r * 255.0).rounded())
+        let gi = UInt32((g * 255.0).rounded())
+        let bi = UInt32((bl * 255.0).rounded())
+        return (ri << 16) | (gi << 8) | bi
     }
 }

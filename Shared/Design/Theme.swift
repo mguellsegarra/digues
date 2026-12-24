@@ -289,15 +289,7 @@ public extension DiguesTheme {
 
         /// Top-to-bottom fill colors for outgoing bubbles (1 color for solid, 2+ for gradient).
         public var outgoingFillColors: [Color]
-        /// Gradient angle in radians (`0` = top-to-bottom, `pi/2` = right-to-left).
-        public var outgoingGradientAngle: Double
         public var outgoingStroke: Color?
-        /// Frosted material blur style for incoming bubbles over a wallpaper.
-        public enum IncomingBlurStyle: Sendable, Hashable {
-            case thin
-            case ultraThin
-        }
-        public var incomingBlurStyle: IncomingBlurStyle?
         public var outgoingHighlightedFill: Color
         public var outgoingText: Color
         public var outgoingSecondaryText: Color
@@ -352,9 +344,7 @@ public extension DiguesTheme {
             incomingSecondaryText: Color,
             incomingAccentText: Color,
             outgoingFillColors: [Color],
-            outgoingGradientAngle: Double = 0,
             outgoingStroke: Color?,
-            incomingBlurStyle: IncomingBlurStyle? = nil,
             outgoingHighlightedFill: Color,
             outgoingText: Color,
             outgoingSecondaryText: Color,
@@ -386,9 +376,7 @@ public extension DiguesTheme {
             self.incomingSecondaryText = incomingSecondaryText
             self.incomingAccentText = incomingAccentText
             self.outgoingFillColors = outgoingFillColors
-            self.outgoingGradientAngle = outgoingGradientAngle
             self.outgoingStroke = outgoingStroke
-            self.incomingBlurStyle = incomingBlurStyle
             self.outgoingHighlightedFill = outgoingHighlightedFill
             self.outgoingText = outgoingText
             self.outgoingSecondaryText = outgoingSecondaryText
@@ -509,13 +497,9 @@ public extension DiguesTheme {
         public var patternIntensity: Double
         /// `WallpaperPattern` id drawn by `.meshWithPattern`.
         public var patternId: String
-        /// Gradient angle in radians (`0` = top-to-bottom, `pi/2` = right-to-left).
-        public var gradientAngle: Double
-        /// Explicitly marks whether a conversation wallpaper is active (solid preset wallpapers count as active).
-        public var hasCustomWallpaper: Bool?
 
         public var hasWallpaper: Bool {
-            hasCustomWallpaper ?? (kind != .solid)
+            kind != .solid
         }
 
         public init(
@@ -523,17 +507,13 @@ public extension DiguesTheme {
             baseBackground: Color,
             meshColors: [Color],
             patternIntensity: Double,
-            patternId: String = WallpaperPattern.defaultId,
-            gradientAngle: Double = 0,
-            hasCustomWallpaper: Bool? = nil
+            patternId: String = WallpaperPattern.defaultId
         ) {
             self.kind = kind
             self.baseBackground = baseBackground
             self.meshColors = meshColors
             self.patternIntensity = patternIntensity
             self.patternId = patternId
-            self.gradientAngle = gradientAngle
-            self.hasCustomWallpaper = hasCustomWallpaper
         }
     }
 }
@@ -1006,6 +986,20 @@ public extension DiguesTheme {
 }
 
 extension DiguesTheme {
+    static func textColor(over colors: [Color]) -> Color {
+        func linear(_ byte: UInt32) -> Double {
+            let c = Double(byte & 0xFF) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminances = colors.map { color in
+            let hex = color.rgbHex
+            return 0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+        }
+        let blackContrast = ((luminances.min() ?? 0) + 0.05) / 0.05
+        let whiteContrast = 1.05 / ((luminances.max() ?? 1) + 0.05)
+        return blackContrast > whiteContrast ? .black : .white
+    }
+
     func voiceActive(outgoing: Bool) -> Color {
         if preset == .night { return .white }
         return outgoing ? bubbles.outgoingAccentControl : bubbles.incomingAccentText

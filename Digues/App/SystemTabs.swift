@@ -18,31 +18,23 @@ struct SystemTabs: UIViewControllerRepresentable {
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
 
     func makeUIViewController(context: Context) -> TabNavigationController {
-        let usesNewDesign = appearance.settings.usesNewDesign
         let people = tab(
             String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
-        let messages: UINavigationController
-        if usesNewDesign {
-            let modern = ModernHomeViewController(
-                session: session,
-                store: chats,
-                contacts: contacts,
-                folderStore: folders,
-                model: model,
-                appearance: appearance,
-                router: chatRouter,
-                profile: $profile)
-            messages = UINavigationController(rootViewController: chatRouter.attach(modern))
-            messages.setNavigationBarHidden(true, animated: false)
-            messages.tabBarItem = UITabBarItem(
-                title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
-        } else {
-            messages = tab(
-                String(localized: "Chats"), image: "TabChats", router: chatRouter,
-                root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
-        }
+        let modern = ModernHomeViewController(
+            session: session,
+            store: chats,
+            contacts: contacts,
+            folderStore: folders,
+            model: model,
+            appearance: appearance,
+            router: chatRouter,
+            profile: $profile)
+        let messages = UINavigationController(rootViewController: chatRouter.attach(modern))
+        messages.setNavigationBarHidden(true, animated: false)
+        messages.tabBarItem = UITabBarItem(
+            title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(
@@ -51,7 +43,7 @@ struct SystemTabs: UIViewControllerRepresentable {
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
             emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane().chatPreviewTheme()),
-            hidesTabBar: usesNewDesign)
+            hidesTabBar: true)
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }

@@ -13,8 +13,7 @@ struct SystemTabsTests {
         let photos = FileManager.default.temporaryDirectory.appending(path: suite)
         defer { try? FileManager.default.removeItem(at: photos) }
         let appearance = AppearanceStore(defaults: defaults, photoDirectory: photos)
-        appearance.settings.followsSystem = false
-        appearance.settings.fixedTheme = .classic
+        appearance.settings.mode = .light
         let router = TabRouter(model: AppModel(), appearance: appearance)
         let chats = UINavigationController(rootViewController: router.host(Text("Chats")))
         let stack = TabNavigationController(
@@ -35,14 +34,15 @@ struct SystemTabsTests {
             continuation.yield(theme)
         }
         router.push(probe.appearanceTheme(chat: chat))
+        let appBefore = appearance.appTheme(isDark: false)
         let first = await iterator.next()
-        #expect(first == appearance.theme(.classic))
+        #expect(first == appearance.theme(isDark: false, chat: chat))
 
-        appearance.settings.setBackground(.solid(0x456789), .classic, chat: chat)
+        appearance.updateChat(chat) { $0.wallpaper = .preset("ocean-mist") }
         let changed = await iterator.next()
-        #expect(changed == appearance.theme(.classic, chat: chat))
+        #expect(changed == appearance.theme(isDark: false, chat: chat))
         #expect(changed != first)
-        #expect(appearance.theme(.classic) == first)
+        #expect(appearance.appTheme(isDark: false) == appBefore)
     }
 
     @Test func pushRequiresTheOriginToStillBeVisible() {

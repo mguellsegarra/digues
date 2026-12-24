@@ -55,7 +55,6 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
     private var theme = DiguesTheme.classic
     private var showsSearchBand = false
-    var displayMode: DesignMode = .classic
     var topContentInset: CGFloat = 0
     var bottomContentInset: CGFloat = 0
     private weak var pager: ChatFolderPagerState?
@@ -205,7 +204,6 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
             }
             child.actions = tabActions
             child.environment = environment
-            child.displayMode = displayMode
             child.topContentInset = topContentInset
             child.bottomContentInset = bottomContentInset
             child.onSelectionChange = onSelectionChange
@@ -296,41 +294,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     }
 
     private func updateHeaderBackground() {
-        guard isViewLoaded, !tabs.isEmpty, displayMode != .modern else {
-            headerBackgroundView.isHidden = displayMode == .modern
-            edgeEffectView.isHidden = displayMode == .modern
-            headerBackgroundView.frame = .zero
-            edgeEffectView.frame = .zero
-            return
-        }
-        headerBackgroundView.isHidden = false
-        edgeEffectView.isHidden = false
-        let progress: CGFloat =
-            if scrollView.bounds.width > 0 {
-                min(max(scrollView.contentOffset.x / scrollView.bounds.width, 0), CGFloat(tabs.count - 1))
-            } else {
-                CGFloat(tabs.firstIndex(of: pager?.selectedTab ?? currentTab) ?? 0)
-            }
-        let fractions = tabs.map { pages[$0]?.pinnedHeaderFraction ?? 0 }
-        let bottoms = tabs.map { pages[$0]?.topBandBottom ?? 0 }
-        let header = Self.interpolatedHeader(progress: progress, fractions: fractions, bottoms: bottoms)
-        let color = Self.blendColor(
-            UIColor(theme.chatList.background),
-            with: UIColor(theme.chatList.pinnedBackground),
-            fraction: header.pinnedFraction,
-            traitCollection: traitCollection
-        )
-        headerBackgroundView.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: header.height)
-        headerBackgroundView.backgroundColor = color
-        // Rows passing under the bar and the folder tabs fade into the header colour, down to just below the tabs.
-        let activeOffset = pages[pager?.selectedTab ?? currentTab]?.currentScrollOffset ?? 0
-        let tabsBottom =
-            view.safeAreaInsets.top + ChatFolderTabBar.top(scrollOffset: activeOffset) + ChatFolderTabBar.capsuleHeight
-        let searchShown = HeaderEdgeEffectView.searchShown(scrollOffset: activeOffset, showsSearchBand: showsSearchBand)
-        edgeEffectView.frame = CGRect(
-            x: 0, y: 0, width: view.bounds.width,
-            height: HeaderEdgeEffectView.height(controlsBottom: tabsBottom, searchShown: searchShown))
-        edgeEffectView.backgroundColor = color
+        headerBackgroundView.isHidden = true
+        edgeEffectView.isHidden = true
+        headerBackgroundView.frame = .zero
+        edgeEffectView.frame = .zero
     }
 
     static func interpolatedHeader(

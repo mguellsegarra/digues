@@ -126,6 +126,11 @@ struct ComposerKeyboardRecordingTests {
         try #require(textView.becomeFirstResponder())
         #expect(textView.isFirstResponder)
 
+        // Dictation toggle appears once the composer has text so the empty pill avoids showing two mic icons.
+        textView.insertText("Hi")
+        for _ in 0..<40 where findSubview(of: ComposerDictationToggle.Control.self, in: host.view) == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         let dictationButton = try #require(findSubview(of: ComposerDictationToggle.Control.self, in: host.view))
         dictationButton.sendActions(for: .touchUpInside)
 

@@ -7,12 +7,11 @@ private enum DiguesThemeConfiguration: Sendable, Hashable {
     case fixed(DiguesTheme)
 }
 
-extension EnvironmentValues {
-    @Entry var diguesDesignMode: DesignMode = .classic
-}
-
 private extension EnvironmentValues {
-    @Entry var diguesThemeConfiguration: DiguesThemeConfiguration = .adaptive(light: .classic, dark: .night)
+    @Entry var diguesThemeConfiguration: DiguesThemeConfiguration = .adaptive(
+        light: NewDesignThemeFlavour.light.theme(),
+        dark: NewDesignThemeFlavour.dark.theme()
+    )
 }
 
 public extension EnvironmentValues {

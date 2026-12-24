@@ -436,7 +436,6 @@ final class ModernHomeViewController: UIViewController {
     private var swiftUIEnvironment: EnvironmentValues {
         var env = EnvironmentValues()
         env.diguesTheme = currentTheme
-        env.diguesDesignMode = .modern
         return env
     }
 
@@ -757,7 +756,6 @@ final class ModernHomeViewController: UIViewController {
                 pager = existing
             } else {
                 pager = ChatFolderPagerController()
-                pager.displayMode = .modern
                 addChild(pager)
                 pager.view.frame = listHost.bounds
                 pager.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -805,7 +803,6 @@ final class ModernHomeViewController: UIViewController {
                 single = existing
             } else {
                 single = ChatListCollectionController()
-                single.displayMode = .modern
                 single.fillsHeaderAbovePinned = false
                 addChild(single)
                 single.view.frame = listHost.bounds

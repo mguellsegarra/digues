@@ -41,7 +41,6 @@ struct ComposerBar: View {
     let onCamera: ((String) -> Void)?
 
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
@@ -142,20 +141,16 @@ struct ComposerBar: View {
     private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
-        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
-            && (!modernChat || typedSend)
+        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil && typedSend
     }
     private var showCameraButton: Bool {
-        modernChat && onCamera != nil && !showSend && !panelActive
+        onCamera != nil && !showSend && !panelActive
     }
-    private var showsExternalSend: Bool { modernChat && showSend && inlineQuery == nil }
+    private var showsExternalSend: Bool { showSend && inlineQuery == nil }
     private var externalTrailingButton: Bool {
-        modernChat ? (showsExternalSend || dictationActive || panelShown) : !showSend
+        showsExternalSend || dictationActive || panelShown
     }
     private var innerTrailingPadding: CGFloat {
-        if !modernChat {
-            return showSend ? Self.sendSlotWidth : 0
-        }
         if showSend && inlineQuery != nil {
             return Self.sendSlotWidth
         }
@@ -264,8 +259,6 @@ struct ComposerBar: View {
                 .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)
-                    } else if !modernChat, showSend {
-                        sendButton.transition(ComposerSendEntrance(reduceMotion: reduceMotion))
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
@@ -293,7 +286,6 @@ struct ComposerBar: View {
             ComposerTrailingButtonsModifier(
                 recording: recording,
                 dictation: dictation,
-                modernChat: modernChat,
                 keyboardPresented: keyboardPresented,
                 showSend: showSend,
                 hideOuterMic: hideOuterMic,
@@ -425,7 +417,6 @@ struct ComposerBar: View {
     private struct ComposerTrailingButtonsModifier<Expand: View, Send: View>: ViewModifier {
         let recording: VoiceRecording
         let dictation: VoiceDictation
-        let modernChat: Bool
         let keyboardPresented: Bool
         let showSend: Bool
         let hideOuterMic: Bool
@@ -447,8 +438,7 @@ struct ComposerBar: View {
                         .animation(
                             reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic
                         )
-                        .offset(x: !modernChat && showSend ? 56 : 0)
-                        .scaleEffect(dictationActive || (modernChat && showSend) ? 0.6 : 1)
+                        .scaleEffect(dictationActive || showSend ? 0.6 : 1)
                         .allowsHitTesting(!hideOuterMic)
                         .accessibilityHidden(hideOuterMic)
                 }
@@ -737,7 +727,7 @@ struct ComposerBar: View {
 
     /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
     private var fieldRow: CGFloat {
-        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize, useInter: modernChat))
+        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize, useInter: true))
     }
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
@@ -747,7 +737,7 @@ struct ComposerBar: View {
     /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
     private var trailingButtonsWidth: CGFloat {
         let inlineWidth: CGFloat = 36 + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)
-        return inlineWidth + (modernChat ? innerTrailingPadding : Self.sendSlotWidth)
+        return inlineWidth + innerTrailingPadding
     }
 
     private var field: some View {
@@ -835,7 +825,7 @@ struct ComposerBar: View {
     private var emojiToggle: some View {
         ComposerStickerToggle(
             showsKeyboard: keyboard == .panel,
-            color: modernChat ? theme.composer.inputText : theme.composer.placeholderText,
+            color: theme.composer.inputText,
             reduceMotion: reduceMotion
         ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
@@ -871,9 +861,9 @@ struct ComposerBar: View {
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
             color: theme.composer.sendButtonIcon,
-            background: modernChat ? theme.accentFill : theme.composer.sendButtonBackground,
+            background: theme.accentFill,
             height: fieldRow,
-            animateEntrance: !modernChat && appeared && !reduceMotion
+            animateEntrance: false
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }

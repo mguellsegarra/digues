@@ -29,64 +29,16 @@ struct LinkPreviewBlock: View {
     let preview: LinkPreview
     let isOutgoing: Bool
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.openURL) private var openURL
 
-    private var accent: Color { isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText }
     private var text: Color { isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText }
-    /// Wide og:images go under the text in Classic; small ones (icons, square logos) go beside it.
-    private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 0.9 }
-    private var isModernLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 1.3 }
+    private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 1.3 }
 
     var body: some View {
-        Group {
-            if modernChat {
-                modernBody
-            } else {
-                classicBody
-            }
-        }
-        .onTapGesture { openURL(preview.url) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isLink)
-    }
-
-    private var classicBody: some View {
-        // Text 3pt from the top and bottom; a small image 6pt in (66pt minimum height); a large image under the
-        // text, 6pt from it and from the bottom.
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(preview.site).font(DiguesTypography.replyAuthor).foregroundStyle(accent).lineLimit(2)
-                    if let title = preview.title {
-                        Text(title).font(DiguesTypography.replyAuthor).foregroundStyle(text).lineLimit(5)
-                    }
-                    if let description = preview.description {
-                        Text(description).font(DiguesTypography.replySnippet).foregroundStyle(text).lineLimit(12)
-                    }
-                }
-                .padding(.vertical, 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !isLargeImage, let image = preview.image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(.vertical, 6)
-                }
-            }
-            if isLargeImage, let image = preview.image {
-                Color.clear
-                    .aspectRatio(max(1, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
-                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(.top, 3)
-                    .padding(.bottom, 6)
-            }
-        }
-        .padding(.leading, 9)
-        .padding(.trailing, 6)
-        .background(InlineBlockBackground(color: accent))
-        .contentShape(Rectangle())
+        modernBody
+            .onTapGesture { openURL(preview.url) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isLink)
     }
 
     private var modernBody: some View {
@@ -96,7 +48,7 @@ struct LinkPreviewBlock: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         return Group {
-            if isModernLargeImage, let image = preview.image {
+            if isLargeImage, let image = preview.image {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear
                         .aspectRatio(max(1.3, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)

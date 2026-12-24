@@ -354,7 +354,9 @@ struct HistoryScrollTests {
         for cell in dayCells {
             #expect(cell.contentView.alpha == 1)
         }
-        let floatingOverlay = controller.view.subviews.first { $0 !== list && !$0.isHidden }
+        let floatingOverlay = controller.view.subviews.first {
+            $0 !== list && !$0.isHidden && $0.accessibilityIdentifier != "history.topEdgeBackdrop"
+        }
         #expect(floatingOverlay == nil)
     }
 }

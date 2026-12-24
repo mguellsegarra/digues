@@ -139,7 +139,7 @@ import UIKit
         UserDefaults.standard.set(true, forKey: flag)
         for id in ids {
             defaults.set(true, forKey: ChatListStore.archiveHiddenKey(id))
-            appearance.settings.setChatAccent("blue", chat: AppearanceSettings.chatKey(accountId: id, chatId: 10))
+            appearance.updateChat(AppearanceSettings.chatKey(accountId: id, chatId: 10)) { $0.accentId = "blue" }
         }
 
         // Another profile: the one on screen stays.
@@ -148,7 +148,7 @@ import UIKit
         #expect(model.profiles.profiles.map(\.id) == [ids[0], ids[1]])
         #expect(defaults.object(forKey: ChatListStore.archiveHiddenKey(ids[2])) == nil)
         #expect(defaults.bool(forKey: ChatListStore.archiveHiddenKey(ids[1])))
-        #expect(appearance.settings.chats.keys.sorted() == ["\(ids[0]):10", "\(ids[1]):10"])
+        #expect(appearance.settings.chatStyles.keys.sorted() == ["\(ids[0]):10", "\(ids[1]):10"])
 
         // The one on screen: the first one left takes over, loaded.
         try await model.deleteAccount(ids[0])
@@ -167,7 +167,7 @@ import UIKit
         #expect(try await model.client?.getAllAccountIds().isEmpty == true)
         #expect(model.profiles.profiles.isEmpty)
         #expect(!UserDefaults.standard.bool(forKey: flag))
-        #expect(appearance.settings.chats.isEmpty)
+        #expect(appearance.settings.chatStyles.isEmpty)
     }
 
     @Test func settingSelfAvatarBeforeTransportPersistsInCore() async throws {

@@ -1,61 +1,20 @@
 import Chatmail
 import SwiftUI
 
-/// Reply quote at the top of a bubble, on an inline block background.
+/// Reply quote at the top of a bubble.
 struct ReplyQuoteView: View {
     let quote: MessageQuote
     let isOutgoing: Bool
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
     @Environment(\.chatActions) private var actions
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     var body: some View {
-        Group {
-            if modernChat {
-                modernBody
-            } else {
-                classicBody
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
-    }
-
-    private var classicBody: some View {
-        HStack(spacing: 6) {
-            if let path = quote.image {
-                quoteThumbnail(path: path, maxPixelSize: 120)
-                    .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .background(SendSourceMarker(kind: .quoteImage))
-                    .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                if let author {
-                    Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(accent)
-                        .background(SendSourceMarker(kind: .quoteTitle))
-                }
-                Text(snippet)
-                    .font(DiguesTypography.replySnippet)
-                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-                    .background(SendSourceMarker(kind: .quoteText))
-            }
-            .lineLimit(1)
-            .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 9)
-        .padding(.trailing, 8)
-        .padding(.vertical, 3)
-        .background {
-            InlineBlockBackground(color: accent)
-                .opacity(entrance?.quoteBackgroundHidden == true ? 0 : 1)
-                .background(SendSourceMarker(kind: .quoteBackground))
-        }
+        modernBody
+            .contentShape(Rectangle())
+            .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
     }
 
     private var modernBody: some View {
@@ -163,29 +122,21 @@ struct ForwardedHeaderView: View {
     }
 }
 
-/// Reaction button: 30pt capsule in Classic, 24pt cutout capsule in Modern.
+/// Reaction button: 24pt cutout capsule.
 struct ReactionChip: View {
     let reaction: MessageReactions.Reaction
     let isOutgoing: Bool
     var reactors: MessageReactors?
     let action: () -> Void
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
 
-    private static let avatarSize: CGFloat = 20
-    /// Each avatar after the first covers the previous one's trailing third.
-    private static let avatarStep: CGFloat = 14
     private static let modernAvatarSize: CGFloat = 16
     private static let modernAvatarStep: CGFloat = 11
 
     var body: some View {
         let avatars = reactors?.avatars(for: reaction)
         Button(action: action) {
-            if modernChat {
-                modernBody(avatars: avatars)
-            } else {
-                classicBody(avatars: avatars)
-            }
+            modernBody(avatars: avatars)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -194,29 +145,6 @@ struct ReactionChip: View {
                     ?? "\(reaction.emoji) \(reaction.count.formatted())")
         )
         .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
-    }
-
-    private func classicBody(avatars: [ContactInfo]?) -> some View {
-        HStack(spacing: avatars == nil ? 2 : 4) {
-            Text(reaction.emoji)
-                .font(.system(size: 17))
-                // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
-                .fixedSize()
-                .frame(width: 20, height: 20)
-            if let avatars {
-                avatarStack(avatars, size: Self.avatarSize, step: Self.avatarStep)
-            } else if reaction.count > 0 {
-                Text(BubbleFormat.compactCount(Int(reaction.count)))
-                    .font(DiguesTypography.reactionCount)
-                    .monospacedDigit()
-                    .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
-            }
-        }
-        .padding(.leading, 11)
-        // Without a count the chip is 41pt wide; avatars sit 5pt from the end, like the emoji's optical inset.
-        .padding(.trailing, avatars != nil ? 5 : reaction.count > 0 ? 11 : 10)
-        .frame(height: 30)
-        .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
     }
 
     private func modernBody(avatars: [ContactInfo]?) -> some View {
@@ -275,12 +203,6 @@ struct ReactionChip: View {
         .frame(width: size + CGFloat(contacts.count - 1) * step, height: size, alignment: .leading)
         .accessibilityHidden(true)
     }
-
-    private var colors: DiguesTheme.BubbleColors.ReactionColors {
-        isOutgoing ? theme.bubbles.outgoingReaction : theme.bubbles.incomingReaction
-    }
-    /// A clear active foreground shows the bubble through the count.
-    private var bubbleFill: Color { isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill }
 }
 
 /// The red 22pt marker beside a failed outgoing bubble.

@@ -312,7 +312,7 @@ struct ChatFolderTests {
         #expect(abs(a - 1) < 0.001)
     }
 
-    @Test func pagerControllerBlendsHeaderColorAcrossHorizontalSwipe() throws {
+    @Test func pagerControllerKeepsHeaderBackgroundHiddenAndExposesGestureDelegate() throws {
         let pinnedChat = try JSONDecoder().decode(
             ChatListItem.self,
             from: Data(
@@ -355,31 +355,8 @@ struct ChatFolderTests {
         controller.view.layoutIfNeeded()
 
         let headerView = try #require(controller.view.subviews.first)
-        let scrollView = try #require(controller.view.subviews.compactMap { $0 as? UIScrollView }.first)
-
-        func redComponent(of color: UIColor?) throws -> CGFloat {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            #expect(try #require(color).getRed(&r, green: &g, blue: &b, alpha: &a))
-            return r
-        }
-
-        let pinnedRed = try redComponent(of: UIColor(DiguesTheme.night.chatList.pinnedBackground))
-        let plainRed = try redComponent(of: UIColor(DiguesTheme.night.chatList.background))
-
-        // At All (progress 0): header matches pinned background.
-        #expect(headerView.frame.height > 0)
-        #expect(abs(try redComponent(of: headerView.backgroundColor) - pinnedRed) < 0.01)
-
-        // Halfway to folder (progress 0.5): header blends halfway between pinned and plain.
-        scrollView.contentOffset.x = scrollView.bounds.width * 0.5
-        controller.scrollViewDidScroll(scrollView)
-        let expectedMid = (pinnedRed + plainRed) * 0.5
-        #expect(abs(try redComponent(of: headerView.backgroundColor) - expectedMid) < 0.01)
-
-        // At folder (progress 1): header matches plain background.
-        scrollView.contentOffset.x = scrollView.bounds.width
-        controller.scrollViewDidScroll(scrollView)
-        #expect(abs(try redComponent(of: headerView.backgroundColor) - plainRed) < 0.01)
+        #expect(headerView.isHidden)
+        #expect(headerView.frame == .zero)
 
         // The pager controller must expose shouldBeRequiredToFailBy to UIKit so center swipes beat row swipe actions.
         #expect(

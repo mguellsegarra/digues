@@ -114,14 +114,9 @@ private struct ChatScreenContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    private var isModern: Bool { appearance.settings.usesNewDesign }
     private var canCall: Bool { CallCoordinator.canCall(store.chat, peer: store.peer) }
     private var isDeviceChat: Bool { store.chat?.isDeviceChat ?? seed?.isDeviceTalk ?? false }
-    private var chatMessageAppearance: MessageAppearance {
-        var value = MessageAppearanceStore.shared.appearance
-        value.modern = isModern
-        return value
-    }
+    private var chatMessageAppearance: MessageAppearance { MessageAppearanceStore.shared.appearance }
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem?, initialMessageId: Int?) {
         self.session = session
@@ -287,23 +282,18 @@ private struct ChatScreenContent: View {
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         // Outside the held room: a panel taller than the keyboard would otherwise cut the wallpaper's top off.
         .background { ChatWallpaperView().ignoresSafeArea() }
-        .navigationTitle(!isModern && search == nil && selectedMessageIds == nil ? store.chat?.name ?? "" : "")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(search != nil || panelLift > 0 || selectedMessageIds != nil)
         .toolbar {
             if let selected = selectedMessageIds {
                 ToolbarItem(placement: .topBarLeading) {
-                    if isModern {
-                        Button("Clear") { selectedMessageIds = [] }
-                            .font(DiguesTypography.navButton)
-                            .foregroundStyle(
-                                selected.isEmpty ? theme.chrome.navBarDisabledText : theme.chrome.navBarPrimaryText
-                            )
-                            .disabled(selected.isEmpty)
-                    } else {
-                        Button("Clear") { selectedMessageIds = [] }
-                            .disabled(selected.isEmpty)
-                    }
+                    Button("Clear") { selectedMessageIds = [] }
+                        .font(DiguesTypography.navButton)
+                        .foregroundStyle(
+                            selected.isEmpty ? theme.chrome.navBarDisabledText : theme.chrome.navBarPrimaryText
+                        )
+                        .disabled(selected.isEmpty)
                 }
                 ToolbarItem(placement: .principal) {
                     FlexibleMinWidthLayout(preferredMinWidth: 150) {
@@ -322,71 +312,55 @@ private struct ChatScreenContent: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    if isModern {
-                        Button("Cancel") { exitSelection() }
-                            .font(DiguesTypography.navButton)
-                            .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    } else {
-                        Button("Cancel") { exitSelection() }
-                    }
+                    Button("Cancel") { exitSelection() }
+                        .font(DiguesTypography.navButton)
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
                 }
             } else if search == nil {
                 headerToolbar
             }
         }
         .environment(\.chatActions, actions)
-        .environment(\.modernChat, isModern)
     }
 
     @ToolbarContentBuilder private var headerToolbar: some ToolbarContent {
-        if isModern {
-            ToolbarItem(placement: .topBarLeading) {
-                header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if canCall {
-                    Button {
-                        guard let chat = store.chat else { return }
-                        DiguesHaptics.tap()
-                        model.calls.start(accountId: store.accountId, chat: chat, video: false)
-                    } label: {
-                        Image(systemName: "phone").foregroundStyle(theme.chrome.navBarPrimaryText)
-                    }
-                    .disabled(model.calls.call != nil || store.chat == nil)
-                    .accessibilityLabel("Call")
-                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-
-                    Button {
-                        guard let chat = store.chat else { return }
-                        DiguesHaptics.tap()
-                        model.calls.start(accountId: store.accountId, chat: chat, video: true)
-                    } label: {
-                        Image(systemName: "video").foregroundStyle(theme.chrome.navBarPrimaryText)
-                    }
-                    .disabled(model.calls.call != nil || store.chat == nil)
-                    .accessibilityLabel("Video Call")
-                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                } else if !isDeviceChat {
-                    Button {
-                        DiguesHaptics.tap()
-                        openSearch()
-                    } label: {
-                        Image(systemName: "magnifyingglass").foregroundStyle(theme.chrome.navBarPrimaryText)
-                    }
-                    .accessibilityLabel("Search")
-                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+        ToolbarItem(placement: .topBarLeading) {
+            header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if canCall {
+                Button {
+                    guard let chat = store.chat else { return }
+                    DiguesHaptics.tap()
+                    model.calls.start(accountId: store.accountId, chat: chat, video: false)
+                } label: {
+                    Image(systemName: "phone").foregroundStyle(theme.chrome.navBarPrimaryText)
                 }
+                .disabled(model.calls.call != nil || store.chat == nil)
+                .accessibilityLabel("Call")
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+
+                Button {
+                    guard let chat = store.chat else { return }
+                    DiguesHaptics.tap()
+                    model.calls.start(accountId: store.accountId, chat: chat, video: true)
+                } label: {
+                    Image(systemName: "video").foregroundStyle(theme.chrome.navBarPrimaryText)
+                }
+                .disabled(model.calls.call != nil || store.chat == nil)
+                .accessibilityLabel("Video Call")
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            } else if !isDeviceChat {
+                Button {
+                    DiguesHaptics.tap()
+                    openSearch()
+                } label: {
+                    Image(systemName: "magnifyingglass").foregroundStyle(theme.chrome.navBarPrimaryText)
+                }
+                .accessibilityLabel("Search")
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
             }
-        } else {
-            // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-            ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
-                .sharedBackgroundVisibility(.hidden)
-            // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-            ToolbarItem(placement: .topBarTrailing) {
-                headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-            }
-            .sharedBackgroundVisibility(.hidden)
         }
     }
 
@@ -1803,80 +1777,41 @@ private struct ChatScreenContent: View {
     }
 
     private var headerLabel: some View {
-        Group {
-            if isModern {
-                HStack(spacing: 8) {
-                    avatar(size: 32)
-                        .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
-                        .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 4) {
-                            Text(store.chat?.name ?? seed?.name ?? "")
-                                .font(DiguesTypography.navTitle)
-                                .foregroundStyle(theme.chrome.navBarPrimaryText)
-                                .lineLimit(1)
-                            if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
-                                VerifiedBadgeView(kind: .deviceSystem, size: 15)
-                            }
-                        }
-                        if let subtitle {
-                            Text(subtitle)
-                                .font(DiguesTypography.navSubtitle)
-                                .foregroundStyle(theme.chrome.navBarSecondaryText)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: canCall ? 156 : 190, alignment: .leading)
-                }
-                .padding(.leading, 6)
-                .padding(.trailing, 14)
-                .frame(height: 44)
-                .fixedSize()
-                .contentShape(Capsule())
-                .diguesGlassPill(.panel, interactive: true)
-                .background { ProfileZoomSource(router: tabRouter, kind: .title) }
-                .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
-            } else {
-                FlexibleMinWidthLayout(preferredMinWidth: 150) {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 4) {
-                            Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
-                            if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
-                                VerifiedBadgeView(kind: .deviceSystem, size: 15)
-                            }
-                        }
-                        if let subtitle {
-                            Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
-                        }
+        HStack(spacing: 8) {
+            avatar(size: 32)
+                .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
+                .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(store.chat?.name ?? seed?.name ?? "")
+                        .font(DiguesTypography.navTitle)
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
+                        .lineLimit(1)
+                    if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
+                        VerifiedBadgeView(kind: .deviceSystem, size: 15)
                     }
                 }
-                // Title capsule: content at least 150pt wide when the bar has room, 14pt side insets, 44pt tall.
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .contentShape(Capsule())
-                .diguesGlassPill(.panel, interactive: true)
-                .background { ProfileZoomSource(router: tabRouter, kind: .title) }
-                .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(DiguesTypography.navSubtitle)
+                        .foregroundStyle(theme.chrome.navBarSecondaryText)
+                        .lineLimit(1)
+                }
             }
+            .frame(maxWidth: canCall ? 156 : 190, alignment: .leading)
         }
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
+        .frame(height: 44)
+        .fixedSize()
+        .contentShape(Capsule())
+        .diguesGlassPill(.panel, interactive: true)
+        .background { ProfileZoomSource(router: tabRouter, kind: .title) }
+        .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
     }
 
     private var subtitle: String? {
-        store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer, compact: isModern) }
-    }
-
-    /// The 38pt avatar sits 3pt inside a 44pt hit area.
-    private var headerAvatar: some View {
-        Button {
-            openInfo(fromAvatar: true)
-        } label: {
-            avatar(size: 38).frame(width: 44, height: 44).contentShape(Circle())
-                .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
-                .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
-                .diguesGlassCircle(.panel, interactive: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(store.chat?.name ?? seed?.name ?? String(localized: "Profile"))
+        store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer, compact: true) }
     }
 
     /// Someone streams here: this device until its chosen end, others while their points stay fresh.
@@ -2236,53 +2171,29 @@ private struct ChatPinnedBar: View {
     let count: Int
     let onTap: () -> Void
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
 
     var body: some View {
         let cleans = !message.isOutgoing && UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
         let summary = PastedLinkCleaner.cleanedShown(message.pinnedSummary, enabled: cleans) ?? message.pinnedSummary
         Button(action: onTap) {
-            if modernChat {
-                HStack(spacing: 10) {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.accent)
-                    Text(summary)
-                        .font(DiguesFont(size: 14))
-                        .foregroundStyle(theme.chrome.navBarPrimaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if count > 1 {
-                        Text(verbatim: "\(number)/\(count)")
-                            .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
-                            .foregroundStyle(theme.chrome.navBarSecondaryText)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .contentShape(Capsule())
-            } else {
-                HStack(spacing: 10) {
-                    Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(theme.accent)
-                        Text(summary)
-                            .font(.system(size: 15))
-                            .foregroundStyle(.primary)
-                    }
+            HStack(spacing: 10) {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                Text(summary)
+                    .font(DiguesFont(size: 14))
+                    .foregroundStyle(theme.chrome.navBarPrimaryText)
                     .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "pin")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if count > 1 {
+                    Text(verbatim: "\(number)/\(count)")
+                        .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
+                        .foregroundStyle(theme.chrome.navBarSecondaryText)
                 }
-                .padding(.leading, 18)
-                .padding(.trailing, 16)
-                .frame(height: 44)
-                .contentShape(Capsule())
             }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .diguesGlassPill(.panel, interactive: true)

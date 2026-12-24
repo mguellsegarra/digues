@@ -3,7 +3,6 @@ import SwiftUI
 /// Floating or inline chat date separator pill (`22pt` capsule inside optional `34pt` row, spec §3.5).
 public struct DatePillView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.modernChat) private var modernChat
 
     private let text: String
     private let date: Date?
@@ -43,39 +42,24 @@ public struct DatePillView: View {
 
     public var body: some View {
         let displayText =
-            if modernChat, let date {
+            if let date {
                 Self.formatModernDate(date, calendar: calendar)
             } else {
                 text
             }
-        let showsModernGlass = modernChat && (isSticky || theme.wallpaper.hasWallpaper)
+        let showsGlass = isSticky || theme.wallpaper.hasWallpaper
         let label = Text(displayText)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(modernChat && !showsModernGlass ? theme.list.secondaryText : theme.bubbles.pillText)
+            .foregroundStyle(showsGlass ? theme.bubbles.pillText : theme.list.secondaryText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)
 
         let pill = Group {
-            if modernChat && !showsModernGlass {
-                label
-            } else if showsModernGlass {
+            if showsGlass {
                 label.diguesGlassPill(.panel)
             } else {
-                label.background {
-                    if invertedPattern {
-                        // A 0.2 black fill disappears on the near-black inverted pattern; its video shows a blurred,
-                        // slightly lighter capsule there (serviceColor over the blurred wallpaper).
-                        Capsule().fill(.ultraThinMaterial)
-                    } else if useBlur || blursWallpaper {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Capsule().fill(theme.bubbles.datePillBackground))
-                    } else {
-                        Capsule()
-                            .fill(theme.bubbles.datePillBackground)
-                    }
-                }
+                label
             }
         }
 
@@ -87,10 +71,6 @@ public struct DatePillView: View {
             pill
         }
     }
-
-    private var invertedPattern: Bool { theme.datePillInvertedPattern }
-
-    private var blursWallpaper: Bool { theme.datePillBlurs }
 
     /// Formats chat dates (`Today`, `Yesterday`, `November 29`, `November 29, 2025`).
     public static func formatDate(

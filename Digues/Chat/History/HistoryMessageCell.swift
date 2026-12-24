@@ -235,7 +235,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         contentView.layer.mask = mask
     }
 
-    func flash(theme: DiguesTheme, cornerRadius: CGFloat, modern: Bool = false) {
+    func flash(theme: DiguesTheme, cornerRadius: CGFloat = 18) {
         guard let rect = bubbleFrame else { return }
         highlight?.removeFromSuperview()
         // The hosting configuration owns contentView. Its sibling uses the same visual rect and vertical flip.
@@ -245,23 +245,15 @@ final class HistoryMessageCell: UICollectionViewCell {
         let shape = CAShapeLayer()
         let fill: Color
         switch item {
-        case .message(let message, let position, _, _, _, _, let album, let burstPosition, _):
-            let effectivePosition = modern ? burstPosition : position
-            let hasOutsideReactions =
-                modern
-                ? !(album.isEmpty ? [message] : album).allSatisfy { $0.reactions?.reactions.isEmpty ?? true }
-                : message.reactionsOutsideBubble(album: album)
-            let shapePosition = !modern && hasOutsideReactions ? effectivePosition.mergedBelow : effectivePosition
-            let auxRadius: CGFloat = modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius
-            let tailWidth: CGFloat = modern ? 0 : DiguesMetrics.Bubble.tailProtrusion
+        case .message(let message, _, _, _, _, _, _, let burstPosition, _):
             shape.path =
                 BubbleShape(
                     direction: message.isOutgoing ? .outgoing : .incoming,
-                    position: shapePosition,
+                    position: burstPosition,
                     mainRadius: cornerRadius,
-                    auxiliaryRadius: auxRadius,
-                    tailWidth: tailWidth,
-                    reservesTailGutter: tailWidth > 0
+                    auxiliaryRadius: 4,
+                    tailWidth: 0,
+                    reservesTailGutter: false
                 ).path(in: overlay.bounds).cgPath
             fill = message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill
         case .service:

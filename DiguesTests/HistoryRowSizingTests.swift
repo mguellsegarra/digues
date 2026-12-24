@@ -37,7 +37,6 @@ struct HistoryRowSizingTests {
         let pixel = DiguesMetrics.hairline(for: list.traitCollection.displayScale)
         let firstSize = controller.collectionView(
             list, layout: list.collectionViewLayout, sizeForItemAt: IndexPath(item: 0, section: 0))
-        #expect(abs(firstSize.height - (35 + 2 * (2 + pixel))) < 0.01)
         list.layoutIfNeeded()
         let fills = try list.visibleCells.compactMap { cell -> (Int, CGRect)? in
             guard let cell = cell as? HistoryMessageCell, let id = cell.message?.id else { return nil }
@@ -47,11 +46,13 @@ struct HistoryRowSizingTests {
             return (id, cell.contentView.convert(paint, to: window))
         }.sorted { $0.0 < $1.0 }.map(\.1)
         try #require(fills.count == 3)
-        #expect(abs(fills[0].height - 33) <= pixel + 0.01)
-        #expect(abs(fills[1].height - 56) <= pixel + 0.01)
+        // IndexPath(item: 0) is the newest message (standalone, fills[2]): 6pt top + 6pt bottom + 1pt stroke inset each side.
+        #expect(abs(firstSize.height - (fills[2].height + 2 + 12)) < 0.01, "firstSize \(firstSize), standalone fill \(fills[2])")
+        #expect(abs(fills[0].height - (35 + pixel)) <= pixel + 0.01)
+        #expect(abs(fills[1].height - (58 + pixel)) <= pixel + 0.01)
         #expect(abs(fills[1].minY - fills[0].maxY - 2) <= pixel + 0.01, "Cluster frames \(fills), display pixel \(pixel)")
         #expect(
-            abs(fills[2].minY - fills[1].maxY - (6 + 2 * pixel)) <= pixel + 0.01,
+            abs(fills[2].minY - fills[1].maxY - (6 + 2 + 6)) <= pixel + 0.01,
             "Cluster frames \(fills), display pixel \(pixel)")
     }
 
@@ -99,9 +100,11 @@ struct HistoryRowSizingTests {
             let cell = try #require(list.cellForItem(at: path) as? HistoryMessageCell)
             cell.layoutIfNeeded()
             let frame = try #require(cell.bubbleFrame)
-            let gap = DiguesMetrics.Bubble.clusterEndInset + DiguesMetrics.hairline(for: list.traitCollection.displayScale)
+            let gap: CGFloat = 6
+            let expectedBottom = hasReactions ? gap + 21 : gap
             #expect(abs(frame.minY - gap) <= 1, "row \(index), bubble \(frame), cell \(cell.contentView.bounds)")
-            #expect(abs(cell.bounds.height - frame.maxY - gap) <= 1, "row \(index), bubble \(frame), cell \(cell.bounds)")
+            #expect(
+                abs(cell.bounds.height - frame.maxY - expectedBottom) <= 1, "row \(index), bubble \(frame), cell \(cell.bounds)")
         }
     }
 

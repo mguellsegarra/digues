@@ -183,7 +183,6 @@ struct InlineMarkupText: View {
     /// Set for a table cell, which draws monospaced.
     var cell: MessageTextStyle.Cell?
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.diguesDesignMode) private var designMode
     @Environment(\.historySearchQuery) private var searchQuery
     @Environment(\.historyMentions) private var mentions
     @Environment(\.historyLinksCommands) private var linksCommands
@@ -191,7 +190,7 @@ struct InlineMarkupText: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
-        let useInter = designMode == .modern
+        let useInter = true
         let lineSpacing = DiguesTypography.messageLineSpacing(size: base, useInter: useInter)
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,

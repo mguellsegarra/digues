@@ -76,7 +76,7 @@ struct ComposerTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> InputView {
         let view = InputView()
         view.delegate = context.coordinator
-        let useInter = context.environment.diguesDesignMode == .modern
+        let useInter = true
         let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
         view.useInter = useInter
         view.font = font
@@ -102,7 +102,7 @@ struct ComposerTextView: UIViewRepresentable {
         context.coordinator.dock = context.environment.composerPanelDock
         view.onPasteMedia = onPasteMedia
         view.inputPaused = inputPaused
-        let useInter = context.environment.diguesDesignMode == .modern
+        let useInter = true
         let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
         view.tintColor = tint
         var inset = Self.insets
@@ -160,7 +160,7 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let useInter = context.environment.diguesDesignMode == .modern
+        let useInter = true
         let font = Self.font(context.environment.dynamicTypeSize, useInter: useInter)
         let maxHeight = Self.maxHeight(font)
         let height = max(Self.singleLineHeight(font), min(ceil(fitting), ceil(maxHeight)))

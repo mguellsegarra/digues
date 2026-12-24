@@ -1,20 +1,12 @@
 import SwiftUI
 
-/// How messages look: the text size and bubble corners picked under Appearance. The default is the designed look.
+/// How messages look: the text size picked under Appearance. The default follows the system text size.
 struct MessageAppearance: Equatable, Sendable {
     /// The stops of the text size slider.
     static let textSizes = DynamicTypeSize.allCases.filter { !$0.isAccessibilitySize }
-    // shortcut: no corner under 8pt, the tail path breaks near 5pt; extend BubbleShape.addCurvedTail to go lower.
-    static let cornerRadii: ClosedRange<CGFloat> = 8...DiguesMetrics.Bubble.mainRadius
-    static let cornerStep: CGFloat = 2
 
     /// nil follows the system text size.
     var textSize: DynamicTypeSize?
-    var cornerRadius = DiguesMetrics.Bubble.mainRadius
-    /// Non-persisted Modern chat presentation flag; set by `ChatScreen` and `AppearancePreviewCard` from `designMode`.
-    var modern = false
-
-    var resolvedCornerRadius: CGFloat { modern ? 18 : cornerRadius }
 
     /// The message point size at `size`, as shown to the user.
     static func points(_ size: DynamicTypeSize) -> String {
@@ -27,7 +19,6 @@ struct MessageAppearance: Equatable, Sendable {
 final class MessageAppearanceStore {
     static let shared = MessageAppearanceStore()
     static let textSizeKey = "messageTextSize"
-    static let cornerRadiusKey = "messageCornerRadius"
 
     var appearance: MessageAppearance {
         didSet {
@@ -36,7 +27,6 @@ final class MessageAppearanceStore {
             } else {
                 defaults.removeObject(forKey: Self.textSizeKey)
             }
-            defaults.set(Double(appearance.cornerRadius), forKey: Self.cornerRadiusKey)
         }
     }
 
@@ -50,32 +40,27 @@ final class MessageAppearanceStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let sizes = MessageAppearance.textSizes, radii = MessageAppearance.cornerRadii
+        let sizes = MessageAppearance.textSizes
         let size = (defaults.object(forKey: Self.textSizeKey) as? Int).flatMap { sizes.indices.contains($0) ? sizes[$0] : nil }
-        let radius = (defaults.object(forKey: Self.cornerRadiusKey) as? Double).map { CGFloat($0) }
         appearance = MessageAppearance(textSize: size)
-        if let radius { appearance.cornerRadius = min(max(radius, radii.lowerBound), radii.upperBound) }
     }
 }
 
 extension EnvironmentValues {
     /// The main corner radius of message bubbles.
-    @Entry var bubbleCornerRadius = DiguesMetrics.Bubble.mainRadius
+    @Entry var bubbleCornerRadius: CGFloat = 18
     /// The merged inner corner radius of grouped message bubbles.
-    @Entry var bubbleAuxiliaryRadius = DiguesMetrics.Bubble.auxiliaryRadius
+    @Entry var bubbleAuxiliaryRadius: CGFloat = 4
     /// The horizontal gutter reserved for the curved bubble tail (`0` for tailless bubbles).
-    @Entry var bubbleTailGutter = DiguesMetrics.Bubble.tailProtrusion
-    /// True when the conversation uses the Modern presentation.
-    @Entry var modernChat = false
+    @Entry var bubbleTailGutter: CGFloat = 0
 }
 
 extension View {
-    /// Draws the messages below with the picked text size and corners.
+    /// Draws the messages below with the picked text size.
     func messageAppearance(_ appearance: MessageAppearance) -> some View {
-        environment(\.bubbleCornerRadius, appearance.resolvedCornerRadius)
-            .environment(\.bubbleAuxiliaryRadius, appearance.modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius)
-            .environment(\.bubbleTailGutter, appearance.modern ? 0 : DiguesMetrics.Bubble.tailProtrusion)
-            .environment(\.modernChat, appearance.modern)
+        environment(\.bubbleCornerRadius, 18)
+            .environment(\.bubbleAuxiliaryRadius, 4)
+            .environment(\.bubbleTailGutter, 0)
             .transformEnvironment(\.dynamicTypeSize) { if let size = appearance.textSize { $0 = size } }
     }
 }

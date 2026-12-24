@@ -536,16 +536,9 @@ struct PeerInfoScreen: View {
             if let chat {
                 Menu {
                     if !chat.isDeviceChat {
-                        if appearance.settings.usesNewDesign {
-                            Button("Chat Theme", systemImage: "paintbrush") {
-                                let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                                router?.push(NewDesignChatThemeView(chat: key))
-                            }
-                        } else {
-                            Button("Chat Wallpaper", systemImage: "photo") {
-                                let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                                router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
-                            }
+                        Button("Chat Theme", systemImage: "paintbrush") {
+                            let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                            router?.push(ChatThemeView(chat: key))
                         }
                     }
                     if isGroup {

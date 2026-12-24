@@ -4,14 +4,10 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// Reactions outside a bubble: in Classic mode, 4pt below captionless media starting 7pt in from the outer edge;
-/// in Modern mode, overlapping 7pt onto the bottom inner corner with 4pt bottom breathing room.
+/// Reactions outside a bubble: overlapping 7pt onto the bottom inner corner with 4pt bottom breathing room.
 /// Subviews: the bubble, then the chips.
 struct OutsideReactionsLayout: Layout {
     var isOutgoing = false
-    var isModern = false
-    static let gap: CGFloat = 4
-    static let edgeInset: CGFloat = 7
     static let modernTopOverlap: CGFloat = -7
     static let modernBottomGap: CGFloat = 4
     static let modernEdgeInset: CGFloat = 8
@@ -19,14 +15,10 @@ struct OutsideReactionsLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let bubble = subviews[0].sizeThatFits(proposal)
         guard subviews.count > 1 else { return bubble }
-        let packWidth =
-            isModern ? max(44, bubble.width - Self.modernEdgeInset * 2) : max(0, bubble.width - 5)
+        let packWidth = max(44, bubble.width - Self.modernEdgeInset * 2)
         let rows = Self.pack(subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }, width: packWidth).height
-        if isModern {
-            let totalHeight = max(bubble.height, bubble.height + Self.modernTopOverlap + rows) + Self.modernBottomGap
-            return CGSize(width: bubble.width, height: totalHeight)
-        }
-        return CGSize(width: bubble.width, height: bubble.height + Self.gap + rows + Self.gap)
+        let totalHeight = max(bubble.height, bubble.height + Self.modernTopOverlap + rows) + Self.modernBottomGap
+        return CGSize(width: bubble.width, height: totalHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -34,25 +26,17 @@ struct OutsideReactionsLayout: Layout {
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bubble))
         guard subviews.count > 1 else { return }
         let sizes = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
-        let packWidth =
-            isModern ? max(44, bubble.width - Self.modernEdgeInset * 2) : max(0, bubble.width - 5)
-        let top = bounds.minY + bubble.height + (isModern ? Self.modernTopOverlap : Self.gap)
+        let packWidth = max(44, bubble.width - Self.modernEdgeInset * 2)
+        let top = bounds.minY + bubble.height + Self.modernTopOverlap
         for (index, point) in Self.pack(sizes, width: packWidth).positions.enumerated() {
             let chipWidth = sizes[index].width
-            let x: CGFloat
-            if isModern {
-                // Bottom inner corner: leading edge for outgoing, trailing edge for incoming.
+            // Bottom inner corner: leading edge for outgoing, trailing edge for incoming.
+            let x: CGFloat =
                 if isOutgoing {
-                    x = min(bounds.minX + bubble.width - chipWidth - 2, bounds.minX + Self.modernEdgeInset + point.x)
+                    min(bounds.minX + bubble.width - chipWidth - 2, bounds.minX + Self.modernEdgeInset + point.x)
                 } else {
-                    x = max(bounds.minX + 2, bounds.minX + bubble.width - Self.modernEdgeInset - point.x - chipWidth)
+                    max(bounds.minX + 2, bounds.minX + bubble.width - Self.modernEdgeInset - point.x - chipWidth)
                 }
-            } else {
-                x =
-                    isOutgoing
-                    ? bounds.minX + bubble.width - Self.edgeInset - point.x - chipWidth
-                    : bounds.minX + Self.edgeInset + point.x
-            }
             subviews[index + 1].place(at: CGPoint(x: x, y: top + point.y), proposal: .unspecified)
         }
     }

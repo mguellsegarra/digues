@@ -50,7 +50,6 @@ struct RootView: View {
             AddProfileSheet(request: request)
         }
         .preferredColorScheme(appearance.settings.colorScheme)
-        .modifier(AutoNightUpdates())
         .appEnvironment(model, appearance: appearance)
         .onOpenURL { url in
             if let file = WebxdcDocument(url) {
@@ -189,7 +188,6 @@ private struct ActiveAppearance: ViewModifier {
         let dark = forcesChatTheme ? appearance.chatTheme(isDark: true, chat: chat) : appearance.theme(isDark: true, chat: chat)
         content
             .diguesTheme(light: light, dark: dark)
-            .environment(\.diguesDesignMode, appearance.settings.resolvedDesignMode)
     }
 }
 
@@ -218,7 +216,6 @@ private struct MainTabView: View {
 
     @State private var pushRelayPrompt: PushRelayPromptPresentation?
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.diguesDesignMode) private var designMode
 
     init(
         model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int,
@@ -250,7 +247,6 @@ private struct MainTabView: View {
                         chatRouter: chatRouter, unread: chats.unread,
                         otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
                     )
-                    .id(designMode)
                     .ignoresSafeArea()
                     .task(id: model.chatToOpen) {
                         guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }

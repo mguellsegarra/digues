@@ -86,7 +86,7 @@ public struct DiguesFont: Sendable {
     }
 
     public func font(for dynamicTypeSize: DynamicTypeSize) -> Font {
-        font(for: dynamicTypeSize, useInter: false)
+        font(for: dynamicTypeSize, useInter: true)
     }
 
     func font(for dynamicTypeSize: DynamicTypeSize, useInter: Bool) -> Font {
@@ -107,7 +107,7 @@ public struct DiguesFont: Sendable {
         )
     }
 
-    func uiFont(for dynamicTypeSize: DynamicTypeSize, useInter: Bool) -> UIFont {
+    func uiFont(for dynamicTypeSize: DynamicTypeSize, useInter: Bool = true) -> UIFont {
         let scaled = pointSize(for: dynamicTypeSize)
         let resolvedWeight = Self.uiWeight(weight)
         guard useInter, design == .default else {
@@ -168,10 +168,9 @@ public struct DiguesFont: Sendable {
 private struct DiguesFontModifier: ViewModifier {
     let token: DiguesFont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.diguesDesignMode) private var designMode
 
     func body(content: Content) -> some View {
-        content.font(token.font(for: dynamicTypeSize, useInter: designMode == .modern))
+        content.font(token.font(for: dynamicTypeSize))
     }
 }
 
@@ -216,12 +215,12 @@ public enum DiguesTypography {
         (font.ascender - font.descender) * 0.12
     }
 
-    static func messageLineSpacing(size: CGFloat, useInter: Bool = false) -> CGFloat {
+    static func messageLineSpacing(size: CGFloat, useInter: Bool = true) -> CGFloat {
         let font = useInter ? DiguesInterFont.uiFont(size: size) : .systemFont(ofSize: size)
         return messageLineSpacing(for: font)
     }
 
-    static let messageBodyLineSpacing = messageLineSpacing(for: .systemFont(ofSize: defaultBaseSize))
+    static let messageBodyLineSpacing = messageLineSpacing(for: DiguesInterFont.uiFont(size: defaultBaseSize))
 
     public static func messageBold(base: CGFloat = defaultBaseSize) -> DiguesFont {
         DiguesFont(size: base, weight: .bold)
