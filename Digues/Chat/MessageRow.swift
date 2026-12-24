@@ -308,8 +308,10 @@ struct MessageRow: View {
             AttributedString(emoji).markingSearch(searchQuery)
                 .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                 .font(DiguesTypography.standaloneEmoji(count: emoji.count))
-            MediaTimestampPill(
-                date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
+            if showsInlineTimestamp {
+                MediaTimestampPill(
+                    date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
+            }
         }
         // Lines up with the bubble bodies, past the tail gutter.
         .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
@@ -318,7 +320,7 @@ struct MessageRow: View {
     @ViewBuilder private var bubble: some View {
         switch kind {
         case .sticker:
-            StickerContent(message: message, status: status)
+            StickerContent(message: message, status: status, showsTimestamp: showsInlineTimestamp)
         case .emoji:
             if let path = StickerLibrary.shared.animatedEmojiPath(for: shownText) {
                 let side = MediaSizing.stickerMaxSide
@@ -327,9 +329,11 @@ struct MessageRow: View {
                     .accessibilityLabel(Text(verbatim: shownText.trimmingCharacters(in: .whitespacesAndNewlines)))
                     .frame(width: side, height: side)
                     .overlay(alignment: .bottomTrailing) {
-                        MediaTimestampPill(
-                            date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved,
-                            isBlurred: true)
+                        if showsInlineTimestamp {
+                            MediaTimestampPill(
+                                date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved,
+                                isBlurred: true)
+                        }
                     }
             } else {
                 largeEmoji
@@ -344,7 +348,8 @@ struct MessageRow: View {
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
-                status: status
+                status: status,
+                showsTimestamp: showsInlineTimestamp
             ) {
                 header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
@@ -365,7 +370,8 @@ struct MessageRow: View {
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
-                status: status
+                status: status,
+                showsTimestamp: showsInlineTimestamp
             ) {
                 header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
@@ -391,15 +397,18 @@ struct MessageRow: View {
                 }
                 if message.viewType == "Webxdc" {
                     WebxdcBubbleRow(
-                        message: message, maxWidth: contentMaxWidth, showsMeta: shownText.isEmpty && reactions.isEmpty
+                        message: message, maxWidth: contentMaxWidth,
+                        showsMeta: shownText.isEmpty && reactions.isEmpty && showsInlineTimestamp
                     ) { meta }
                     .fillsBubbleColumn()
                 } else if message.viewType == "Vcard" || actions.vcard(message) != nil {
-                    VCardBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
-                        .fillsBubbleColumn()
+                    VCardBubbleRow(
+                        message: message, showsMeta: shownText.isEmpty && reactions.isEmpty && showsInlineTimestamp
+                    ) { meta }
+                    .fillsBubbleColumn()
                 } else {
                     FileBubbleRow(message: message) {
-                        if shownText.isEmpty && reactions.isEmpty { meta }
+                        if shownText.isEmpty && reactions.isEmpty && showsInlineTimestamp { meta }
                     }
                     .fillsBubbleColumn()
                 }
@@ -429,7 +438,8 @@ struct MessageRow: View {
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
-                status: status
+                status: status,
+                showsTimestamp: showsInlineTimestamp
             ) {
                 header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
@@ -449,7 +459,8 @@ struct MessageRow: View {
                     // The header keeps a 15pt top inset: 15pt below a reply, 10pt below a name.
                     header.padding(.top, headerTop - 15).padding(.bottom, quote != nil ? 15 : 10).fillsBubbleColumn()
                 }
-                VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - tailGutter)
+                VoiceMessageView(
+                    message: message, constrainedWidth: maxBubbleWidth - 21 - tailGutter, showsTimestamp: showsInlineTimestamp)
                 if !shownText.isEmpty || !reactions.isEmpty {
                     bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
                         .padding(shownText.isEmpty ? EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0) : fileFooterInsets)

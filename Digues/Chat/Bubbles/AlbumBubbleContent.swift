@@ -10,6 +10,7 @@ struct AlbumBubbleContent<Header: View, Footer: View>: View {
     let showsHeader: Bool
     let showsFooter: Bool
     let status: MessageDeliveryStatus?
+    var showsTimestamp = true
     @ViewBuilder let header: Header
     @ViewBuilder let footer: Footer
     @Environment(\.hairline) private var hairline
@@ -28,7 +29,7 @@ struct AlbumBubbleContent<Header: View, Footer: View>: View {
                     MediaBubbleContent(
                         message: message, maxWidth: maxWidth, clip: clip(for: tile.edges), showsHeader: false,
                         showsFooter: false, status: isLast ? status : nil, tileSize: tile.frame.size,
-                        showsTimestamp: isLast && !showsFooter
+                        showsTimestamp: isLast && !showsFooter && showsTimestamp
                     ) {
                         EmptyView()
                     } footer: {

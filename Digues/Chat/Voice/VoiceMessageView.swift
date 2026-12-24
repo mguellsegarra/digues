@@ -4,6 +4,7 @@ import SwiftUI
 struct VoiceMessageView: View {
     let message: ChatMessage
     var constrainedWidth: CGFloat
+    var showsTimestamp = true
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
     @State private var envelope: VoiceEnvelope?
@@ -11,10 +12,12 @@ struct VoiceMessageView: View {
 
     init(
         message: ChatMessage,
-        constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion
+        constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion,
+        showsTimestamp: Bool = true
     ) {
         self.message = message
         self.constrainedWidth = constrainedWidth
+        self.showsTimestamp = showsTimestamp
         _envelope = State(initialValue: message.file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) })
     }
 
@@ -68,7 +71,7 @@ struct VoiceMessageView: View {
                     .padding(.leading, 2)
                     // The transcript starts 50pt down; the bubble keeps its height, the date runs into the bottom inset.
                     .padding(.top, 12)
-                if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
+                if showsTimestamp && message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                     BubbleTimestampView(
                         date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
                         status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state),
@@ -78,7 +81,7 @@ struct VoiceMessageView: View {
                     .padding(.top, 4)
                     .padding(.bottom, -11)
                 }
-            } else if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
+            } else if showsTimestamp && message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                 // 10pt of overlap is measured, then the status is placed relative to
                 // the play control's bottom + 8pt, rather than the duration baseline.
                 BubbleTimestampView(

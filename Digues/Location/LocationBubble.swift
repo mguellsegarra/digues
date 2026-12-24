@@ -11,6 +11,7 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
     let showsHeader: Bool
     let showsFooter: Bool
     let status: MessageDeliveryStatus?
+    var showsTimestamp = true
     @ViewBuilder let header: Header
     @ViewBuilder let footer: Footer
 
@@ -61,7 +62,7 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
             .frame(width: width, alignment: clip.tail == .leading ? .trailing : .leading)
             .clipShape(clip)
             .overlay(alignment: .bottomTrailing) {
-                if !showsFooter {
+                if !showsFooter && showsTimestamp {
                     MediaTimestampPill(
                         date: message.date, isEdited: message.isEdited ?? false, status: status,
                         isSaved: actions.saveLink(message)?.savedMessageId != nil

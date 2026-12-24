@@ -254,15 +254,17 @@ struct AnimatedImageView: UIViewRepresentable {
 struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
+    var showsTimestamp = true
     @Environment(\.chatActions) private var actions
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
     @State private var entry: BubbleImageCache.Entry?
     @State private var animated: (file: String, image: UIImage)?
     private var animates: Bool { PowerSaving.shared.allows(.stickerAnimations) }
 
-    init(message: ChatMessage, status: MessageDeliveryStatus?) {
+    init(message: ChatMessage, status: MessageDeliveryStatus?, showsTimestamp: Bool = true) {
         self.message = message
         self.status = status
+        self.showsTimestamp = showsTimestamp
         _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
     }
 
@@ -291,11 +293,13 @@ struct StickerContent: View {
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomTrailing) {
-            MediaTimestampPill(
-                date: message.date, isEdited: message.isEdited ?? false, status: status,
-                isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true
-            )
-            .opacity(entrance?.metaHidden == true ? 0 : 1)
+            if showsTimestamp {
+                MediaTimestampPill(
+                    date: message.date, isEdited: message.isEdited ?? false, status: status,
+                    isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true
+                )
+                .opacity(entrance?.metaHidden == true ? 0 : 1)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
