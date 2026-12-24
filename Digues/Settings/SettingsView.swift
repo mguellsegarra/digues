@@ -376,17 +376,27 @@ struct SettingsView: View {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
             TabNavigationLink {
+                HomeButtonsSettingsView()
+            } label: {
+                SettingsRow(title: "Chat List Buttons", icon: "square.grid.2x2.fill", color: .purple)
+            }
+            TabNavigationLink {
+                ComposerSettingsView()
+            } label: {
+                SettingsRow(title: "Message Bar", icon: "ellipsis.message.fill", color: .green)
+            }
+            TabNavigationLink {
+                AttachmentBarSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
+            }
+            TabNavigationLink {
                 StickerSettingsView()
             } label: {
                 SettingsRow(title: "Stickers and GIFs", icon: "face.smiling.inverse", color: .indigo)
             }
             // Scanned before the screen opens, so its first frame has the packs.
             .onAppear { StickerLibrary.shared.reload() }
-            TabNavigationLink {
-                AttachmentBarSettingsView(client: client, accountId: accountId)
-            } label: {
-                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
-            }
         } header: {
             Text("Personalization")
         }
@@ -649,6 +659,10 @@ struct SettingsView: View {
             router?.push(StickerSettingsView())
         case .attachmentBar:
             router?.push(AttachmentBarSettingsView(client: client, accountId: accountId))
+        case .chatListButtons:
+            router?.push(HomeButtonsSettingsView())
+        case .messageBar:
+            router?.push(ComposerSettingsView())
         case .appCatalog:
             router?.push(AppCatalogSettingsView(client: client, accountId: accountId))
         case .powerSaving:

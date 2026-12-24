@@ -105,4 +105,19 @@ struct SettingsSearchTests {
         #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance/wallpaper")
         #expect(SettingsSearchEngine.search(items: items, query: "oled").first?.id == "appearance/wallpaper")
     }
+
+    @Test func catalogIncludesChatListButtons() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "chat-list-buttons" && $0.action == .chatListButtons })
+        #expect(SettingsSearchEngine.search(items: items, query: "compose").contains { $0.id == "chat-list-buttons" })
+        #expect(SettingsSearchEngine.search(items: items, query: "shortcut").contains { $0.id == "chat-list-buttons" })
+    }
+
+    @Test func catalogIncludesMessageBar() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "message-bar" && $0.action == .messageBar })
+        #expect(SettingsSearchEngine.search(items: items, query: "composer").contains { $0.id == "message-bar" })
+        #expect(SettingsSearchEngine.search(items: items, query: "camera").contains { $0.id == "message-bar" })
+        #expect(SettingsSearchEngine.search(items: items, query: "microphone").contains { $0.id == "message-bar" })
+    }
 }

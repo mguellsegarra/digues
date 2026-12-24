@@ -138,16 +138,17 @@ struct ComposerBar: View {
     private var showSend: Bool { !dictationActive && typedSend }
     /// While the panel is up, the expand button takes the microphone's place.
     private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
-    private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
+    private var reservesVoiceSlot: Bool { ComposerSettings.shared.showVoiceMessage || recording.phase != .idle }
+    private var hideOuterMic: Bool { !reservesVoiceSlot || showSend || dictationActive || panelShown }
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
-        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil && typedSend
+        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
     }
     private var showEmojiToggle: Bool {
-        !typedSend || panelShown
+        panelShown || (ComposerSettings.shared.showStickers && !typedSend)
     }
     private var showCameraButton: Bool {
-        onCamera != nil && !showSend && !panelActive
+        ComposerSettings.shared.showCamera && onCamera != nil && !showSend && !panelActive
     }
     private var showsExternalSend: Bool { showSend && inlineQuery == nil }
     private var externalTrailingButton: Bool {
@@ -157,7 +158,12 @@ struct ComposerBar: View {
         if showSend && inlineQuery != nil {
             return Self.sendSlotWidth
         }
-        return externalTrailingButton ? 0 : 40
+        return ComposerSettings.innerTrailingPadding(
+            showVoiceMessage: !externalTrailingButton && reservesVoiceSlot,
+            showDictation: showDictationButton,
+            showCamera: showCameraButton,
+            showStickers: showEmojiToggle
+        )
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
@@ -238,31 +244,32 @@ struct ComposerBar: View {
                     HStack(alignment: .bottom, spacing: 0) {
                         field
                         Group {
-                            if showDictationButton { dictationToggle }
                             if showEmojiToggle { emojiToggle }
                             if showCameraButton { cameraButton }
+                            if showDictationButton { dictationToggle }
                         }
                         .padding(.bottom, rowLift)
                         .allowsHitTesting(!panelActive)
                     }
                     // The card takes the attach button's slot while recording or dictating; the hidden field keeps its width.
                     .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
+                    .padding(.trailing, innerTrailingPadding)
                     .opacity(panelActive ? 0 : 1)
                     .accessibilityHidden(panelActive)
 
                     if recordingVisible {
                         RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
                             .frame(minHeight: fieldRow)
+                            .padding(.trailing, externalTrailingButton ? 0 : 40)
                             .disabled(recording.phase == .sending)
                     } else if dictationActive {
                         DictationPanel(
                             dictation: dictation, onCancel: dictation.cancel, onInsert: { finishDictation(.insert) }
                         )
                         .frame(minHeight: fieldRow)
+                        .padding(.trailing, externalTrailingButton ? 0 : 40)
                     }
                 }
-                // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
-                .padding(.trailing, innerTrailingPadding)
                 .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)

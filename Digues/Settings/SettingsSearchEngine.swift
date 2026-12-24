@@ -21,6 +21,8 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case appearance
     case stickers
     case attachmentBar
+    case chatListButtons
+    case messageBar
     case haptics
     case powerSaving
     case language
@@ -48,6 +50,8 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .appearance: "paintbrush.fill"
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
+        case .chatListButtons: "square.grid.2x2.fill"
+        case .messageBar: "ellipsis.message.fill"
         case .haptics: "hand.tap.fill"
         case .powerSaving: "bolt.fill"
         case .language: "globe"
@@ -77,6 +81,8 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .appearance: .cyan
         case .stickers: .indigo
         case .attachmentBar: .orange
+        case .chatListButtons: .purple
+        case .messageBar: .green
         case .haptics: .custom(Color(hex: 0xFF2D55))
         case .powerSaving: .red
         case .language: .purple
@@ -169,6 +175,8 @@ enum SettingsSearchAction: Hashable, Sendable {
     case stickers
     case attachmentBar
     case appCatalog
+    case chatListButtons
+    case messageBar
     case haptics
     case powerSaving
     case language
@@ -604,14 +612,23 @@ nonisolated enum SettingsSearchEngine {
             )
         )
 
-        // Stickers & Attachment Bar
+        // Personalization
         items.append(
             SettingsSearchItem(
-                id: "stickers",
-                title: String(localized: "Stickers and GIFs"),
-                alternate: ["emoji", "animated", "packs", "giphy"],
-                icon: .stickers,
-                action: .stickers
+                id: "chat-list-buttons",
+                title: String(localized: "Chat List Buttons"),
+                alternate: ["buttons", "toolbar", "compose", "new message", "qr", "shortcut", "search bar", "settings"],
+                icon: .chatListButtons,
+                action: .chatListButtons
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "message-bar",
+                title: String(localized: "Message Bar"),
+                alternate: ["composer", "stickers", "camera", "microphone", "voice message", "dictation", "buttons"],
+                icon: .messageBar,
+                action: .messageBar
             )
         )
         let attachmentBarTitle = String(localized: "Attachment Bar")
@@ -632,6 +649,15 @@ nonisolated enum SettingsSearchEngine {
                 icon: .attachmentBar,
                 breadcrumbs: [attachmentBarTitle],
                 action: .appCatalog
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "stickers",
+                title: String(localized: "Stickers and GIFs"),
+                alternate: ["emoji", "animated", "packs", "giphy"],
+                icon: .stickers,
+                action: .stickers
             )
         )
 

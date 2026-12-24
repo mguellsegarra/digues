@@ -225,6 +225,8 @@ final class ModernHomeViewController: UIViewController {
         statusLabel.text = String(localized: "Chats")
 
         topActionButton.translatesAutoresizingMaskIntoConstraints = false
+        topActionButton.showsLargeContentViewer = true
+        topActionButton.addInteraction(UILargeContentViewerInteraction())
         topActionButton.addAction(
             UIAction { [weak self] _ in self?.performHomeAction(HomeButtonsStore.shared.top) },
             for: .touchUpInside)
@@ -334,6 +336,8 @@ final class ModernHomeViewController: UIViewController {
         searchPillGlass.contentView.addSubview(searchPillButton)
 
         bottomActionButton.translatesAutoresizingMaskIntoConstraints = false
+        bottomActionButton.showsLargeContentViewer = true
+        bottomActionButton.addInteraction(UILargeContentViewerInteraction())
         bottomActionButton.addAction(
             UIAction { [weak self] _ in self?.performHomeAction(HomeButtonsStore.shared.bottom) },
             for: .touchUpInside)
@@ -653,6 +657,9 @@ final class ModernHomeViewController: UIViewController {
         }
         button.configuration = config
         button.accessibilityLabel = action.title
+        button.largeContentTitle = action.title
+        button.largeContentImage = action.symbolName.flatMap { UIImage(systemName: $0) }
+        button.scalesLargeContentImage = true
 
         if action == .qrMenu {
             button.menu = qrMenu()
@@ -1363,35 +1370,45 @@ final class ModernHomeViewController: UIViewController {
             }
             elements.append(UIMenu(options: .displayInline, children: profileActions))
         }
-        elements.append(
-            UIMenu(
-                options: .displayInline,
-                children: [
-                    UIAction(title: String(localized: "New Message"), image: UIImage(systemName: "square.and.pencil")) {
-                        [weak self] _ in
-                        self?.presentNewMessage()
-                    },
-                    UIAction(title: String(localized: "Settings"), image: UIImage(systemName: "gearshape")) {
-                        [weak self] _ in
-                        self?.openSettings()
-                    },
-                    UIAction(title: String(localized: "Contacts"), image: UIImage(systemName: "person.2")) { [weak self] _ in
-                        self?.openContacts()
-                    },
-                    UIAction(
-                        title: String(localized: "Select Chats"),
-                        image: UIImage(systemName: "checkmark.circle"),
-                        attributes: store.rows.isEmpty ? .disabled : []
-                    ) { [weak self] _ in
-                        self?.setSelecting(true)
-                    },
-                    UIAction(
-                        title: SyncPause.shared.isOn ? String(localized: "Go Online") : String(localized: "Go Offline"),
-                        image: UIImage(systemName: "airplane")
-                    ) { _ in
-                        SyncPause.shared.isOn.toggle()
-                    },
-                ]))
+        let buttons = HomeButtonsStore.shared
+        let menuItems = HomeButtonsStore.profileMenuItems(top: buttons.top, bottom: buttons.bottom)
+        let actions: [UIAction] = menuItems.map { item in
+            switch item {
+            case .myQRCode:
+                UIAction(title: String(localized: "My QR Code"), image: UIImage(systemName: "qrcode")) { [weak self] _ in
+                    self?.openAddContact()
+                }
+            case .contacts:
+                UIAction(title: String(localized: "Contacts"), image: UIImage(systemName: "person.2")) { [weak self] _ in
+                    self?.openContacts()
+                }
+            case .newMessage:
+                UIAction(title: String(localized: "New Message"), image: UIImage(systemName: "square.and.pencil")) {
+                    [weak self] _ in
+                    self?.presentNewMessage()
+                }
+            case .settings:
+                UIAction(title: String(localized: "Settings"), image: UIImage(systemName: "gearshape")) { [weak self] _ in
+                    self?.openSettings()
+                }
+            case .selectChats:
+                UIAction(
+                    title: String(localized: "Select Chats"),
+                    image: UIImage(systemName: "checkmark.circle"),
+                    attributes: store.rows.isEmpty ? .disabled : []
+                ) { [weak self] _ in
+                    self?.setSelecting(true)
+                }
+            case .offlineMode:
+                UIAction(
+                    title: SyncPause.shared.isOn ? String(localized: "Go Online") : String(localized: "Go Offline"),
+                    image: UIImage(systemName: "airplane")
+                ) { _ in
+                    SyncPause.shared.isOn.toggle()
+                }
+            }
+        }
+        elements.append(UIMenu(options: .displayInline, children: actions))
         return elements
     }
 
