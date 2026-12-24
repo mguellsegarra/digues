@@ -120,6 +120,29 @@ See LICENSE for the full license text.
 - License in Digues: elected under GPL-3.0-or-later
 - Local changes (2026-12-20): adapted the word-tokenized diacritic-insensitive search engine, per-profile recent items store, Liquid Glass search pill with close button, grouped category-icon result cells with breadcrumb trails, and `RECENT` / `Clear` swipe-to-delete list onto UIKit views without AsyncDisplayKit or ComponentFlow.
 
+### Chat Colors and Wallpapers (`Shared/Design/NewDesignThemeCatalog.swift`, `Shared/Design/NewDesignWallpaperCatalog.swift`, `Digues/Design/Components/BubbleBackground.swift`, `Digues/Settings/NewDesignAppearanceView.swift`, `Digues/Settings/NewDesignChatColorView.swift`, `Digues/Settings/NewDesignCustomColorView.swift`, `Digues/Settings/NewDesignWallpaperPickerView.swift`)
+
+- Upstream: Signal for iOS (https://github.com/signalapp/Signal-iOS)
+- Revision: 8bbac7867195482f5f91d51aa5f2d93d323adeda
+- Upstream paths:
+  - `SignalServiceKit/UISupport/Models/ChatColors.swift`
+  - `SignalServiceKit/UISupport/Models/PaletteChatColor+Constants.swift`
+  - `SignalServiceKit/UISupport/Models/ColorOrGradient.swift`
+  - `SignalServiceKit/UISupport/Models/Wallpaper.swift`
+  - `SignalServiceKit/UISupport/Models/Wallpaper+Constants.swift`
+  - `SignalServiceKit/UISupport/ChatColorSettingStore.swift`
+  - `SignalUI/Appearance/ColorOrGradientSwatchView.swift`
+  - `SignalUI/Appearance/ConversationStyle.swift`
+  - `SignalUI/Wallpapers/Wallpaper+SignalUI.swift`
+  - `Signal/ConversationView/CellViews/CVColorOrGradientView.swift`
+  - `Signal/src/ViewControllers/Wallpapers/ColorAndWallpaperSettingsViewController.swift`
+  - `Signal/src/ViewControllers/Wallpapers/ChatColorViewController.swift`
+  - `Signal/src/ViewControllers/Wallpapers/CustomColorViewController.swift`
+  - `Signal/src/ViewControllers/Wallpapers/SetWallpaperViewController.swift`
+  - `Signal/src/ViewControllers/Wallpapers/PreviewWallpaperViewController.swift`
+- Upstream license: AGPL-3.0-only (per upstream file headers)
+- Local changes (2026-12-24): ported the 22 built-in chat colors, 21 wallpapers, angle math, HSL lightness spectrum, custom color editor with draggable gradient knobs, auto wallpaper matching, dim-in-dark-mode toggle, frosted incoming bubbles, and viewport-anchored angled bubble gradients onto SwiftUI and Digues's `AppearanceStore`.
+
 ### ThorVG (`Packages/ThorVG`)
 
 - Upstream: ThorVG (https://github.com/thorvg/thorvg)

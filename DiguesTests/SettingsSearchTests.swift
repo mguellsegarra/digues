@@ -99,7 +99,8 @@ struct SettingsSearchTests {
 
     @Test func newDesignCatalogIncludesAccentColorAndPureBlackSearchTerms() {
         let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true, usesNewDesign: true)
-        #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
+        #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Chat Color" })
+        #expect(SettingsSearchEngine.search(items: items, query: "accent").first?.id == "appearance/accent")
         let newDesignToggle = items.first { $0.id == "settings/new-design" }
         #expect(newDesignToggle?.alternate.contains("themes") == false)
         #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance")

@@ -36,6 +36,7 @@ struct AppearanceSettings: Codable, Hashable {
     var designMode: DesignMode?
     var newDesign: NewDesignAppearance?
     var newDesignChats: [String: NewDesignChatStyle]?
+    var newDesignCustomColors: [NewDesignCustomChatColor]?
 
     var resolvedDesignMode: DesignMode { designMode ?? .classic }
     var usesNewDesign: Bool { resolvedDesignMode == .modern }
@@ -166,7 +167,7 @@ struct AppearanceSettings: Codable, Hashable {
         return NewDesignThemeFlavour.appChromeTheme(
             isDark: effectiveIsDark,
             pureBlack: base.pureBlack,
-            accentPair: base.resolvedAccentPair()
+            chatColor: resolvedNewDesignChatColor(for: nil)
         )
     }
 
@@ -175,94 +176,192 @@ struct AppearanceSettings: Codable, Hashable {
         photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
         guard usesNewDesign else { return theme(preset(isDark: isDark), chat: chat, photo: photo) }
+        return previewNewDesignChatTheme(isDark: isDark, chat: chat, photo: photo)
+    }
+
+    func customChatColor(id: String) -> NewDesignCustomChatColor? {
+        newDesignCustomColors?.first { $0.id == id }
+    }
+
+    func resolvedNewDesignWallpaper(for chat: String? = nil) -> NewDesignWallpaperChoice? {
+        if let chat, let chatWallpaper = newDesignChats?[chat]?.wallpaper {
+            return chatWallpaper
+        }
+        return resolvedNewDesign.wallpaper
+    }
+
+    func resolvedNewDesignDimInDarkMode(for chat: String? = nil) -> Bool {
+        if let chat, let override = newDesignChats?[chat]?.dimWallpaperInDarkMode {
+            return override
+        }
+        return resolvedNewDesign.dimWallpaperInDarkMode
+    }
+
+    func explicitNewDesignChatColor(for chat: String?) -> ColorOrGradientSetting? {
+        let setting: NewDesignChatColorSetting
+        let inline: ColorOrGradientSetting?
+        if let chat {
+            guard let style = newDesignChats?[chat] else { return nil }
+            setting = style.chatColor
+            inline = style.inlineCustomColor
+        } else {
+            setting = resolvedNewDesign.chatColor
+            inline = resolvedNewDesign.inlineCustomColor
+        }
+        switch setting {
+        case .auto:
+            return inline
+        case .builtIn(let id):
+            return NewDesignPaletteColor(rawValue: id)?.colorSetting
+        case .custom(let id):
+            return customChatColor(id: id)?.setting
+        }
+    }
+
+    /// Exact priority for `.auto`:
+    /// 1. previewWallpaper default color (unless an explicit color is set on this scope)
+    /// 2. chat wallpaper default color
+    /// 3. global explicit chat color
+    /// 4. global wallpaper default color
+    /// 5. Ultramarine fallback
+    func autoNewDesignChatColor(
+        for chat: String? = nil,
+        previewWallpaper: NewDesignWallpaperChoice? = nil
+    ) -> ColorOrGradientSetting {
+        if let previewColor = NewDesignWallpaperCatalog.defaultChatColor(for: previewWallpaper) {
+            return explicitNewDesignChatColor(for: chat) ?? previewColor
+        }
+        if let chat,
+            let chatWallpaperColor = NewDesignWallpaperCatalog.defaultChatColor(for: newDesignChats?[chat]?.wallpaper)
+        {
+            return chatWallpaperColor
+        }
+        if let globalColor = explicitNewDesignChatColor(for: nil) {
+            return globalColor
+        }
+        if let globalWallpaperColor = NewDesignWallpaperCatalog.defaultChatColor(for: resolvedNewDesign.wallpaper) {
+            return globalWallpaperColor
+        }
+        return NewDesignPaletteColor.defaultColor.colorSetting
+    }
+
+    func resolvedNewDesignChatColor(
+        for chat: String? = nil,
+        previewWallpaper: NewDesignWallpaperChoice? = nil
+    ) -> ColorOrGradientSetting {
+        if let explicit = explicitNewDesignChatColor(for: chat) {
+            return explicit
+        }
+        return autoNewDesignChatColor(for: chat, previewWallpaper: previewWallpaper)
+    }
+
+    func previewNewDesignChatTheme(
+        isDark: Bool,
+        chat: String? = nil,
+        previewWallpaper: NewDesignWallpaperChoice? = nil,
+        previewColor: ColorOrGradientSetting? = nil,
+        dimInDarkMode: Bool? = nil,
+        photo: (String) -> WallpaperImage? = { _ in nil }
+    ) -> DiguesTheme {
         let base = resolvedNewDesign
-        let chatStyle = chat.flatMap { newDesignChats?[$0] }
         let flavour = base.resolvedFlavour(systemIsDark: isDark)
-        let accentPair = chat == nil ? base.resolvedAccentPair() : base.resolvedChatAccentPair(for: chatStyle)
-        let effectiveWallpaper = chatStyle?.wallpaper ?? base.wallpaper
-        let defaultWallpaperId = NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
+        let resolvedDim = dimInDarkMode ?? resolvedNewDesignDimInDarkMode(for: chat)
+        let effectiveColor = previewColor ?? resolvedNewDesignChatColor(for: chat, previewWallpaper: previewWallpaper)
+        let effectiveWallpaper = previewWallpaper ?? resolvedNewDesignWallpaper(for: chat)
+
         let wallpaper: DiguesTheme.WallpaperPalette
         switch effectiveWallpaper {
-        case nil:
-            wallpaper = NewDesignWallpaperCatalog.palette(
-                forId: defaultWallpaperId, flavour: flavour, accentDeep: accentPair.deep)
-        case .plain:
-            wallpaper = NewDesignWallpaperCatalog.palette(
-                forId: NewDesignWallpaperCatalog.noneId, flavour: flavour, accentDeep: accentPair.deep)
+        case nil, .plain:
+            wallpaper = NewDesignWallpaperCatalog.plainPalette(for: flavour)
         case .preset(let id):
-            wallpaper = NewDesignWallpaperCatalog.palette(forId: id, flavour: flavour, accentDeep: accentPair.deep)
+            if let preset = NewDesignWallpaperCatalog.preset(id: id) {
+                wallpaper = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour, dimInDarkMode: resolvedDim)
+            } else {
+                wallpaper = NewDesignWallpaperCatalog.plainPalette(for: flavour)
+            }
         case .photo(let file, let blurred, let dimmed):
             if let image = photo(file) {
+                let shouldDim = (flavour.isDark && resolvedDim) || dimmed
                 wallpaper = .init(
-                    kind: .photo(image, blurred: blurred, dimmed: dimmed),
+                    kind: .photo(image, blurred: blurred, dimmed: shouldDim),
                     baseBackground: Color(hex: flavour.palette.canvas),
                     meshColors: [],
                     patternIntensity: 0,
-                    patternId: "")
+                    patternId: "",
+                    gradientAngle: 0,
+                    hasCustomWallpaper: true)
             } else {
-                wallpaper = NewDesignWallpaperCatalog.palette(
-                    forId: defaultWallpaperId, flavour: flavour, accentDeep: accentPair.deep)
+                wallpaper = NewDesignWallpaperCatalog.plainPalette(for: flavour)
             }
         }
-        return flavour.theme(accentPair: accentPair, wallpaper: wallpaper)
+        return flavour.theme(chatColor: effectiveColor, wallpaper: wallpaper, dimInDarkMode: resolvedDim)
     }
 }
 
-private func decodeNewDesignAccent(
-    accentId: String?,
-    customAccentHex: UInt32?,
+private func decodeNewDesignColor(
+    chatColor: NewDesignChatColorSetting?,
+    legacyAccentId: String?,
+    inlineCustomColor: ColorOrGradientSetting?,
+    legacyCustomHex: UInt32?,
     legacyHex: UInt32?,
     legacyFamily: String?,
     includeDiguesDefault: Bool
-) -> (accentId: String?, customAccentHex: UInt32?) {
-    if let accentId, let mapped = NewDesignThemeCatalog.migratedAccentId(fromLegacyId: accentId) {
-        return (mapped, nil)
+) -> (chatColor: NewDesignChatColorSetting, inlineCustomColor: ColorOrGradientSetting?) {
+    if let chatColor, chatColor != .auto {
+        return (chatColor, nil)
     }
-    if let customAccentHex {
-        return (nil, customAccentHex)
+    if let inlineCustomColor {
+        return (.auto, inlineCustomColor)
+    }
+    if let legacyAccentId, let mapped = NewDesignThemeCatalog.migratedColorId(fromLegacyId: legacyAccentId) {
+        return (.builtIn(mapped), nil)
+    }
+    if let legacyCustomHex {
+        return (.auto, .solidColor(legacyCustomHex))
     }
     if let legacyHex {
-        if let matched = NewDesignThemeCatalog.matchingAccentId(forLegacyHex: legacyHex) {
-            return (matched, nil)
-        }
-        return (nil, legacyHex)
+        return (.auto, .solidColor(legacyHex))
     }
     if let legacyFamily,
-        let mapped = NewDesignThemeCatalog.defaultAccentId(
-            forLegacyFamily: legacyFamily, includeDiguesDefault: includeDiguesDefault)
+        let mapped = NewDesignThemeCatalog.defaultColorId(
+            forLegacyFamily: legacyFamily, includeDefault: includeDiguesDefault)
     {
-        return (mapped, nil)
+        return (.builtIn(mapped), nil)
     }
-    return (nil, nil)
+    return (.auto, nil)
 }
 
 struct NewDesignAppearance: Codable, Hashable, Sendable {
     var mode: NewDesignMode = .system
     var pureBlack: Bool = false
-    var accentId: String?
-    var customAccentHex: UInt32?
+    var chatColor: NewDesignChatColorSetting = .auto
+    var inlineCustomColor: ColorOrGradientSetting?
     var wallpaper: NewDesignWallpaperChoice?
+    var dimWallpaperInDarkMode: Bool = true
 
-    var isCustomized: Bool {
-        accentId != nil || customAccentHex != nil || wallpaper != nil
+    var hasExplicitColor: Bool {
+        chatColor != .auto || inlineCustomColor != nil
     }
 
     init(
         mode: NewDesignMode = .system,
         pureBlack: Bool = false,
-        accentId: String? = nil,
-        customAccentHex: UInt32? = nil,
-        wallpaper: NewDesignWallpaperChoice? = nil
+        chatColor: NewDesignChatColorSetting = .auto,
+        inlineCustomColor: ColorOrGradientSetting? = nil,
+        wallpaper: NewDesignWallpaperChoice? = nil,
+        dimWallpaperInDarkMode: Bool = true
     ) {
         self.mode = mode
         self.pureBlack = pureBlack
-        self.accentId = accentId
-        self.customAccentHex = customAccentHex
+        self.chatColor = chatColor
+        self.inlineCustomColor = inlineCustomColor
         self.wallpaper = wallpaper
+        self.dimWallpaperInDarkMode = dimWallpaperInDarkMode
     }
 
     private enum CodingKeys: String, CodingKey {
-        case family, mode, pureBlack, accentId, customAccentHex, wallpaper, wallpaperId, accentHex
+        case family, mode, pureBlack, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper, wallpaperId
+        case dimWallpaperInDarkMode
     }
 
     init(from decoder: Decoder) throws {
@@ -276,22 +375,25 @@ struct NewDesignAppearance: Codable, Hashable, Sendable {
             self.mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
             self.pureBlack = (try? container.decodeIfPresent(Bool.self, forKey: .pureBlack)) ?? false
         }
-        let accent = decodeNewDesignAccent(
-            accentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
-            customAccentHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
+        let color = decodeNewDesignColor(
+            chatColor: try? container.decodeIfPresent(NewDesignChatColorSetting.self, forKey: .chatColor),
+            legacyAccentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
+            inlineCustomColor: try? container.decodeIfPresent(ColorOrGradientSetting.self, forKey: .inlineCustomColor),
+            legacyCustomHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
             legacyHex: try? container.decodeIfPresent(UInt32.self, forKey: .accentHex),
             legacyFamily: legacyFamily,
             includeDiguesDefault: false
         )
-        self.accentId = accent.accentId
-        self.customAccentHex = accent.customAccentHex
+        self.chatColor = color.chatColor
+        self.inlineCustomColor = color.inlineCustomColor
+        self.dimWallpaperInDarkMode = (try? container.decodeIfPresent(Bool.self, forKey: .dimWallpaperInDarkMode)) ?? true
+
         if let decodedWallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper) {
-            self.wallpaper = decodedWallpaper
-        } else if let legacyWallpaperId = try? container.decodeIfPresent(String.self, forKey: .wallpaperId) {
-            self.wallpaper =
-                legacyWallpaperId == NewDesignWallpaperCatalog.noneId
-                ? .plain
-                : .preset(NewDesignWallpaperCatalog.canonicalId(legacyWallpaperId))
+            self.wallpaper = decodedWallpaper.normalized()
+        } else if let legacyWallpaperId = try? container.decodeIfPresent(String.self, forKey: .wallpaperId),
+            let mapped = NewDesignWallpaperCatalog.canonicalId(legacyWallpaperId)
+        {
+            self.wallpaper = .preset(mapped)
         } else {
             self.wallpaper = nil
         }
@@ -301,9 +403,14 @@ struct NewDesignAppearance: Codable, Hashable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(mode, forKey: .mode)
         try container.encode(pureBlack, forKey: .pureBlack)
-        try container.encodeIfPresent(accentId, forKey: .accentId)
-        try container.encodeIfPresent(customAccentHex, forKey: .customAccentHex)
+        if chatColor != .auto {
+            try container.encode(chatColor, forKey: .chatColor)
+        }
+        try container.encodeIfPresent(inlineCustomColor, forKey: .inlineCustomColor)
         try container.encodeIfPresent(wallpaper, forKey: .wallpaper)
+        if !dimWallpaperInDarkMode {
+            try container.encode(dimWallpaperInDarkMode, forKey: .dimWallpaperInDarkMode)
+        }
     }
 
     func resolvedFlavour(systemIsDark: Bool) -> NewDesignThemeFlavour {
@@ -313,56 +420,23 @@ struct NewDesignAppearance: Codable, Hashable, Sendable {
         }
         return .light
     }
-
-    func explicitAccentPair() -> NewDesignAccentPair? {
-        if let customAccentHex {
-            return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
-        }
-        if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
-            return option.pair
-        }
-        return nil
-    }
-
-    var hasExplicitAccent: Bool {
-        explicitAccentPair() != nil
-    }
-
-    /// What `Automatic` resolves to globally (fixed wallpaper match, else Digues default).
-    func globalAutoAccentPair() -> NewDesignAccentPair {
-        if let id = NewDesignWallpaperCatalog.defaultAccentId(for: wallpaper),
-            let option = NewDesignThemeCatalog.accentOption(id: id)
-        {
-            return option.pair
-        }
-        return NewDesignThemeCatalog.defaultAccentPair
-    }
-
-    /// Effective global accent (explicit pick, else global `Automatic`).
-    func resolvedAccentPair() -> NewDesignAccentPair {
-        explicitAccentPair() ?? globalAutoAccentPair()
-    }
-
-    /// What `Automatic` resolves to for a chat: chat fixed wallpaper match, else the global effective accent.
-    func chatAutoAccentPair(for chat: NewDesignChatStyle?) -> NewDesignAccentPair {
-        if let id = NewDesignWallpaperCatalog.defaultAccentId(for: chat?.wallpaper),
-            let option = NewDesignThemeCatalog.accentOption(id: id)
-        {
-            return option.pair
-        }
-        return resolvedAccentPair()
-    }
-
-    /// Priority: chat explicit -> chat fixed wallpaper -> global explicit -> global fixed wallpaper -> default.
-    func resolvedChatAccentPair(for chat: NewDesignChatStyle?) -> NewDesignAccentPair {
-        chat?.explicitAccentPair() ?? chatAutoAccentPair(for: chat)
-    }
 }
 
 enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
     case plain
     case preset(String)
     case photo(file: String, blurred: Bool, dimmed: Bool)
+
+    func normalized() -> NewDesignWallpaperChoice? {
+        switch self {
+        case .plain:
+            nil
+        case .preset(let id):
+            NewDesignWallpaperCatalog.canonicalId(id).map(NewDesignWallpaperChoice.preset)
+        case .photo:
+            self
+        }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case plain, preset, photo
@@ -375,7 +449,11 @@ enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
         } else if let nested = try? container.nestedContainer(keyedBy: PresetKeys.self, forKey: .preset),
             let id = try? nested.decode(String.self, forKey: ._0)
         {
-            self = id == NewDesignWallpaperCatalog.noneId ? .plain : .preset(NewDesignWallpaperCatalog.canonicalId(id))
+            if let canonical = NewDesignWallpaperCatalog.canonicalId(id) {
+                self = .preset(canonical)
+            } else {
+                self = .plain
+            }
         } else if let nested = try? container.nestedContainer(keyedBy: PhotoKeys.self, forKey: .photo),
             let file = try? nested.decode(String.self, forKey: .file)
         {
@@ -392,58 +470,57 @@ enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
 }
 
 struct NewDesignChatStyle: Codable, Hashable, Sendable {
-    var accentId: String?
-    var customAccentHex: UInt32?
+    var chatColor: NewDesignChatColorSetting = .auto
+    var inlineCustomColor: ColorOrGradientSetting?
     var wallpaper: NewDesignWallpaperChoice?
+    var dimWallpaperInDarkMode: Bool?
+
+    var hasExplicitColor: Bool {
+        chatColor != .auto || inlineCustomColor != nil
+    }
 
     init(
-        accentId: String? = nil,
-        customAccentHex: UInt32? = nil,
-        wallpaper: NewDesignWallpaperChoice? = nil
+        chatColor: NewDesignChatColorSetting = .auto,
+        inlineCustomColor: ColorOrGradientSetting? = nil,
+        wallpaper: NewDesignWallpaperChoice? = nil,
+        dimWallpaperInDarkMode: Bool? = nil
     ) {
-        self.accentId = accentId
-        self.customAccentHex = customAccentHex
+        self.chatColor = chatColor
+        self.inlineCustomColor = inlineCustomColor
         self.wallpaper = wallpaper
-    }
-
-    func explicitAccentPair() -> NewDesignAccentPair? {
-        if let customAccentHex {
-            return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
-        }
-        if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
-            return option.pair
-        }
-        return nil
-    }
-
-    var hasExplicitAccent: Bool {
-        explicitAccentPair() != nil
+        self.dimWallpaperInDarkMode = dimWallpaperInDarkMode
     }
 
     private enum CodingKeys: String, CodingKey {
-        case family, accentId, customAccentHex, wallpaper, accentHex
+        case family, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper, dimWallpaperInDarkMode
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let legacyFamily = try? container.decodeIfPresent(String.self, forKey: .family)
-        let accent = decodeNewDesignAccent(
-            accentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
-            customAccentHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
+        let color = decodeNewDesignColor(
+            chatColor: try? container.decodeIfPresent(NewDesignChatColorSetting.self, forKey: .chatColor),
+            legacyAccentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
+            inlineCustomColor: try? container.decodeIfPresent(ColorOrGradientSetting.self, forKey: .inlineCustomColor),
+            legacyCustomHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
             legacyHex: try? container.decodeIfPresent(UInt32.self, forKey: .accentHex),
             legacyFamily: legacyFamily,
             includeDiguesDefault: true
         )
-        self.accentId = accent.accentId
-        self.customAccentHex = accent.customAccentHex
-        self.wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
+        self.chatColor = color.chatColor
+        self.inlineCustomColor = color.inlineCustomColor
+        self.wallpaper = (try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper))?.normalized()
+        self.dimWallpaperInDarkMode = try? container.decodeIfPresent(Bool.self, forKey: .dimWallpaperInDarkMode)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(accentId, forKey: .accentId)
-        try container.encodeIfPresent(customAccentHex, forKey: .customAccentHex)
+        if chatColor != .auto {
+            try container.encode(chatColor, forKey: .chatColor)
+        }
+        try container.encodeIfPresent(inlineCustomColor, forKey: .inlineCustomColor)
         try container.encodeIfPresent(wallpaper, forKey: .wallpaper)
+        try container.encodeIfPresent(dimWallpaperInDarkMode, forKey: .dimWallpaperInDarkMode)
     }
 }
 
@@ -742,6 +819,84 @@ final class AppearanceStore {
         change(&style)
         all[chat] = style == NewDesignChatStyle() ? nil : style
         settings.newDesignChats = all.isEmpty ? nil : all
+    }
+
+    func upsertNewDesignCustomColor(_ color: NewDesignCustomChatColor) {
+        var list = settings.newDesignCustomColors ?? []
+        if let index = list.firstIndex(where: { $0.id == color.id }) {
+            list[index] = color
+        } else {
+            list.append(color)
+        }
+        list.sort { $0.createdAt < $1.createdAt }
+        settings.newDesignCustomColors = list.isEmpty ? nil : list
+    }
+
+    func deleteNewDesignCustomColor(id: String) {
+        var list = settings.newDesignCustomColors ?? []
+        list.removeAll { $0.id == id }
+        settings.newDesignCustomColors = list.isEmpty ? nil : list
+        if case .custom(id) = settings.resolvedNewDesign.chatColor {
+            updateNewDesign { $0.chatColor = .auto }
+        }
+        if var chats = settings.newDesignChats {
+            for key in Array(chats.keys) {
+                if case .custom(id) = chats[key]?.chatColor {
+                    chats[key]?.chatColor = .auto
+                    if chats[key] == NewDesignChatStyle() {
+                        chats[key] = nil
+                    }
+                }
+            }
+            settings.newDesignChats = chats.isEmpty ? nil : chats
+        }
+    }
+
+    func customColorUsageCount(id: String) -> Int {
+        var count = 0
+        if case .custom(id) = settings.resolvedNewDesign.chatColor {
+            count += 1
+        }
+        for style in (settings.newDesignChats ?? [:]).values {
+            if case .custom(id) = style.chatColor {
+                count += 1
+            }
+        }
+        return count
+    }
+
+    func resetAllNewDesignChatColors() {
+        updateNewDesign {
+            $0.chatColor = .auto
+            $0.inlineCustomColor = nil
+        }
+        if var chats = settings.newDesignChats {
+            for key in Array(chats.keys) {
+                chats[key]?.chatColor = .auto
+                chats[key]?.inlineCustomColor = nil
+                if chats[key] == NewDesignChatStyle() {
+                    chats[key] = nil
+                }
+            }
+            settings.newDesignChats = chats.isEmpty ? nil : chats
+        }
+    }
+
+    func resetAllNewDesignWallpapers() {
+        updateNewDesign {
+            $0.wallpaper = nil
+            $0.dimWallpaperInDarkMode = true
+        }
+        if var chats = settings.newDesignChats {
+            for key in Array(chats.keys) {
+                chats[key]?.wallpaper = nil
+                chats[key]?.dimWallpaperInDarkMode = nil
+                if chats[key] == NewDesignChatStyle() {
+                    chats[key] = nil
+                }
+            }
+            settings.newDesignChats = chats.isEmpty ? nil : chats
+        }
     }
 
     func photo(named file: String) -> WallpaperImage? { photos[file] }

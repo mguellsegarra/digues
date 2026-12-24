@@ -1,33 +1,110 @@
-import PhotosUI
+// Adapted from Signal-iOS (AGPL-3.0-only), see NOTICE
 import SwiftUI
+
+struct ColorOrGradientSwatch: View {
+    enum ShapeMode {
+        case circle
+        case rectangle
+    }
+
+    let setting: ColorOrGradientSetting
+    let shapeMode: ShapeMode
+
+    var body: some View {
+        switch setting {
+        case .solidColor(let hex):
+            if shapeMode == .circle {
+                Circle().fill(Color(hex: hex))
+            } else {
+                Rectangle().fill(Color(hex: hex))
+            }
+        case .gradient(let color1, let color2, let angleRadians):
+            let points = ColorOrGradientSetting.gradientPoints(
+                angleRadians: angleRadians, isCircle: shapeMode == .circle)
+            let gradient = LinearGradient(
+                colors: [Color(hex: color1), Color(hex: color2)],
+                startPoint: points.start,
+                endPoint: points.end)
+            if shapeMode == .circle {
+                Circle().fill(gradient)
+            } else {
+                Rectangle().fill(gradient)
+            }
+        }
+    }
+}
+
+struct NewDesignBubblesPreview: View {
+    let author: String
+    let previewTheme: DiguesTheme
+    var showsBackground = true
+
+    var body: some View {
+        var messages = MessageAppearanceStore.shared.appearance
+        messages.modern = true
+        return VStack(spacing: 6) {
+            SampleBubble(
+                text: String(localized: "Do you know what time it is?"),
+                direction: .incoming,
+                time: AppearancePreviewCard.time,
+                quoteAuthor: author.isEmpty ? String(localized: "You") : author)
+            SampleBubble(
+                text: String(localized: "It's morning in Valls 😎"),
+                direction: .outgoing,
+                time: AppearancePreviewCard.time,
+                status: .read)
+        }
+        .messageAppearance(messages)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Appearance.previewHeight)
+        .background {
+            if showsBackground {
+                ChatWallpaperView(wallpaper: previewTheme.wallpaper)
+            }
+        }
+        .environment(\.diguesTheme, previewTheme)
+        .environment(\.diguesDesignMode, .modern)
+        .environment(\.colorScheme, previewTheme.isDark ? .dark : .light)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Chat preview")
+    }
+}
 
 struct NewDesignAppearanceView: View {
     let profile: SettingsProfile
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.diguesTheme) private var theme
-    @State private var photoItem: PhotosPickerItem?
-    @State private var photoTask: Task<Void, Never>?
-    @State private var resetRevision = 0
 
     private var config: NewDesignAppearance {
         appearance.settings.resolvedNewDesign
     }
 
-    private var activeFlavour: NewDesignThemeFlavour {
-        config.resolvedFlavour(systemIsDark: colorScheme == .dark)
+    private var resolvedColor: ColorOrGradientSetting {
+        appearance.settings.resolvedNewDesignChatColor(for: nil)
     }
 
-    private var activeAccentPair: NewDesignAccentPair {
-        config.resolvedAccentPair()
+    private var hasAnyColorOverride: Bool {
+        if config.hasExplicitColor { return true }
+        return (appearance.settings.newDesignChats ?? [:]).values.contains { $0.hasExplicitColor }
+    }
+
+    private var hasAnyWallpaper: Bool {
+        if config.wallpaper != nil { return true }
+        return (appearance.settings.newDesignChats ?? [:]).values.contains { $0.wallpaper != nil }
+    }
+
+    private var previewTheme: DiguesTheme {
+        appearance.settings.previewNewDesignChatTheme(
+            isDark: colorScheme == .dark, chat: nil, photo: appearance.photo(named:))
     }
 
     var body: some View {
         let messages = MessageAppearanceStore.shared
         List {
             Section {
-                AppearancePreviewCard(author: profile.name)
-                    .chatPreviewTheme()
+                NewDesignBubblesPreview(author: profile.name, previewTheme: previewTheme)
                     .clipShape(ConcentricRectangle())
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
@@ -71,76 +148,69 @@ struct NewDesignAppearanceView: View {
             }
 
             Section {
-                NewDesignAccentRow(
-                    isAutoSelected: !config.hasExplicitAccent,
-                    autoAccentPair: config.globalAutoAccentPair(),
-                    selectedAccentId: config.customAccentHex == nil ? config.accentId : nil,
-                    customHex: config.customAccentHex,
-                    pickerSeedHex: activeAccentPair.deep,
-                    ringColor: theme.list.primaryText,
-                    resetRevision: resetRevision,
-                    onSelectAuto: {
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            appearance.updateNewDesign {
-                                $0.accentId = nil
-                                $0.customAccentHex = nil
+                TabNavigationLink {
+                    NewDesignChatColorView(chat: nil, author: profile.name)
+                } label: {
+                    HStack {
+                        Text("Chat Color")
+                            .font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.list.primaryText)
+                        Spacer()
+                        ColorOrGradientSwatch(setting: resolvedColor, shapeMode: .circle)
+                            .frame(width: 22, height: 22)
+                            .overlay {
+                                Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                             }
-                        }
-                        DiguesHaptics.tap()
-                    },
-                    onSelectOption: { option in
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            appearance.updateNewDesign {
-                                $0.accentId = option.id
-                                $0.customAccentHex = nil
-                            }
-                        }
-                        DiguesHaptics.tap()
-                    },
-                    onCommitCustomHex: { hex in
-                        appearance.updateNewDesign {
-                            $0.accentId = nil
-                            $0.customAccentHex = hex
-                        }
                     }
-                )
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            } header: {
-                Text("Accent Color")
-            }
-
-            NewDesignWallpaperSection(
-                wallpaper: config.wallpaper,
-                flavour: activeFlavour,
-                accentDeep: activeAccentPair.deep,
-                selectionBorder: theme.accent,
-                switchTint: theme.list.switchOn,
-                photoItem: $photoItem
-            ) { choice in
-                photoTask?.cancel()
-                photoTask = nil
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    appearance.updateNewDesign { $0.wallpaper = choice }
                 }
-                DiguesHaptics.tap()
-            }
 
-            Section {
-                Button("Reset to Default", role: .destructive) {
-                    photoTask?.cancel()
-                    photoTask = nil
-                    resetRevision += 1
+                Button("Reset All Chat Colors", role: .destructive) {
                     withAnimation(.easeInOut(duration: 0.22)) {
-                        appearance.updateNewDesign {
-                            $0.accentId = nil
-                            $0.customAccentHex = nil
-                            $0.wallpaper = nil
-                        }
+                        appearance.resetAllNewDesignChatColors()
                     }
                     DiguesHaptics.tap()
                 }
                 .font(DiguesTypography.listRowTitle)
-                .disabled(!config.isCustomized)
+                .disabled(!hasAnyColorOverride)
+            } header: {
+                Text("Chat Color")
+            }
+
+            Section {
+                TabNavigationLink {
+                    NewDesignWallpaperPickerView(chat: nil, author: profile.name)
+                } label: {
+                    Text("Set Wallpaper")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
+
+                Toggle(
+                    "Dim Wallpaper in Dark Mode",
+                    isOn: Binding(
+                        get: { config.dimWallpaperInDarkMode },
+                        set: { enabled in
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                appearance.updateNewDesign { $0.dimWallpaperInDarkMode = enabled }
+                            }
+                            DiguesHaptics.tap()
+                        }
+                    )
+                )
+                .font(DiguesTypography.listRowTitle)
+                .tint(theme.list.switchOn)
+                .disabled(config.wallpaper == nil)
+
+                Button("Reset All Wallpapers", role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        appearance.resetAllNewDesignWallpapers()
+                    }
+                    DiguesHaptics.tap()
+                }
+                .font(DiguesTypography.listRowTitle)
+                .disabled(!hasAnyWallpaper)
+            } header: {
+                Text("Chat Wallpaper")
             }
 
             Section {
@@ -157,16 +227,6 @@ struct NewDesignAppearanceView: View {
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Appearance")
-        .modifier(
-            NewDesignPhotoImportModifier(photoItem: $photoItem, photoTask: $photoTask, alertTitle: "Appearance") { file in
-                appearance.updateNewDesign {
-                    let current =
-                        if case .photo(_, let blurred, let dimmed) = $0.wallpaper { (blurred, dimmed) } else { (false, false) }
-                    $0.wallpaper = .photo(file: file, blurred: current.0, dimmed: current.1)
-                }
-                DiguesHaptics.tap()
-            }
-        )
     }
 }
 
@@ -175,506 +235,110 @@ struct NewDesignChatThemeView: View {
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.diguesTheme) private var theme
-    @State private var photoItem: PhotosPickerItem?
-    @State private var photoTask: Task<Void, Never>?
-    @State private var resetRevision = 0
-
-    private var globalConfig: NewDesignAppearance {
-        appearance.settings.resolvedNewDesign
-    }
 
     private var chatStyle: NewDesignChatStyle? {
         appearance.settings.newDesignChats?[chat]
     }
 
+    private var resolvedColor: ColorOrGradientSetting {
+        appearance.settings.resolvedNewDesignChatColor(for: chat)
+    }
+
     private var effectiveWallpaper: NewDesignWallpaperChoice? {
-        chatStyle?.wallpaper ?? globalConfig.wallpaper
+        appearance.settings.resolvedNewDesignWallpaper(for: chat)
     }
 
-    private var activeFlavour: NewDesignThemeFlavour {
-        globalConfig.resolvedFlavour(systemIsDark: colorScheme == .dark)
+    private var effectiveDimInDarkMode: Bool {
+        appearance.settings.resolvedNewDesignDimInDarkMode(for: chat)
     }
 
-    private var autoAccentPair: NewDesignAccentPair {
-        globalConfig.chatAutoAccentPair(for: chatStyle)
-    }
-
-    private var activeAccentPair: NewDesignAccentPair {
-        globalConfig.resolvedChatAccentPair(for: chatStyle)
+    private var previewTheme: DiguesTheme {
+        appearance.settings.previewNewDesignChatTheme(
+            isDark: colorScheme == .dark, chat: chat, photo: appearance.photo(named:))
     }
 
     var body: some View {
         List {
             Section {
-                AppearancePreviewCard()
-                    .chatPreviewTheme(chat: chat)
+                NewDesignBubblesPreview(author: "", previewTheme: previewTheme)
                     .clipShape(ConcentricRectangle())
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
             }
 
             Section {
-                NewDesignAccentRow(
-                    isAutoSelected: !(chatStyle?.hasExplicitAccent ?? false),
-                    autoAccentPair: autoAccentPair,
-                    selectedAccentId: chatStyle?.customAccentHex == nil ? chatStyle?.accentId : nil,
-                    customHex: chatStyle?.customAccentHex,
-                    pickerSeedHex: activeAccentPair.deep,
-                    ringColor: theme.list.primaryText,
-                    resetRevision: resetRevision,
-                    onSelectAuto: {
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            appearance.updateNewDesignChat(chat) {
-                                $0.accentId = nil
-                                $0.customAccentHex = nil
+                TabNavigationLink {
+                    NewDesignChatColorView(chat: chat, author: "")
+                } label: {
+                    HStack {
+                        Text("Chat Color")
+                            .font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.list.primaryText)
+                        Spacer()
+                        ColorOrGradientSwatch(setting: resolvedColor, shapeMode: .circle)
+                            .frame(width: 22, height: 22)
+                            .overlay {
+                                Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                             }
-                        }
-                        DiguesHaptics.tap()
-                    },
-                    onSelectOption: { option in
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            appearance.updateNewDesignChat(chat) {
-                                $0.accentId = option.id
-                                $0.customAccentHex = nil
-                            }
-                        }
-                        DiguesHaptics.tap()
-                    },
-                    onCommitCustomHex: { hex in
-                        appearance.updateNewDesignChat(chat) {
-                            $0.accentId = nil
-                            $0.customAccentHex = hex
-                        }
                     }
-                )
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            } header: {
-                Text("Accent Color")
-            }
-
-            NewDesignWallpaperSection(
-                wallpaper: effectiveWallpaper,
-                flavour: activeFlavour,
-                accentDeep: activeAccentPair.deep,
-                selectionBorder: theme.accent,
-                switchTint: theme.list.switchOn,
-                photoItem: $photoItem
-            ) { choice in
-                photoTask?.cancel()
-                photoTask = nil
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    appearance.updateNewDesignChat(chat) { $0.wallpaper = choice }
                 }
-                DiguesHaptics.tap()
-            }
 
-            Section {
-                Button("Reset to Default", role: .destructive) {
-                    photoTask?.cancel()
-                    photoTask = nil
-                    resetRevision += 1
+                Button("Reset Chat Color", role: .destructive) {
                     withAnimation(.easeInOut(duration: 0.22)) {
                         appearance.updateNewDesignChat(chat) {
-                            $0.accentId = nil
-                            $0.customAccentHex = nil
-                            $0.wallpaper = nil
+                            $0.chatColor = .auto
+                            $0.inlineCustomColor = nil
                         }
                     }
                     DiguesHaptics.tap()
                 }
                 .font(DiguesTypography.listRowTitle)
-                .disabled(appearance.settings.newDesignChats?[chat] == nil)
+                .disabled(!(chatStyle?.hasExplicitColor ?? false))
+            } header: {
+                Text("Chat Color")
+            }
+
+            Section {
+                TabNavigationLink {
+                    NewDesignWallpaperPickerView(chat: chat, author: "")
+                } label: {
+                    Text("Set Wallpaper")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
+
+                Toggle(
+                    "Dim Wallpaper in Dark Mode",
+                    isOn: Binding(
+                        get: { effectiveDimInDarkMode },
+                        set: { enabled in
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                appearance.updateNewDesignChat(chat) { $0.dimWallpaperInDarkMode = enabled }
+                            }
+                            DiguesHaptics.tap()
+                        }
+                    )
+                )
+                .font(DiguesTypography.listRowTitle)
+                .tint(theme.list.switchOn)
+                .disabled(effectiveWallpaper == nil)
+
+                Button("Clear Wallpaper", role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        appearance.updateNewDesignChat(chat) {
+                            $0.wallpaper = nil
+                            $0.dimWallpaperInDarkMode = nil
+                        }
+                    }
+                    DiguesHaptics.tap()
+                }
+                .font(DiguesTypography.listRowTitle)
+                .disabled(chatStyle?.wallpaper == nil && chatStyle?.dimWallpaperInDarkMode == nil)
+            } header: {
+                Text("Chat Wallpaper")
             }
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Chat Theme")
-        .modifier(
-            NewDesignPhotoImportModifier(photoItem: $photoItem, photoTask: $photoTask, alertTitle: "Chat Theme") { file in
-                appearance.updateNewDesignChat(chat) {
-                    let effectiveWallpaper = $0.wallpaper ?? appearance.settings.resolvedNewDesign.wallpaper
-                    let current =
-                        if case .photo(_, let blurred, let dimmed) = effectiveWallpaper {
-                            (blurred, dimmed)
-                        } else {
-                            (false, false)
-                        }
-                    $0.wallpaper = .photo(file: file, blurred: current.0, dimmed: current.1)
-                }
-                DiguesHaptics.tap()
-            }
-        )
-    }
-}
-
-private struct NewDesignPhotoImportModifier: ViewModifier {
-    @Binding var photoItem: PhotosPickerItem?
-    @Binding var photoTask: Task<Void, Never>?
-    let alertTitle: LocalizedStringKey
-    let onImported: (String) -> Void
-
-    @Environment(AppearanceStore.self) private var appearance
-    @State private var photoError: String?
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                photoItem = nil
-                photoTask?.cancel()
-                photoTask = Task { await importPhoto(item) }
-            }
-            .onDisappear {
-                photoTask?.cancel()
-                photoTask = nil
-            }
-            .alert(
-                alertTitle,
-                isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })
-            ) {
-                Button("OK", role: .cancel) { photoError = nil }
-            } message: {
-                Text(photoError ?? "")
-            }
-    }
-
-    private func importPhoto(_ item: PhotosPickerItem) async {
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else { return }
-            let file = try await appearance.importPhoto(data)
-            let choice = ChatBackground.photo(file: file, blurred: false, dimmed: false)
-            do {
-                try await appearance.persistPhoto(in: choice)
-            } catch {
-                appearance.discardPhotos([file])
-                throw error
-            }
-            guard !Task.isCancelled else {
-                appearance.discardPhotos([file])
-                return
-            }
-            onImported(file)
-        } catch is CancellationError {
-            // Cancelled when leaving the screen or replacing the pick.
-        } catch {
-            photoError = error.localizedDescription
-        }
-    }
-}
-
-private struct NewDesignAccentRow: View {
-    let isAutoSelected: Bool
-    let autoAccentPair: NewDesignAccentPair
-    let selectedAccentId: String?
-    let customHex: UInt32?
-    let pickerSeedHex: UInt32
-    let ringColor: Color
-    let resetRevision: Int
-    let onSelectAuto: () -> Void
-    let onSelectOption: (NewDesignAccentOption) -> Void
-    let onCommitCustomHex: (UInt32) -> Void
-
-    @State private var draftCustomColor: Color = .clear
-    @State private var hasLoadedSeed = false
-    @State private var commitTask: Task<Void, Never>?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 0) {
-                        autoSwatchButton
-                        ForEach(NewDesignThemeCatalog.solidAccents) { option in
-                            swatchButton(for: option)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-
-                Divider()
-                    .frame(height: 24)
-
-                ColorPicker(
-                    "Custom Color",
-                    selection: Binding(
-                        get: { hasLoadedSeed ? draftCustomColor : Color(hex: customHex ?? pickerSeedHex) },
-                        set: { newColor in
-                            hasLoadedSeed = true
-                            draftCustomColor = newColor
-                            let hex = newColor.rgbHex
-                            commitTask?.cancel()
-                            commitTask = Task {
-                                do {
-                                    try await Task.sleep(for: .milliseconds(150))
-                                } catch {
-                                    return
-                                }
-                                onCommitCustomHex(hex)
-                            }
-                        }
-                    ),
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-                .frame(width: 44, height: 44)
-                .overlay {
-                    if !isAutoSelected && customHex != nil {
-                        Circle()
-                            .strokeBorder(ringColor, lineWidth: 2)
-                            .frame(width: 38, height: 38)
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
-
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(NewDesignThemeCatalog.gradientAccents) { option in
-                        swatchButton(for: option)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .onAppear {
-            if !hasLoadedSeed {
-                draftCustomColor = Color(hex: customHex ?? pickerSeedHex)
-                hasLoadedSeed = true
-            }
-        }
-        .onChange(of: pickerSeedHex) { _, newSeed in
-            if customHex == nil {
-                draftCustomColor = Color(hex: newSeed)
-            }
-        }
-        .onChange(of: resetRevision) {
-            commitTask?.cancel()
-            commitTask = nil
-            draftCustomColor = Color(hex: pickerSeedHex)
-        }
-        .onDisappear {
-            commitTask?.cancel()
-            commitTask = nil
-        }
-    }
-
-    private var autoSwatchButton: some View {
-        Button {
-            commitTask?.cancel()
-            commitTask = nil
-            draftCustomColor = Color(hex: autoAccentPair.deep)
-            onSelectAuto()
-        } label: {
-            Text("Automatic")
-                .font(DiguesTypography.listSectionHeaderBold)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 30)
-                .background {
-                    if let gradientBottom = autoAccentPair.gradientBottom {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: autoAccentPair.deep), Color(hex: gradientBottom)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    } else {
-                        Capsule()
-                            .fill(Color(hex: autoAccentPair.deep))
-                    }
-                }
-                .padding(4)
-                .overlay {
-                    if isAutoSelected {
-                        Capsule().strokeBorder(ringColor, lineWidth: 2)
-                    }
-                }
-                .padding(.horizontal, 3)
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Automatic"))
-        .accessibilityAddTraits(isAutoSelected ? [.isSelected] : [])
-    }
-
-    private func swatchButton(for option: NewDesignAccentOption) -> some View {
-        let isSelected = !isAutoSelected && customHex == nil && option.id == selectedAccentId
-        return Button {
-            commitTask?.cancel()
-            commitTask = nil
-            draftCustomColor = Color(hex: option.deep)
-            onSelectOption(option)
-        } label: {
-            Group {
-                if let gradientBottom = option.gradientBottom {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: option.deep), Color(hex: gradientBottom)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                } else {
-                    Circle()
-                        .fill(Color(hex: option.deep))
-                }
-            }
-            .frame(width: 30, height: 30)
-            .padding(4)
-            .overlay {
-                if isSelected {
-                    Circle().strokeBorder(ringColor, lineWidth: 2)
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(option.name))
-        .accessibilityValue(option.gradientBottom == nil ? Text("") : Text("Gradient"))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-}
-
-private struct NewDesignWallpaperSection: View {
-    let wallpaper: NewDesignWallpaperChoice?
-    let flavour: NewDesignThemeFlavour
-    let accentDeep: UInt32
-    let selectionBorder: Color
-    let switchTint: Color
-    @Binding var photoItem: PhotosPickerItem?
-    let onUpdate: (NewDesignWallpaperChoice) -> Void
-
-    @Environment(AppearanceStore.self) private var appearance
-
-    private var selectedWallpaperId: String? {
-        switch wallpaper {
-        case nil: NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
-        case .plain: NewDesignWallpaperCatalog.noneId
-        case .preset(let id): NewDesignWallpaperCatalog.canonicalId(id)
-        case .photo: nil
-        }
-    }
-
-    private var activePhoto: (file: String, blurred: Bool, dimmed: Bool)? {
-        if case .photo(let file, let blurred, let dimmed) = wallpaper {
-            return (file, blurred, dimmed)
-        }
-        return nil
-    }
-
-    var body: some View {
-        Section {
-            NewDesignWallpaperStrip(
-                selectedId: selectedWallpaperId,
-                selectedPhoto: activePhoto.flatMap { appearance.photo(named: $0.file) },
-                flavour: flavour,
-                accentDeep: accentDeep,
-                selectionBorder: selectionBorder
-            ) { presetId in
-                onUpdate(presetId == NewDesignWallpaperCatalog.noneId ? .plain : .preset(presetId))
-            }
-            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
-
-            PhotosPicker("Choose from Photos", selection: $photoItem, matching: .images)
-                .font(DiguesTypography.listRowTitle)
-                .foregroundStyle(selectionBorder)
-
-            if let activePhoto {
-                Toggle(
-                    "Blur",
-                    isOn: Binding(
-                        get: { activePhoto.blurred },
-                        set: { blurred in
-                            onUpdate(.photo(file: activePhoto.file, blurred: blurred, dimmed: activePhoto.dimmed))
-                        }
-                    )
-                )
-                .font(DiguesTypography.listRowTitle)
-                .tint(switchTint)
-
-                Toggle(
-                    "Dim",
-                    isOn: Binding(
-                        get: { activePhoto.dimmed },
-                        set: { dimmed in
-                            onUpdate(.photo(file: activePhoto.file, blurred: activePhoto.blurred, dimmed: dimmed))
-                        }
-                    )
-                )
-                .font(DiguesTypography.listRowTitle)
-                .tint(switchTint)
-            }
-        } header: {
-            Text("Chat Wallpaper")
-        }
-    }
-}
-
-private struct NewDesignWallpaperStrip: View {
-    let selectedId: String?
-    let selectedPhoto: WallpaperImage?
-    let flavour: NewDesignThemeFlavour
-    let accentDeep: UInt32
-    let selectionBorder: Color
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                if let selectedPhoto {
-                    VStack(spacing: 6) {
-                        Image(uiImage: selectedPhoto)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 64, height: 96)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(selectionBorder, lineWidth: 2.5)
-                            }
-                        Text("Photo")
-                            .font(DiguesTypography.contactSubtitle)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    }
-                }
-
-                ForEach(NewDesignWallpaperCatalog.all) { preset in
-                    let isSelected = selectedId == preset.id
-                    let palette = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour, accentDeep: accentDeep)
-                    Button {
-                        onSelect(preset.id)
-                    } label: {
-                        VStack(spacing: 6) {
-                            ChatWallpaperView(wallpaper: palette)
-                                .frame(width: 64, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(
-                                            isSelected ? selectionBorder : Color.secondary.opacity(0.25),
-                                            lineWidth: isSelected ? 2.5 : 1)
-                                }
-                            Text(preset.name)
-                                .font(DiguesTypography.contactSubtitle)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .frame(width: 64)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(preset.name))
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
     }
 }

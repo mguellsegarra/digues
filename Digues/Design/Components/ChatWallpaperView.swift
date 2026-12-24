@@ -46,7 +46,7 @@ public struct ChatWallpaperView: View {
                             .scaledToFill()
                             .blur(radius: blurred ? 16 : 0, opaque: true)
                     }
-                    .overlay { if dimmed { Color.black.opacity(0.35) } }
+                    .overlay { if dimmed { Color.black.opacity(0.25) } }
                     .clipped()
             case .meshWithPattern:
                 if palette.patternIntensity >= 0 {
@@ -86,74 +86,12 @@ public struct ChatWallpaperView: View {
 
     @ViewBuilder
     private func gradientLayer(palette: DiguesTheme.WallpaperPalette) -> some View {
-        if palette.patternId == NewDesignWallpaperCatalog.grainPatternId {
-            let colors = palette.meshColors.isEmpty ? [palette.baseBackground] : palette.meshColors
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-                .overlay {
-                    Image(uiImage: Self.grainTile)
-                        .resizable(resizingMode: .tile)
-                        .opacity(palette.patternIntensity)
-                }
-        } else if palette.meshColors.count == 2 && palette.patternId.isEmpty {
-            LinearGradient(colors: palette.meshColors, startPoint: .top, endPoint: .bottom)
+        if palette.meshColors.count == 2 && palette.patternId.isEmpty {
+            let points = ColorOrGradientSetting.gradientPoints(angleRadians: palette.gradientAngle, isCircle: false)
+            LinearGradient(colors: palette.meshColors, startPoint: points.start, endPoint: points.end)
         } else {
             meshLayer(colors: palette.meshColors)
         }
-    }
-
-    private static let grainTile: UIImage = makeGrainTile()
-
-    private static func makeGrainTile() -> UIImage {
-        let size = 128
-        let bytesPerPixel = 4
-        let bytesPerRow = size * bytesPerPixel
-        var pixels = [UInt8](repeating: 255, count: size * bytesPerRow)
-
-        // Deterministic SplitMix64 bipolar premultiplied-alpha grain stays visible on Light, Dark, and OLED canvases.
-        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
-        for i in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            z = z ^ (z >> 31)
-            let u = Int(truncatingIfNeeded: z >> 56) & 0xFF
-            if u < 128 {
-                let alpha = UInt8(min(255, (128 - u) * 2))
-                pixels[i] = 0
-                pixels[i + 1] = 0
-                pixels[i + 2] = 0
-                pixels[i + 3] = alpha
-            } else {
-                let alpha = UInt8(min(255, (u - 128) * 2))
-                pixels[i] = alpha
-                pixels[i + 1] = alpha
-                pixels[i + 2] = alpha
-                pixels[i + 3] = alpha
-            }
-        }
-
-        let data = Data(pixels)
-        guard
-            let provider = CGDataProvider(data: data as CFData),
-            let cgImage = CGImage(
-                width: size,
-                height: size,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: bytesPerRow,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
-            )
-        else {
-            return UIImage()
-        }
-        // @1.5x scale keeps tactile mineral grain perceptible on @3x OLEDs without aliasing.
-        return UIImage(cgImage: cgImage, scale: 1.5, orientation: .up)
     }
 
     private func meshLayer(colors: [Color]) -> some View {

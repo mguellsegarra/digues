@@ -1,224 +1,169 @@
+// Adapted from Signal-iOS (AGPL-3.0-only), see NOTICE
 import Foundation
 import SwiftUI
 
-struct NewDesignWallpaperPreset: Identifiable, Sendable {
-    enum Style: String, Hashable, Sendable {
-        case none
-        case grainGradient
-        case smoothGradient
-        case solidTint
-    }
-
+struct NewDesignWallpaperPreset: Identifiable, Hashable, Sendable {
     let id: String
-    let name: LocalizedStringResource
-    let isAdaptive: Bool
-    let style: Style
     let lightColors: [UInt32]
     let darkColors: [UInt32]
-    let defaultAccentId: String?
+    let angleRadians: Double
+    let defaultChatColorId: String
 
     init(
         id: String,
-        name: LocalizedStringResource,
-        isAdaptive: Bool,
-        style: Style,
-        lightColors: [UInt32] = [],
-        darkColors: [UInt32] = [],
-        defaultAccentId: String? = nil
+        lightColor: UInt32,
+        darkColor: UInt32,
+        defaultChatColor: NewDesignPaletteColor
     ) {
         self.id = id
-        self.name = name
-        self.isAdaptive = isAdaptive
-        self.style = style
-        self.lightColors = lightColors
-        self.darkColors = darkColors
-        self.defaultAccentId = defaultAccentId
+        self.lightColors = [lightColor]
+        self.darkColors = [darkColor]
+        self.angleRadians = 0
+        self.defaultChatColorId = defaultChatColor.rawValue
     }
 
-    func colors(isDark: Bool) -> [UInt32] {
-        isDark ? darkColors : lightColors
+    init(
+        id: String,
+        lightColors: [UInt32],
+        darkColors: [UInt32],
+        angleDegrees: Double,
+        defaultChatColor: NewDesignPaletteColor
+    ) {
+        self.id = id
+        self.lightColors = lightColors
+        self.darkColors = darkColors
+        self.angleRadians = ColorOrGradientSetting.parseAngleDegreesFromSpec(angleDegrees)
+        self.defaultChatColorId = defaultChatColor.rawValue
+    }
+
+    var isGradient: Bool { lightColors.count > 1 }
+
+    func colorSetting(useDark: Bool) -> ColorOrGradientSetting {
+        let colors = useDark ? darkColors : lightColors
+        if colors.count >= 2 {
+            return .gradient(color1: colors[0], color2: colors[1], angleRadians: angleRadians)
+        }
+        return .solidColor(colors[0])
     }
 }
 
 enum NewDesignWallpaperCatalog {
-    static let noneId = "none"
-    static let themeGrainId = "theme-grain"
-    static let themeSmoothId = "theme-smooth"
-    static let themeSolidId = "theme-solid"
-    static let grainPatternId = "modern-grain"
     /// 0x1F1F23 at 88% alpha composited over a white photo area.
     nonisolated static let darkPhotoWorstCaseBubbleHex: UInt32 = 0x3A3A3D
 
     static let all: [NewDesignWallpaperPreset] = [
-        .init(id: noneId, name: "None", isAdaptive: true, style: .none),
-        .init(id: themeGrainId, name: "Grain", isAdaptive: true, style: .grainGradient),
-        .init(id: themeSmoothId, name: "Smooth", isAdaptive: true, style: .smoothGradient),
-        .init(id: themeSolidId, name: "Solid", isAdaptive: true, style: .solidTint),
+        // 12 Solid wallpapers
+        .init(id: "blush", lightColor: 0xE26983, darkColor: 0xA7203D, defaultChatColor: .crimson),
+        .init(id: "copper", lightColor: 0xDF9171, darkColor: 0x8E3310, defaultChatColor: .vermilion),
+        .init(id: "zorba", lightColor: 0x9E9887, darkColor: 0x534F41, defaultChatColor: .burlap),
+        .init(id: "envy", lightColor: 0x89AE8F, darkColor: 0x36543B, defaultChatColor: .forest),
+        .init(id: "sky", lightColor: 0x32C7E2, darkColor: 0x045867, defaultChatColor: .teal),
+        .init(id: "wildBlueYonder", lightColor: 0x7C99B6, darkColor: 0x2C4D6D, defaultChatColor: .blue),
+        .init(id: "lavender", lightColor: 0xC988E7, darkColor: 0x6D1D90, defaultChatColor: .violet),
+        .init(id: "shocking", lightColor: 0xE297C3, darkColor: 0x772254, defaultChatColor: .plum),
+        .init(id: "gray", lightColor: 0xA2A2AA, darkColor: 0x4F4F59, defaultChatColor: .steel),
+        .init(id: "eden", lightColor: 0x146148, darkColor: 0x135841, defaultChatColor: .wintergreen),
+        .init(id: "violet", lightColor: 0x403B91, darkColor: 0x3B3786, defaultChatColor: .indigo),
+        .init(id: "eggplant", lightColor: 0x624249, darkColor: 0x583C41, defaultChatColor: .taupe),
+        // 9 Gradient wallpapers
         .init(
-            id: "warm-sand", name: "Sand", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF5ECDC, 0xE6D7BC], darkColors: [0x2B241B, 0x1A1610],
-            defaultAccentId: "gradient-sand"),
+            id: "starshipGradient", lightColors: [0xF3DC47, 0xE44040], darkColors: [0xE6CA0F, 0x971111],
+            angleDegrees: 168, defaultChatColor: .ember),
         .init(
-            id: "ochre-dust", name: "Ochre", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xFBF1D4, 0xEEDBA8], darkColors: [0x362B16, 0x1E180C],
-            defaultAccentId: "amber"),
+            id: "woodsmokeGradient", lightColors: [0x434356, 0xA5A5B6], darkColors: [0x121217, 0x535365],
+            angleDegrees: 180, defaultChatColor: .midnight),
         .init(
-            id: "terracotta-dust", name: "Terracotta", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xFAE8E2, 0xEED0C5], darkColors: [0x38201B, 0x201210],
-            defaultAccentId: "gradient-terracotta"),
+            id: "coralGradient", lightColors: [0xF53844, 0x42378F], darkColors: [0xB6202A, 0x362D76],
+            angleDegrees: 192, defaultChatColor: .infrared),
         .init(
-            id: "rose-dust", name: "Rose", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF9E9EE, 0xEED3DC], darkColors: [0x351E28, 0x1E1117],
-            defaultAccentId: "gradient-rose"),
+            id: "ceruleanGradient", lightColors: [0x0093E9, 0x80D0C7], darkColors: [0x006199, 0x3FAB9F],
+            angleDegrees: 180, defaultChatColor: .lagoon),
         .init(
-            id: "plum-dust", name: "Plum", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF0E8F9, 0xDFD0F0], darkColors: [0x281D36, 0x16101F],
-            defaultAccentId: "gradient-plum"),
+            id: "roseGradient", lightColors: [0xED82E6, 0x3753E6], darkColors: [0xAF0EA4, 0x142790],
+            angleDegrees: 192, defaultChatColor: .fluorescent),
         .init(
-            id: "cobalt-slate", name: "Slate", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE8F0FC, 0xD3E1F8], darkColors: [0x1B2742, 0x0F1729],
-            defaultAccentId: "gradient-slate"),
+            id: "aquamarineGradient", lightColors: [0x65CDAC, 0x0A995A], darkColors: [0x236C54, 0x065632],
+            angleDegrees: 180, defaultChatColor: .basil),
         .init(
-            id: "ocean-mist", name: "Ocean", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE4F3F5, 0xCCE6EA], darkColors: [0x152E35, 0x0C1C21],
-            defaultAccentId: "gradient-ocean"),
+            id: "tropicalGradient", lightColors: [0xD8E1FA, 0xD6A4B5], darkColors: [0x8AA1E0, 0xB65D7B],
+            angleDegrees: 180, defaultChatColor: .sublime),
         .init(
-            id: "sage-dust", name: "Sage", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xE7F3EC, 0xD3E8DC], darkColors: [0x1D2F27, 0x111D18],
-            defaultAccentId: "gradient-sage"),
+            id: "blueGradient", lightColors: [0xD8EBFD, 0x9DCCFB], darkColors: [0xA0C4E9, 0x478ACD],
+            angleDegrees: 180, defaultChatColor: .sea),
         .init(
-            id: "graphite-chrome", name: "Graphite", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF1F2F6, 0xD9DDE6], darkColors: [0x292C34, 0x141519],
-            defaultAccentId: "indigo"),
-        .init(
-            id: "synthwave-dusk", name: "Synthwave", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xECE4FA, 0xD3EDEF], darkColors: [0x2C1B4A, 0x0C2430],
-            defaultAccentId: "gradient-synthwave"),
+            id: "bisqueGradient", lightColors: [0xFFE5C2, 0xFCAC92], darkColors: [0xEAC28A, 0xBB6144],
+            angleDegrees: 192, defaultChatColor: .tangerine),
     ]
 
     private static let byId: [String: NewDesignWallpaperPreset] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
-    nonisolated static func canonicalId(_ id: String) -> String {
-        switch id {
-        case "neon-cyan": "ocean-mist"
-        case "midnight-neon": "plum-dust"
-        default: id
+    nonisolated static func canonicalId(_ id: String) -> String? {
+        if byId[id] != nil { return id }
+        return switch id {
+        case "warm-sand": "zorba"
+        case "ochre-dust": "copper"
+        case "terracotta-dust": "bisqueGradient"
+        case "rose-dust": "blush"
+        case "plum-dust", "midnight-neon": "lavender"
+        case "cobalt-slate": "blueGradient"
+        case "ocean-mist", "neon-cyan": "ceruleanGradient"
+        case "sage-dust": "aquamarineGradient"
+        case "graphite-chrome": "woodsmokeGradient"
+        case "synthwave-dusk": "roseGradient"
+        default: nil
         }
     }
 
     static func preset(id: String) -> NewDesignWallpaperPreset? {
-        byId[canonicalId(id)]
+        guard let resolved = canonicalId(id) else { return nil }
+        return byId[resolved]
     }
 
-    static func defaultAccentId(for choice: NewDesignWallpaperChoice?) -> String? {
-        guard case .preset(let id) = choice else { return nil }
-        return preset(id: id)?.defaultAccentId
+    static func defaultChatColor(for choice: NewDesignWallpaperChoice?) -> ColorOrGradientSetting? {
+        guard case .preset(let id) = choice,
+            let preset = preset(id: id),
+            let color = NewDesignPaletteColor(rawValue: preset.defaultChatColorId)
+        else { return nil }
+        return color.colorSetting
     }
 
-    static func defaultWallpaperId(for flavour: NewDesignThemeFlavour) -> String {
-        flavour.isPureBlack ? noneId : themeGrainId
-    }
-
-    static func palette(
-        forId id: String?,
-        flavour: NewDesignThemeFlavour,
-        accentDeep: UInt32? = nil
-    ) -> DiguesTheme.WallpaperPalette {
-        let resolvedId = canonicalId(id ?? defaultWallpaperId(for: flavour))
-        let chosen = preset(id: resolvedId) ?? byId[themeGrainId]!
-        return palette(for: chosen, flavour: flavour, accentDeep: accentDeep)
+    static func plainPalette(for flavour: NewDesignThemeFlavour) -> DiguesTheme.WallpaperPalette {
+        let color = Color(hex: flavour.palette.canvas)
+        return .init(
+            kind: .solid,
+            baseBackground: color,
+            meshColors: [color],
+            patternIntensity: 0,
+            patternId: "",
+            gradientAngle: 0,
+            hasCustomWallpaper: false)
     }
 
     static func palette(
         for preset: NewDesignWallpaperPreset,
         flavour: NewDesignThemeFlavour,
-        accentDeep: UInt32? = nil
+        dimInDarkMode: Bool
     ) -> DiguesTheme.WallpaperPalette {
-        let p = flavour.palette
-        let effectiveAccent = accentDeep ?? NewDesignThemeCatalog.defaultAccentPair.deep
-        // Soften saturated accents toward the flavour's surface so wallpapers stay calmer than incoming bubbles.
-        let mutedPigment = NewDesignThemeCatalog.mixRGB(
-            effectiveAccent,
-            with: flavour.isDark ? p.surface : p.canvas,
-            amount: flavour.isDark ? 0.58 : 0.45
-        )
-        switch preset.style {
-        case .none:
-            let color = Color(hex: p.canvas)
-            return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
-        case .grainGradient:
-            let colors: [UInt32]
-            let intensity: Double
-            if preset.isAdaptive {
-                let top = NewDesignThemeCatalog.mixRGB(
-                    p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.16 : (flavour.isDark ? 0.24 : 0.14))
-                let bottom =
-                    flavour.isPureBlack
-                    ? p.canvas
-                    : NewDesignThemeCatalog.mixRGB(
-                        p.canvas, with: flavour.isDark ? 0x000000 : p.surface, amount: flavour.isDark ? 0.20 : 0.45)
-                colors = [top, bottom]
-                intensity = flavour.isPureBlack ? 0.05 : (flavour.isDark ? 0.075 : 0.055)
-            } else {
-                colors = preset.colors(isDark: flavour.isDark)
-                intensity = flavour.isDark ? 0.075 : 0.055
-            }
+        let useDark = flavour.isDark && dimInDarkMode
+        let colors = useDark ? preset.darkColors : preset.lightColors
+        if colors.count >= 2 {
             return .init(
                 kind: .gradient,
-                baseBackground: Color(hex: colors.last ?? p.canvas),
+                baseBackground: Color(hex: colors[1]),
                 meshColors: colors.map { Color(hex: $0) },
-                patternIntensity: intensity,
-                patternId: grainPatternId)
-        case .smoothGradient:
-            let deepAnchor =
-                flavour.isPureBlack
-                ? p.canvas
-                : NewDesignThemeCatalog.mixRGB(
-                    p.canvas, with: flavour.isDark ? 0x000000 : p.surface, amount: flavour.isDark ? 0.16 : 0.40)
-            let c0 = NewDesignThemeCatalog.mixRGB(
-                p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.20 : (flavour.isDark ? 0.30 : 0.18))
-            let c1 = deepAnchor
-            let c2 = NewDesignThemeCatalog.mixRGB(
-                p.canvas,
-                with: NewDesignThemeCatalog.mixRGB(p.elevatedSurface, with: mutedPigment, amount: 0.35),
-                amount: flavour.isPureBlack ? 0.22 : (flavour.isDark ? 0.34 : 0.24))
-            let c3 = NewDesignThemeCatalog.mixRGB(
-                deepAnchor, with: mutedPigment, amount: flavour.isPureBlack ? 0.10 : (flavour.isDark ? 0.14 : 0.08))
-            return .init(
-                kind: .gradient, baseBackground: Color(hex: c3),
-                meshColors: [c0, c1, c2, c3].map { Color(hex: $0) }, patternIntensity: 0, patternId: "")
-        case .solidTint:
-            let hex = NewDesignThemeCatalog.mixRGB(
-                p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.16 : (flavour.isDark ? 0.22 : 0.14))
-            let color = Color(hex: hex)
-            return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
+                patternIntensity: 0,
+                patternId: "",
+                gradientAngle: preset.angleRadians,
+                hasCustomWallpaper: true)
         }
-    }
-
-    static func harmonizedIncomingBubble(
-        for wallpaper: DiguesTheme.WallpaperPalette,
-        flavour: NewDesignThemeFlavour
-    ) -> (fill: Color, highlightedFill: Color, stroke: Color?)? {
-        let p = flavour.palette
-        let isPlainCanvas = wallpaper.kind == .solid && wallpaper.baseBackground.rgbHex == p.canvas
-        guard !isPlainCanvas else { return nil }
-        if !flavour.isDark {
-            return (fill: Color(hex: 0xFFFFFF), highlightedFill: Color(hex: 0xF2F2F7), stroke: Color.black.opacity(0.08))
-        }
-        if case .photo = wallpaper.kind {
-            return (
-                fill: Color(hex: 0x1F1F23, alpha: 0.88),
-                highlightedFill: Color(hex: 0x2C2C32, alpha: 0.92),
-                stroke: Color.white.opacity(0.10)
-            )
-        }
-        let topHex = wallpaper.meshColors.first?.rgbHex ?? wallpaper.baseBackground.rgbHex
-        let bottomHex = wallpaper.baseBackground.rgbHex
-        let brightestHex =
-            NewDesignThemeCatalog.relativeLuminance(topHex) >= NewDesignThemeCatalog.relativeLuminance(bottomHex)
-            ? topHex : bottomHex
-        let fillHex = NewDesignThemeCatalog.mixRGB(brightestHex, with: 0xFFFFFF, amount: 0.13)
-        let highlightedHex = NewDesignThemeCatalog.mixRGB(fillHex, with: 0xFFFFFF, amount: 0.10)
-        return (fill: Color(hex: fillHex), highlightedFill: Color(hex: highlightedHex), stroke: Color.white.opacity(0.08))
+        let solid = Color(hex: colors[0])
+        return .init(
+            kind: .solid,
+            baseBackground: solid,
+            meshColors: [solid],
+            patternIntensity: 0,
+            patternId: "",
+            gradientAngle: 0,
+            hasCustomWallpaper: true)
     }
 }

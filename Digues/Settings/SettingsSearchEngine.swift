@@ -577,8 +577,8 @@ nonisolated enum SettingsSearchEngine {
             items.append(
                 SettingsSearchItem(
                     id: "appearance/accent",
-                    title: String(localized: "Accent Color"),
-                    alternate: ["color", "bubble", "theme", "custom"],
+                    title: String(localized: "Chat Color"),
+                    alternate: ["color", "accent", "bubble", "theme", "custom", "gradient"],
                     icon: .appearance,
                     breadcrumbs: [appearanceTitle],
                     action: .appearance
