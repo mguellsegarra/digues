@@ -157,12 +157,7 @@ struct ComposerBar: View {
         if showSend && inlineQuery != nil {
             return Self.sendSlotWidth
         }
-        return ComposerSettings.innerTrailingPadding(
-            showVoiceMessage: !externalTrailingButton && reservesVoiceSlot,
-            showDictation: showDictationButton,
-            showCamera: showCameraButton,
-            showStickers: showEmojiToggle
-        )
+        return externalTrailingButton ? 0 : 40
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
