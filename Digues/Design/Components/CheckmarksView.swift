@@ -105,10 +105,10 @@ private struct ModernSendingCircleView: View {
                 let angle = (timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4) * 360
                 dashedCircle(rotationDegrees: angle)
             }
-            .frame(width: 18, height: 12, alignment: .trailing)
+            .frame(width: 18, height: 12, alignment: .leading)
         } else {
             dashedCircle(rotationDegrees: 0)
-                .frame(width: 18, height: 12, alignment: .trailing)
+                .frame(width: 18, height: 12, alignment: .leading)
         }
     }
 

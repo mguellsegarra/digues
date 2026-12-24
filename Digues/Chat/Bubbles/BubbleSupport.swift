@@ -4,13 +4,14 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// Reactions outside a bubble: overlapping 7pt onto the bottom inner corner with 4pt bottom breathing room.
+/// Reactions outside a bubble: overlapping 5pt onto the bottom inner corner with 4pt bottom breathing room.
 /// Subviews: the bubble, then the chips.
 struct OutsideReactionsLayout: Layout {
     var isOutgoing = false
-    static let modernTopOverlap: CGFloat = -7
+    static let modernTopOverlap: CGFloat = -5
     static let modernBottomGap: CGFloat = 4
     static let modernEdgeInset: CGFloat = 8
+    static let modernChipSpacing: CGFloat = 2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let bubble = subviews[0].sizeThatFits(proposal)
@@ -19,6 +20,14 @@ struct OutsideReactionsLayout: Layout {
         let rows = Self.pack(subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }, width: packWidth).height
         let totalHeight = max(bubble.height, bubble.height + Self.modernTopOverlap + rows) + Self.modernBottomGap
         return CGSize(width: bubble.width, height: totalHeight)
+    }
+
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
+        guard guide == .bottom, subviews.count > 1 else { return nil }
+        let bubble = subviews[0].sizeThatFits(proposal)
+        return bounds.minY + bubble.height
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -41,16 +50,16 @@ struct OutsideReactionsLayout: Layout {
         }
     }
 
-    /// Row positions from the leading edge of a span `width` wide, 6pt apart, and the rows' total height.
+    /// Row positions from the leading edge of a span `width` wide, 2pt apart, and the rows' total height.
     static func pack(_ sizes: [CGSize], width: CGFloat) -> (positions: [CGPoint], height: CGFloat) {
         var positions: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
         for size in sizes {
             if x > 0, x + size.width > width {
                 x = 0
-                y += rowHeight + ReactionFooterPacking.spacing
+                y += rowHeight + Self.modernChipSpacing
             }
             positions.append(CGPoint(x: x, y: y))
-            x += size.width + ReactionFooterPacking.spacing
+            x += size.width + Self.modernChipSpacing
             rowHeight = size.height
         }
         return (positions, sizes.isEmpty ? 0 : y + rowHeight)
@@ -179,9 +188,19 @@ private struct FillsColumnKey: LayoutValueKey {
     static let defaultValue = false
 }
 
+private struct StretchesColumnKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
 extension View {
     /// Inside `BubbleColumnLayout`: counts with its natural width, then stretches to the column (a reply block).
     func fillsBubbleColumn(_ fills: Bool = true) -> some View { layoutValue(key: FillsColumnKey.self, value: fills) }
+
+    /// Inside `BubbleColumnLayout`: measured at the constrained width so wrapped text hugs its real lines,
+    /// then placed at the full column width so inline timestamps right-align under wider headers.
+    func stretchesBubbleColumn(_ stretches: Bool = true) -> some View {
+        layoutValue(key: StretchesColumnKey.self, value: stretches)
+    }
 }
 
 /// Leading-aligned VStack whose width comes from its content; `fillsBubbleColumn` children then take that width
@@ -199,7 +218,7 @@ struct BubbleColumnLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for subview in subviews {
-            let fills = subview[FillsColumnKey.self]
+            let fills = subview[FillsColumnKey.self] || subview[StretchesColumnKey.self]
             let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
             subview.place(
                 at: CGPoint(x: bounds.minX, y: y),

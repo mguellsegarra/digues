@@ -143,6 +143,9 @@ struct ComposerBar: View {
     private var showDictationButton: Bool {
         TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil && typedSend
     }
+    private var showEmojiToggle: Bool {
+        !typedSend || panelShown
+    }
     private var showCameraButton: Bool {
         onCamera != nil && !showSend && !panelActive
     }
@@ -232,7 +235,7 @@ struct ComposerBar: View {
                         field
                         Group {
                             if showDictationButton { dictationToggle }
-                            emojiToggle
+                            if showEmojiToggle { emojiToggle }
                             if showCameraButton { cameraButton }
                         }
                         .padding(.bottom, rowLift)
@@ -736,7 +739,7 @@ struct ComposerBar: View {
     static let sendSlotWidth: CGFloat = 46
     /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
     private var trailingButtonsWidth: CGFloat {
-        let inlineWidth: CGFloat = 36 + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)
+        let inlineWidth: CGFloat = (showEmojiToggle ? 36 : 0) + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)
         return inlineWidth + innerTrailingPadding
     }
 

@@ -102,17 +102,17 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             .init(
                 canvas: 0xFFFFFF, surface: 0xF2F2F7, elevatedSurface: 0xE5E5EA,
                 primaryText: 0x111111, secondaryText: 0x595960, tertiaryText: 0x76767D,
-                incomingBubble: 0xF2F2F7, border: 0xDCDCE2)
+                incomingBubble: 0xE9E9EE, border: 0xDCDCE2)
         case .dark:
             .init(
                 canvas: 0x141414, surface: 0x1E1E1E, elevatedSurface: 0x282828,
                 primaryText: 0xF5F5F5, secondaryText: 0xA3A3A8, tertiaryText: 0x7A7A80,
-                incomingBubble: 0x1E1E1E, border: 0x2E2E30)
+                incomingBubble: 0x2C2C2E, border: 0x2E2E30)
         case .pureBlack:
             .init(
                 canvas: 0x000000, surface: 0x121212, elevatedSurface: 0x1E1E1E,
                 primaryText: 0xF5F5F5, secondaryText: 0xA1A1A6, tertiaryText: 0x76767B,
-                incomingBubble: 0x1E1E1E, border: 0x262628)
+                incomingBubble: 0x2C2C2E, border: 0x262628)
         }
     }
 

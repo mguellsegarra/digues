@@ -33,9 +33,9 @@ struct FileBubbleRow<Meta: View>: View {
                 meta
             }
         }
-        // The control and date sit 3pt towards the trailing edge within the file insets.
+        // Align the trailing timestamp 11pt from the bubble edge.
         .padding(.leading, 3)
-        .padding(.trailing, -3)
+        .padding(.trailing, -1)
         .contentShape(Rectangle())
         .onTapGesture { needsDownload ? actions.download(message) : actions.openFile(message) }
         .accessibilityElement(children: .combine)
@@ -64,7 +64,7 @@ struct FileBubbleRow<Meta: View>: View {
                     // Music plays inline (.play icon); other files get the document glyph.
                     Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(glyph).offset(x: 1.5)
                 } else {
-                    Image(systemName: "doc.fill").resizable().frame(width: 18, height: 18).foregroundStyle(glyph)
+                    Image(systemName: "doc.fill").resizable().scaledToFit().frame(width: 16, height: 20).foregroundStyle(glyph)
                 }
             }
             .accessibilityHidden(true)

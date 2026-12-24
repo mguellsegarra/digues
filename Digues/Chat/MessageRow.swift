@@ -248,6 +248,7 @@ struct MessageRow: View {
                 .background(HistoryAvatarMarker())
                 .opacity(entrance?.avatarHidden == true ? 0 : 1)
                 .padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
+                .padding(.trailing, DiguesMetrics.Bubble.groupAvatarTrailingGap)
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
             }
@@ -263,8 +264,11 @@ struct MessageRow: View {
             }
             .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
             if isFailed {
-                // 24pt column, the 22pt marker 2pt off the bubble edge.
-                failedMarker.padding(.leading, 2)
+                // 29pt column: 6pt gap, 22pt marker, 1pt trailing breathing room.
+                failedMarker
+                    .padding(.leading, 6)
+                    .padding(.trailing, 1)
+                    .padding(.bottom, 7)
             }
             if !message.isOutgoing { Spacer(minLength: 0) }
         }
@@ -472,7 +476,8 @@ struct MessageRow: View {
                         bodyAndFooter(text: nil)
                     }
                 } else {
-                    bodyAndFooter(text: bodyText, fillsWidth: hasHeader)
+                    bodyAndFooter(text: bodyText, fillsWidth: false)
+                        .stretchesBubbleColumn(hasHeader)
                 }
             }
             .background(BubbleBackground(direction: direction, position: effectivePosition))
@@ -510,7 +515,7 @@ struct MessageRow: View {
             if showsName {
                 Text(senderName)
                     .font(DiguesTypography.bubbleGroupAuthor)
-                    .foregroundStyle(theme.bubbles.groupAuthorColor(for: message.sender.id))
+                    .foregroundStyle(senderNameColor)
                     .lineLimit(1)
                     // A name widens the bubble to its width + 8 + the side insets.
                     .padding(.trailing, 8)
@@ -632,7 +637,7 @@ struct MessageRow: View {
     private func mediaClip(hidesBackground: Bool, showsFooter: Bool) -> MediaClipShape {
         let r = BubbleCornerRadii.resolve(
             direction: direction, position: mediaPosition, mainRadius: cornerRadius, auxiliaryRadius: auxiliaryRadius)
-        func corner(_ radius: CGFloat) -> CGFloat { hidesBackground ? radius : radius - 1 }
+        func corner(_ radius: CGFloat) -> CGFloat { radius }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
         let bottomOpen = !showsFooter
         let radii = RectangleCornerRadii(
@@ -647,6 +652,15 @@ struct MessageRow: View {
     }
 
     private var mediaPosition: BubbleMergePosition { effectivePosition }
+
+    private var senderNameColor: Color {
+        if let hex = UInt32(message.sender.color.trimmingCharacters(in: CharacterSet(charactersIn: "# ")), radix: 16) {
+            let clamped = NewDesignThemeCatalog.ensureMinimumContrast(
+                hex, against: [theme.bubbles.incomingFill.rgbHex], minRatio: 4.5, isDark: theme.isDark)
+            return Color(hex: clamped)
+        }
+        return theme.bubbles.groupAuthorColor(for: message.sender.id)
+    }
 }
 
 private struct BubbleMetrics {
@@ -669,19 +683,19 @@ private struct BubbleMetrics {
     var textSideInset: CGFloat { 12 }
 
     func maxBubbleWidth(reservesAvatarColumn: Bool, isFailed: Bool, hasOriginal: Bool) -> CGFloat {
-        let baseMax = floor(containerWidth * (regularWidth ? 0.65 : 0.78))
+        let baseMax = floor(containerWidth * (regularWidth ? 0.65 : 0.81))
         return max(
             DiguesMetrics.Bubble.minWidth,
             baseMax
                 - (reservesAvatarColumn ? DiguesMetrics.Bubble.groupAvatarColumnWidth : 0)
-                - (isFailed ? 24 : 0)
+                - (isFailed ? 29 : 0)
                 - (hasOriginal ? 30 : 0)
         )
     }
 
     func textContentInsets(for direction: BubbleDirection) -> EdgeInsets {
         EdgeInsets(
-            top: 7,
+            top: 9,
             leading: 12 + (direction == .incoming ? tailGutter : 0),
             bottom: 7,
             trailing: 12 + (direction == .outgoing ? tailGutter : 0)
@@ -690,7 +704,7 @@ private struct BubbleMetrics {
 
     func headerTop(showsNameOrForward: Bool) -> CGFloat { 7 }
 
-    var timestampInlineGap: CGFloat { 6 }
+    var timestampInlineGap: CGFloat { 9 }
 }
 
 private struct OwnedReaction: Identifiable {

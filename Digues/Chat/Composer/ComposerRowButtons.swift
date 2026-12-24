@@ -368,6 +368,7 @@ struct ComposerAttachButton: UIViewRepresentable {
         let enabled = enabled && context.environment.isEnabled
         box.control.isEnabled = enabled
         box.isUserInteractionEnabled = enabled
+        box.paperclip.alpha = enabled ? 1 : 0.5
         box.control.accessibilityLabel = String(localized: "Attach")
         box.control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
         let activeDiscard = reduceMotion ? nil : discardedAt

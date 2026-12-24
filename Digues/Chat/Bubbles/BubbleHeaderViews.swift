@@ -172,10 +172,7 @@ struct ReactionChip: View {
         .background {
             Capsule()
                 .fill(cutoutColor)
-                .overlay(Capsule().fill(pillFill))
-        }
-        .overlay {
-            Capsule().strokeBorder(cutoutColor, lineWidth: 1)
+                .overlay(Capsule().inset(by: 1).fill(pillFill))
         }
     }
 

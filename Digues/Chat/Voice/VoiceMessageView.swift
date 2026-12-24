@@ -87,8 +87,8 @@ struct VoiceMessageView: View {
                     isSaved: actions.saveLink(message)?.savedMessageId != nil
                 )
                 .fixedSize()
-                // Like files, the date ends 3pt past the row.
-                .offset(x: 3, y: 11)
+                // Align the trailing timestamp 11pt from the bubble edge.
+                .offset(x: 1, y: 9)
                 .padding(.top, -10)
             }
         }

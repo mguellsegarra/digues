@@ -48,8 +48,8 @@ struct HistoryRowSizingTests {
         try #require(fills.count == 3)
         // IndexPath(item: 0) is the newest message (standalone, fills[2]): 6pt top + 6pt bottom + 1pt stroke inset each side.
         #expect(abs(firstSize.height - (fills[2].height + 2 + 12)) < 0.01, "firstSize \(firstSize), standalone fill \(fills[2])")
-        #expect(abs(fills[0].height - (35 + pixel)) <= pixel + 0.01)
-        #expect(abs(fills[1].height - (58 + pixel)) <= pixel + 0.01)
+        #expect(abs(fills[0].height - (37 + pixel)) <= pixel + 0.01)
+        #expect(abs(fills[1].height - (60 + pixel)) <= pixel + 0.01)
         #expect(abs(fills[1].minY - fills[0].maxY - 2) <= pixel + 0.01, "Cluster frames \(fills), display pixel \(pixel)")
         #expect(
             abs(fills[2].minY - fills[1].maxY - (6 + 2 + 6)) <= pixel + 0.01,
@@ -101,7 +101,7 @@ struct HistoryRowSizingTests {
             cell.layoutIfNeeded()
             let frame = try #require(cell.bubbleFrame)
             let gap: CGFloat = 6
-            let expectedBottom = hasReactions ? gap + 21 : gap
+            let expectedBottom = hasReactions ? gap + 23 : gap
             #expect(abs(frame.minY - gap) <= 1, "row \(index), bubble \(frame), cell \(cell.contentView.bounds)")
             #expect(
                 abs(cell.bounds.height - frame.maxY - expectedBottom) <= 1, "row \(index), bubble \(frame), cell \(cell.bounds)")

@@ -19,7 +19,7 @@ struct ComposerAccessory: View {
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Text(isEdit ? "Edit Message" : "Reply to \(name)")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(DiguesTypography.replyAuthor)
                     .foregroundStyle(theme.accent)
                     .background(SendSourceMarker(kind: .replyTitle))
                     .padding(.bottom, 1)
@@ -29,7 +29,7 @@ struct ComposerAccessory: View {
                             ?? message.kindName ?? String(localized: "Message"))
                         : MessageMarkup.preview(message.text)
                 )
-                .font(.system(size: 14))
+                .font(DiguesTypography.replySnippet)
                 .foregroundStyle(theme.composer.inputText)
                 .background(SendSourceMarker(kind: .replyText))
             }
@@ -39,7 +39,7 @@ struct ComposerAccessory: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
                 Image(systemName: "xmark").resizable().scaledToFit().frame(width: 12, height: 12)
-                    .foregroundStyle(theme.composer.inputText.opacity(0.5))
+                    .foregroundStyle(theme.composer.inputText.opacity(0.7))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -74,11 +74,11 @@ struct ComposerLinkPreview: View {
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Text(preview?.site ?? url.host() ?? url.absoluteString)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(DiguesTypography.replyAuthor)
                     .foregroundStyle(theme.accent)
                     .padding(.bottom, 1)
                 Text(detail)
-                    .font(.system(size: 14))
+                    .font(DiguesTypography.replySnippet)
                     .foregroundStyle(theme.composer.inputText)
             }
             .lineLimit(1)
@@ -94,7 +94,7 @@ struct ComposerLinkPreview: View {
             }
             Button(action: close) {
                 Image(systemName: "xmark").resizable().scaledToFit().frame(width: 12, height: 12)
-                    .foregroundStyle(theme.composer.inputText.opacity(0.5))
+                    .foregroundStyle(theme.composer.inputText.opacity(0.7))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

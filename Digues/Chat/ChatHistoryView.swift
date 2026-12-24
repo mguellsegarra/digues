@@ -2161,7 +2161,7 @@ struct HistoryRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background {
-                BubbleShape(direction: message.outgoing ? .outgoing : .incoming)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(message.outgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill)
             }
             .frame(maxWidth: width * 0.78, alignment: message.outgoing ? .trailing : .leading)

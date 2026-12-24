@@ -251,7 +251,7 @@ public enum DiguesTypography {
         DiguesFont(size: bubbleTimestampSize(base: base))
     }
 
-    static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 11 / 17).rounded() }
+    static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 12 / 17).rounded() }
 
     public static let datePill: Font = .system(size: 13, weight: .medium)
     public static let servicePill = DiguesFont(size: 13)
