@@ -372,6 +372,7 @@ public enum DiguesTypography {
     public static let listSectionHeader = DiguesFont(size: 13)
     public static let listSectionHeaderBold = DiguesFont(size: 13, weight: .semibold)
     public static let listSectionFooter = DiguesFont(size: 14)
+    public static let themePillLabel = DiguesFont(size: 15, weight: .medium)
     public static let contactName = DiguesFont(size: 17, weight: .medium)
     public static let contactSubtitle = DiguesFont(size: 13)
     public static let peerInfoName = DiguesFont(size: 28, weight: .medium)

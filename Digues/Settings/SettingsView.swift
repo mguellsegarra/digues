@@ -638,8 +638,10 @@ struct SettingsView: View {
             router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
         case .appearance:
             router?.push(appearanceDestination)
+        case .accentColor:
+            router?.push(AccentColorPickerView(author: profile.name))
         case .chatWallpaper:
-            router?.push(appearanceDestination)
+            router?.push(WallpaperPickerView(author: profile.name))
         case .textSize:
             router?.push(MessageAppearanceEditor())
         case .stickers:

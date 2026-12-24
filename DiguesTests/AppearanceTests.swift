@@ -10,7 +10,6 @@ struct AppearanceTests {
     @Test func settingsSurviveAnEncodeDecodeRoundTrip() throws {
         let settings = AppearanceSettings(
             mode: .dark,
-            pureBlack: true,
             accentId: "gradient-plum",
             customAccentHex: nil,
             wallpaper: .preset("plum-dust"),
@@ -46,13 +45,9 @@ struct AppearanceTests {
         #expect(settings.resolvedFlavour(systemIsDark: false) == .light)
         #expect(settings.resolvedFlavour(systemIsDark: true) == .dark)
 
-        settings.pureBlack = true
-        #expect(settings.resolvedFlavour(systemIsDark: false) == .light)
-        #expect(settings.resolvedFlavour(systemIsDark: true) == .pureBlack)
-
         settings.mode = .dark
         #expect(settings.colorScheme == .dark)
-        #expect(settings.resolvedFlavour(systemIsDark: false) == .pureBlack)
+        #expect(settings.resolvedFlavour(systemIsDark: false) == .dark)
 
         settings.mode = .light
         #expect(settings.colorScheme == .light)
@@ -112,7 +107,6 @@ struct AppearanceTests {
                 .utf8)
         let migratedDefault = try JSONDecoder().decode(AppearanceSettings.self, from: defaultClassic)
         #expect(migratedDefault.mode == .system)
-        #expect(!migratedDefault.pureBlack)
         #expect(migratedDefault.accentId == nil)
         #expect(migratedDefault.wallpaper == nil)
         #expect(migratedDefault.resolvedAccentPair() == NewDesignThemeCatalog.defaultAccentPair)
@@ -207,7 +201,6 @@ struct AppearanceTests {
             """.utf8)
         let decodedCorrupt = try JSONDecoder().decode(AppearanceSettings.self, from: corruptClean)
         #expect(decodedCorrupt.mode == .system)
-        #expect(!decodedCorrupt.pureBlack)
         #expect(decodedCorrupt.accentId == nil)
         #expect(decodedCorrupt.wallpaper == .plain)
         #expect(decodedCorrupt.chatStyles.isEmpty)
@@ -241,7 +234,7 @@ struct AppearanceTests {
         defaults.set(json, forKey: AppearanceStore.defaultsKey)
         let store = AppearanceStore(defaults: defaults, photoDirectory: photos)
         await store.prepareWallpapers()
-        store.update { $0.pureBlack = true }
+        store.update { $0.mode = .dark }
         #expect(FileManager.default.fileExists(atPath: photos.appending(path: "legacy-bg.jpg").path()))
         #expect(store.photo(named: "legacy-bg.jpg") != nil)
     }

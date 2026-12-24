@@ -89,12 +89,10 @@ struct NewDesignPalette: Equatable, Hashable, Sendable {
 enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
     case light
     case dark
-    case pureBlack
 
     var id: Self { self }
 
-    var isDark: Bool { self != .light }
-    var isPureBlack: Bool { self == .pureBlack }
+    var isDark: Bool { self == .dark }
 
     var palette: NewDesignPalette {
         switch self {
@@ -108,11 +106,6 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 canvas: 0x141414, surface: 0x1E1E1E, elevatedSurface: 0x282828,
                 primaryText: 0xF5F5F5, secondaryText: 0xA3A3A8, tertiaryText: 0x7A7A80,
                 incomingBubble: 0x2C2C2E, border: 0x2E2E30)
-        case .pureBlack:
-            .init(
-                canvas: 0x000000, surface: 0x121212, elevatedSurface: 0x1E1E1E,
-                primaryText: 0xF5F5F5, secondaryText: 0xA1A1A6, tertiaryText: 0x76767B,
-                incomingBubble: 0x2C2C2E, border: 0x262628)
         }
     }
 
@@ -143,7 +136,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
         let harmonized = NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: resolvedWallpaper, flavour: self)
         let incomingFill = harmonized?.fill ?? Color(hex: p.incomingBubble)
         let incomingHighlightedFill = harmonized?.highlightedFill ?? Color(hex: p.elevatedSurface)
-        let incomingStroke = harmonized?.stroke ?? (isPureBlack ? Color(hex: p.border) : nil)
+        let incomingStroke = harmonized?.stroke
         let incomingBgHex = incomingFill.rgbHex
         // A dark-mode photo bubble uses 0x1F1F23 at 88% alpha, which composites to ~0x3A3A3D over white photo areas.
         var incomingTextBackgrounds = [incomingBgHex]
@@ -306,10 +299,9 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
     /// Neutral Digues chrome tinted solely with the user's accent pair so chat wallpapers stay scoped to conversations.
     static func appChromeTheme(
         isDark: Bool,
-        pureBlack: Bool,
         accentPair: NewDesignAccentPair
     ) -> DiguesTheme {
-        let baseFlavour: NewDesignThemeFlavour = isDark ? (pureBlack ? .pureBlack : .dark) : .light
+        let baseFlavour: NewDesignThemeFlavour = isDark ? .dark : .light
         let plainWallpaper = NewDesignWallpaperCatalog.palette(
             forId: NewDesignWallpaperCatalog.noneId, flavour: baseFlavour, accentDeep: accentPair.deep)
         return baseFlavour.theme(accentPair: accentPair, wallpaper: plainWallpaper)
@@ -329,15 +321,20 @@ enum NewDesignThemeCatalog {
     ]
 
     nonisolated static let gradientAccents: [NewDesignAccentOption] = [
-        .init(id: "gradient-slate", deep: 0x2760D4, bright: 0x7BA5F9, gradientBottom: 0x0552F0, name: "Slate"),
         .init(id: "gradient-plum", deep: 0x9932C8, bright: 0xD485F9, gradientBottom: 0x5F57C9, name: "Plum"),
-        .init(id: "gradient-rose", deep: 0xCA163D, bright: 0xF0859C, gradientBottom: 0xAA377A, name: "Rose"),
-        .init(id: "gradient-terracotta", deep: 0xB93B09, bright: 0xF08B63, gradientBottom: 0xAA2244, name: "Terracotta"),
+        .init(id: "gradient-slate", deep: 0x2760D4, bright: 0x7BA5F9, gradientBottom: 0x0552F0, name: "Slate"),
         .init(id: "gradient-ocean", deep: 0x067185, bright: 0x3AB4C9, gradientBottom: 0x326AA1, name: "Ocean"),
         .init(id: "gradient-sage", deep: 0x197456, bright: 0x4CB894, gradientBottom: 0x397342, name: "Sage"),
+        .init(id: "gradient-graphite", deep: 0x5A6478, bright: 0xA9B4C8, gradientBottom: 0x4A5162, name: "Graphite"),
         .init(id: "gradient-synthwave", deep: 0xA42BC2, bright: 0xE07FF7, gradientBottom: 0x067185, name: "Synthwave"),
-        .init(id: "gradient-sand", deep: 0x875B64, bright: 0xC999A2, gradientBottom: 0x6C6756, name: "Sand"),
+        .init(id: "gradient-rose", deep: 0xCA163D, bright: 0xF0859C, gradientBottom: 0xAA377A, name: "Rose"),
+        .init(id: "gradient-terracotta", deep: 0xB93B09, bright: 0xF08B63, gradientBottom: 0xAA2244, name: "Terracotta"),
     ]
+
+    /// Paired gradient for the Sand theme (not shown in the 8-swatch row, still resolved by theme and migration lookups).
+    nonisolated static let sandGradientAccent = NewDesignAccentOption(
+        id: "gradient-sand", deep: 0x875B64, bright: 0xC999A2, gradientBottom: 0x6C6756, name: "Sand"
+    )
 
     nonisolated static let accents: [NewDesignAccentOption] = solidAccents + gradientAccents
 
@@ -347,6 +344,7 @@ enum NewDesignThemeCatalog {
 
     nonisolated static func accentOption(id: String?) -> NewDesignAccentOption? {
         guard let id else { return nil }
+        if id == sandGradientAccent.id { return sandGradientAccent }
         return accents.first { $0.id == id }
     }
 
@@ -371,7 +369,7 @@ enum NewDesignThemeCatalog {
     }
 
     nonisolated static func migratedAccentId(fromLegacyId id: String) -> String? {
-        if accents.contains(where: { $0.id == id }) {
+        if id == sandGradientAccent.id || accents.contains(where: { $0.id == id }) {
             return id
         }
         return switch id {
@@ -477,6 +475,27 @@ enum NewDesignThemeCatalog {
             }
         }
         return target
+    }
+
+    /// Keeps a gradient stop untouched when it already clears both white-text (5.6:1) and black-surface (1.8:1) floors.
+    nonisolated static func safeBubbleStop(_ rgb: UInt32) -> UInt32 {
+        if wcagContrastRatio(0xFFFFFF, rgb) >= 5.6 && wcagContrastRatio(rgb, 0x000000) >= 1.8 {
+            return rgb
+        }
+        return derivedAccentPair(from: rgb).deep
+    }
+
+    /// Derives a contrast-safe solid or two-stop gradient accent pair from arbitrary `0xRRGGBB` values.
+    nonisolated static func derivedAccentPair(from topRGB: UInt32, gradientBottom bottomRGB: UInt32?) -> NewDesignAccentPair {
+        guard let bottomRGB else {
+            return derivedAccentPair(from: topRGB)
+        }
+        let topPair = derivedAccentPair(from: topRGB)
+        return NewDesignAccentPair(
+            deep: safeBubbleStop(topRGB),
+            bright: topPair.bright,
+            gradientBottom: safeBubbleStop(bottomRGB)
+        )
     }
 
     /// Derives a guaranteed white-text-safe `deep` fill (`>= 5.6:1`) and dark-mode-safe `bright` accent

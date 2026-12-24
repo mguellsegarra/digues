@@ -163,6 +163,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case storageUsage
     case chatFolders
     case appearance
+    case accentColor
     case chatWallpaper
     case textSize
     case stickers
@@ -547,7 +548,7 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "appearance",
                 title: appearanceTitle,
-                alternate: ["colors", "dark mode", "light mode", "style", "pure black", "oled"],
+                alternate: ["colors", "dark mode", "light mode", "style", "themes"],
                 icon: .appearance,
                 action: .appearance
             )
@@ -559,14 +560,14 @@ nonisolated enum SettingsSearchEngine {
                 alternate: ["color", "accent", "bubble", "theme", "custom", "gradient"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
-                action: .appearance
+                action: .accentColor
             )
         )
         items.append(
             SettingsSearchItem(
                 id: "appearance/wallpaper",
                 title: String(localized: "Chat Wallpaper"),
-                alternate: ["background", "pattern", "photo"],
+                alternate: ["background", "pattern", "photo", "pure black", "oled"],
                 icon: .appearance,
                 breadcrumbs: [appearanceTitle],
                 action: .chatWallpaper

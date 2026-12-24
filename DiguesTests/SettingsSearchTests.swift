@@ -102,7 +102,7 @@ struct SettingsSearchTests {
         #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
         #expect(SettingsSearchEngine.search(items: items, query: "accent").first?.id == "appearance/accent")
         #expect(!items.contains { $0.id == "settings/new-design" })
-        #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance")
-        #expect(SettingsSearchEngine.search(items: items, query: "oled").first?.id == "appearance")
+        #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance/wallpaper")
+        #expect(SettingsSearchEngine.search(items: items, query: "oled").first?.id == "appearance/wallpaper")
     }
 }

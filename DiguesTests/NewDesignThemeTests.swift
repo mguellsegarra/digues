@@ -7,7 +7,7 @@ import UIKit
 
 struct NewDesignThemeTests {
     @Test func catalogContainsEightSolidsEightGradientsAndFourteenWallpapersWithDiguesMagentaDefault() {
-        #expect(NewDesignThemeFlavour.allCases == [.light, .dark, .pureBlack])
+        #expect(NewDesignThemeFlavour.allCases == [.light, .dark])
         #expect(NewDesignThemeCatalog.solidAccents.count == 8)
         #expect(NewDesignThemeCatalog.gradientAccents.count == 8)
         #expect(NewDesignThemeCatalog.accents.count == 16)
@@ -83,6 +83,90 @@ struct NewDesignThemeTests {
                 == NewDesignThemeCatalog.accentOption(id: "rose")!.pair)
     }
 
+    @Test func selectingThemeSetsBothAndSelectingWallpaperOnlyKeepsAccent() {
+        let teal = NewDesignThemeCatalog.accentOption(id: "teal")!
+        let magenta = NewDesignThemeCatalog.defaultAccentOption
+        var settings = AppearanceSettings()
+        #expect(settings.effectiveAccentId == "magenta")
+        #expect(settings.selectedThemeId == AppearanceSettings.defaultThemeId)
+
+        // Theme order places Plum..Synthwave before Rose, Terracotta, Sand, Ochre.
+        #expect(
+            NewDesignWallpaperCatalog.themes.map(\.id) == [
+                "plum-dust", "cobalt-slate", "ocean-mist", "sage-dust", "graphite-chrome",
+                "synthwave-dusk", "rose-dust", "terracotta-dust", "warm-sand", "ochre-dust",
+            ])
+
+        // Picking a theme sets both wallpaper and paired accent; pill selection follows the active accent.
+        settings.selectAccent(teal)
+        #expect(settings.selectedThemeId == nil)
+        settings.selectTheme("ocean-mist")
+        #expect(settings.accentId == nil)
+        #expect(settings.customAccentHex == nil)
+        #expect(settings.effectiveAccentId == "gradient-ocean")
+        #expect(settings.selectedThemeId == "ocean-mist")
+
+        // Picking a wallpaper in the wallpaper picker preserves the current accent (so Ocean pill stays ringed).
+        settings.selectWallpaperOnly(.preset(NewDesignWallpaperCatalog.themeSmoothId))
+        #expect(settings.accentId == "gradient-ocean")
+        #expect(settings.selectedThemeId == "ocean-mist")
+
+        // Picking a theme background in the wallpaper picker when on Default keeps Magenta (Default pill stays ringed).
+        settings.selectTheme(nil)
+        #expect(settings.selectedThemeId == AppearanceSettings.defaultThemeId)
+        settings.selectWallpaperOnly(.preset("ocean-mist"))
+        #expect(settings.accentId == magenta.id)
+        #expect(settings.selectedThemeId == AppearanceSettings.defaultThemeId)
+
+        // Dark mode None wallpaper is pure black (#000000) and keeps standard dark incoming bubbles.
+        let darkNone = NewDesignWallpaperCatalog.palette(forId: NewDesignWallpaperCatalog.noneId, flavour: .dark)
+        #expect(darkNone.baseBackground.rgbHex == 0x000000)
+        #expect(NewDesignWallpaperCatalog.harmonizedIncomingBubble(for: darkNone, flavour: .dark) == nil)
+
+        // Per-chat theme matching and wallpaper-only selection.
+        var chatStyle = NewDesignChatStyle()
+        chatStyle.selectTheme("synthwave-dusk")
+        #expect(settings.selectedChatThemeId(for: chatStyle) == "synthwave-dusk")
+        chatStyle.selectWallpaperOnly(.plain, fallbackAccentId: "magenta", fallbackCustomHex: nil)
+        #expect(chatStyle.accentId == "gradient-synthwave")
+        #expect(settings.selectedChatThemeId(for: chatStyle) == "synthwave-dusk")
+    }
+
+    @Test func customGradientRoundTripsMeetsContrastAndClearsOnSolidOrPreset() throws {
+        var settings = AppearanceSettings()
+        settings.selectCustomAccent(0xFFFF00, gradientBottom: 0x0000FF)
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(AppearanceSettings.self, from: data)
+        #expect(decoded.customAccentHex == 0xFFFF00)
+        #expect(decoded.customAccentGradientBottomHex == 0x0000FF)
+
+        // Extreme stops (yellow, white, black, pure blue) always clear WCAG white-text contrast.
+        for (top, bottom) in [(0xFFFF00 as UInt32, 0x0000FF as UInt32), (0xFFFFFF, 0x000000)] {
+            let pair = NewDesignThemeCatalog.derivedAccentPair(from: top, gradientBottom: bottom)
+            #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, pair.deep) >= 5.6)
+            #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, pair.gradientBottom!) >= 5.6)
+        }
+
+        // Chat inherits both stops when picking a preset wallpaper.
+        var chatStyle = NewDesignChatStyle()
+        chatStyle.selectWallpaperOnly(
+            .preset("ocean-mist"),
+            fallbackAccentId: nil,
+            fallbackCustomHex: settings.customAccentHex,
+            fallbackCustomBottomHex: settings.customAccentGradientBottomHex
+        )
+        #expect(chatStyle.customAccentHex == 0xFFFF00)
+        #expect(chatStyle.customAccentGradientBottomHex == 0x0000FF)
+
+        // Switching to a custom solid or built-in preset clears the bottom stop.
+        settings.selectCustomAccent(0x2459D6, gradientBottom: nil)
+        #expect(settings.customAccentGradientBottomHex == nil)
+        settings.selectCustomAccent(0x2459D6, gradientBottom: 0x9932C8)
+        settings.selectAccent(NewDesignThemeCatalog.accentOption(id: "teal")!)
+        #expect(settings.customAccentHex == nil)
+        #expect(settings.customAccentGradientBottomHex == nil)
+    }
+
     @Test func verticalViewportGradientPointsMapBubblesCleanlyAcrossScreen() {
         let topBubble = ViewportGradientUIView.gradientPoints(localTopY: -120, localBottomY: 732, boundsHeight: 40)
         let bottomBubble = ViewportGradientUIView.gradientPoints(localTopY: -640, localBottomY: 212, boundsHeight: 40)
@@ -119,7 +203,6 @@ struct NewDesignThemeTests {
             """.utf8)
         let migratedColors = try JSONDecoder().decode(AppearanceSettings.self, from: earlierColorJSON)
         #expect(migratedColors.mode == .dark)
-        #expect(migratedColors.pureBlack)
         #expect(migratedColors.accentId == "gradient-synthwave")
         #expect(migratedColors.wallpaper == .preset("synthwave-dusk"))
         #expect(migratedColors.chatStyles["1:5"]?.customAccentHex == 16_724_736)
@@ -133,7 +216,6 @@ struct NewDesignThemeTests {
                 .utf8)
         let decodedEarly = try JSONDecoder().decode(AppearanceSettings.self, from: earlyJSON)
         #expect(decodedEarly.mode == .dark)
-        #expect(decodedEarly.pureBlack)
         #expect(decodedEarly.accentId == "magenta")
         #expect(decodedEarly.wallpaper == .preset("synthwave-dusk"))
         #expect(decodedEarly.chatStyles["1:5"]?.accentId == "magenta")
