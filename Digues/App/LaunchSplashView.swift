@@ -9,7 +9,11 @@ struct LaunchSplashView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var phase: Phase = .initial
-    @State private var wordmarkVisible = false
+    @State private var markOpacity: Double = 0
+    @State private var markScale: CGFloat = 0.90
+    @State private var markBlur: CGFloat = 8
+    @State private var wordmarkOpacity: Double = 0
+    @State private var wordmarkOffset: CGFloat = 6
     @State private var breathing = false
     @State private var entranceComplete = false
     @State private var shouldExit = false
@@ -57,7 +61,7 @@ struct LaunchSplashView: View {
                     .font(DiguesSystemFont.font(size: 17, weight: .semibold))
                     .foregroundStyle(Color("LaunchWordmarkColor"))
                     .opacity(wordmarkOpacity)
-                    .offset(y: wordmarkOffset)
+                    .offset(y: reduceMotion ? 0 : wordmarkOffset)
                     .padding(.bottom, 12)
             }
         }
@@ -100,113 +104,83 @@ struct LaunchSplashView: View {
             .resizable()
             .scaledToFit()
             .frame(width: 280, height: 280)
-            .scaleEffect(markScale)
-            .rotationEffect(markRotation)
-            .blur(radius: markBlur)
+            .scaleEffect(reduceMotion ? 1 : (breathing ? 1.03 : 1.0))
+            .scaleEffect(reduceMotion ? 1 : markScale)
+            .blur(radius: reduceMotion ? 0 : markBlur)
             .opacity(markOpacity)
     }
 
-    private var markScale: CGFloat {
-        if reduceMotion { return 1 }
-        return switch phase {
-        case .initial: 0.78
-        case .entered: breathing ? 1.035 : 1.0
-        case .exiting: 1.18
-        }
-    }
-
-    private var markRotation: Angle {
-        if reduceMotion { return .zero }
-        return switch phase {
-        case .initial: .degrees(-6)
-        case .entered, .exiting: .zero
-        }
-    }
-
-    private var markBlur: CGFloat {
-        if reduceMotion { return 0 }
-        return switch phase {
-        case .initial: 10
-        case .entered: 0
-        case .exiting: 10
-        }
-    }
-
-    private var markOpacity: Double {
-        switch phase {
-        case .initial: 0
-        case .entered: 1
-        case .exiting: 0
-        }
-    }
-
-    private var wordmarkOpacity: Double {
-        switch phase {
-        case .initial: 0
-        case .entered: wordmarkVisible ? 1 : 0
-        case .exiting: 0
-        }
-    }
-
-    private var wordmarkOffset: CGFloat {
-        if reduceMotion { return 0 }
-        return switch phase {
-        case .initial: 8
-        case .entered: wordmarkVisible ? 0 : 8
-        case .exiting: 6
-        }
-    }
-
     private func runEntrance() async {
-        // Yield a frame so initial state paints cleanly on handoff from LaunchScreen.storyboard.
-        do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+        // Let the LaunchScreen.storyboard handoff paint the initial hidden frame cleanly before fading in.
+        do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
 
         if reduceMotion {
-            withAnimation(.easeOut(duration: 0.18)) {
-                phase = .entered
-                wordmarkVisible = true
+            phase = .entered
+            withAnimation(.easeInOut(duration: 0.28)) {
+                markOpacity = 1
+                wordmarkOpacity = 1
             }
-            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             entranceComplete = true
             return
         }
 
-        withAnimation(.spring(duration: 0.56, bounce: 0.24)) {
-            phase = .entered
+        phase = .entered
+        withAnimation(.easeInOut(duration: 0.52)) {
+            markOpacity = 1
+        }
+        withAnimation(.smooth(duration: 0.64, extraBounce: 0)) {
+            markScale = 1.0
+            markBlur = 0
         }
 
-        do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
-        withAnimation(.easeOut(duration: 0.34)) {
-            wordmarkVisible = true
+        do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+        withAnimation(.easeInOut(duration: 0.42)) {
+            wordmarkOpacity = 1
+            wordmarkOffset = 0
         }
 
-        do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+        do { try await Task.sleep(for: .milliseconds(460)) } catch { return }
         entranceComplete = true
     }
 
     private func runExit() async {
-        // Let the underlying UIKit/SwiftUI hierarchy commit its first ready frame before revealing it.
-        do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+        // Brief settle beat so the logo rests cleanly and the main hierarchy commits its first ready frame.
+        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+
+        phase = .exiting
 
         if reduceMotion {
-            withAnimation(.easeOut(duration: 0.24)) {
-                phase = .exiting
+            withAnimation(.easeInOut(duration: 0.28)) {
+                markOpacity = 0
+                wordmarkOpacity = 0
+            }
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            withAnimation(.easeInOut(duration: 0.28)) {
                 backgroundOpacity = 0
             }
-            do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             onDismissed()
             return
         }
 
-        withAnimation(.easeInOut(duration: 0.38)) {
+        withAnimation(.easeInOut(duration: 0.44)) {
             breathing = false
-            phase = .exiting
+            markOpacity = 0
+            markScale = 1.06
+            markBlur = 6
         }
-        withAnimation(.easeInOut(duration: 0.42)) {
+        withAnimation(.easeOut(duration: 0.30)) {
+            wordmarkOpacity = 0
+            wordmarkOffset = 4
+        }
+
+        do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+        withAnimation(.easeInOut(duration: 0.46)) {
             backgroundOpacity = 0
         }
 
-        do { try await Task.sleep(for: .milliseconds(440)) } catch { return }
+        do { try await Task.sleep(for: .milliseconds(480)) } catch { return }
         onDismissed()
     }
 }
