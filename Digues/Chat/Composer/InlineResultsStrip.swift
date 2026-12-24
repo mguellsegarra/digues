@@ -42,7 +42,7 @@ struct InlineResultsStrip: View {
                     // GIPHY requires its mark wherever its results show.
                     if case .giphy = InlineSearch.provider(for: query.kind) {
                         Text(verbatim: "Powered by GIPHY")
-                            .font(.caption2.weight(.semibold))
+                            .font(DiguesInterFont.font(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -334,7 +334,7 @@ private struct InlineSearchBadge: View {
             switch kind {
             case .gif:
                 Circle().fill(Color(red: 0.11, green: 0.47, blue: 0.85))
-                Text(verbatim: "GIF").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+                Text(verbatim: "GIF").font(DiguesInterFont.font(size: 12, weight: .heavy)).foregroundStyle(.white)
             case .pic:
                 Circle().fill(
                     LinearGradient(

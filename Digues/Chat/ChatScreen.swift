@@ -2245,8 +2245,8 @@ private struct ChatVoiceBar: View {
             .accessibilityLabel(playing ? "Pause" : "Play")
             VStack(spacing: 0) {
                 Text(speaking ? speech.item?.sender ?? "" : playback.sender ?? message?.voiceSenderName ?? "")
-                    .font(.system(size: 13, weight: .medium))
-                Text(speaking ? "Read Aloud" : "Voice Message").font(.system(size: 12)).foregroundStyle(.secondary)
+                    .font(DiguesInterFont.font(size: 13, weight: .medium))
+                Text(speaking ? "Read Aloud" : "Voice Message").font(DiguesInterFont.font(size: 12)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity)
@@ -2256,8 +2256,7 @@ private struct ChatVoiceBar: View {
                 playback.cycleSpeed()
             } label: {
                 Text(verbatim: "\(playback.speed.formatted())×")
-                    .font(.system(size: 13, weight: .semibold))
-                    .monospacedDigit()
+                    .font(DiguesInterFont.font(size: 13, weight: .semibold, monospacedDigit: true))
                     .frame(width: 44, height: 40)
             }
             .accessibilityLabel("Playback Speed")

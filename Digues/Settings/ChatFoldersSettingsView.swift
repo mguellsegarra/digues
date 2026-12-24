@@ -198,7 +198,7 @@ struct ChatFoldersSettingsView: View {
                     } label: {
                         Text("Add")
                             // Pixel-locked font for the fixed 28pt capsule pill.
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(DiguesInterFont.font(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 28)

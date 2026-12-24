@@ -238,10 +238,11 @@ struct LiveLocationBar: View {
                         .foregroundStyle(theme.accent)
                         .symbolEffect(.pulse, options: .repeating)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Live Location").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent)
+                        Text("Live Location").font(DiguesInterFont.font(size: 15, weight: .semibold)).foregroundStyle(
+                            theme.accent)
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             Text(Self.summary(until: until, others: others, now: context.date))
-                                .font(.system(size: 13))
+                                .font(DiguesInterFont.font(size: 13))
                                 .foregroundStyle(.primary)
                         }
                     }

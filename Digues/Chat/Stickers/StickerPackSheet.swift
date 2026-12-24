@@ -33,7 +33,7 @@ struct StickerPackSheet: View {
         .stickerSheetFooter {
             VStack(spacing: 8) {
                 if case .addFailed = state {
-                    Text("Couldn’t add these stickers. Make sure you have enough free storage.").font(.subheadline)
+                    Text("Couldn’t add these stickers. Make sure you have enough free storage.").font(DiguesFont(size: 15))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 }
@@ -130,8 +130,10 @@ struct StickerPackSheet: View {
         .scrollIndicators(.hidden)
         .overlay {
             if install.isUnreadable(accountId: actions.accountId, messageId: message.id) {
-                Text("Couldn’t load these stickers. The pack may be damaged.").font(.subheadline).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).padding(24)
+                Text("Couldn’t load these stickers. The pack may be damaged.").font(DiguesFont(size: 15)).foregroundStyle(
+                    .secondary
+                )
+                .multilineTextAlignment(.center).padding(24)
             }
         }
     }

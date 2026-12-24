@@ -280,10 +280,10 @@ struct ComposerTextView: UIViewRepresentable {
         var accentColor: UIColor = .tintColor
         var inlineSearch = false
         var inputPaused = false
-        var useInter = false
+        var useInter = true
         var mentions = MentionRoster()
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
-        var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
+        var baseFont = DiguesInterFont.uiFont(size: DiguesTypography.defaultBaseSize)
 
         /// Keeps first responder (and the keyboard) while the recording bar covers the field, unlike `isUserInteractionEnabled = false`.
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

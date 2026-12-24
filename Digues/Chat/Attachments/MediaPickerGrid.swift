@@ -270,7 +270,7 @@ struct MediaPickerCell: View {
                 .offset(y: 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Text(Duration.seconds(asset.duration.rounded()).formatted(.time(pattern: .minuteSecond)))
-                .font(.system(size: 11, weight: .semibold))
+                .font(DiguesInterFont.font(size: 11, weight: .semibold, monospacedDigit: true))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.4), radius: 2)
                 .padding(6)
@@ -322,7 +322,7 @@ struct SelectionCheck: View {
             if let number {
                 Circle().fill(theme.accentFill).padding(3.5)
                 Text(number, format: .number)
-                    .font(.system(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium, design: .rounded))
+                    .font(DiguesInterFont.font(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium))
                     .foregroundStyle(.white)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
@@ -360,14 +360,14 @@ struct LimitedAccessBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Text("You have limited Digues from accessing all of your photos.")
-                .font(.system(size: 15))
+                .font(DiguesInterFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 showsOptions = true
             } label: {
                 Text("MANAGE")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(DiguesInterFont.font(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -405,16 +405,16 @@ struct MediaAccessPlaceholder: View {
                 .frame(width: 144, height: 144)
                 .padding(.bottom, 12)
             Text("Access Your Photos and Videos")
-                .font(.system(size: 17, weight: .medium))
+                .font(DiguesInterFont.font(size: 17, weight: .medium))
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.bottom, 8)
             Text("Share an unlimited number of photos and videos.")
-                .font(.system(size: 15))
+                .font(DiguesInterFont.font(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .padding(.bottom, 24)
             Button(action: openSettings) {
                 Text("Go to Settings")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(DiguesInterFont.font(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)

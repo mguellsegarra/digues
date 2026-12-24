@@ -11,7 +11,7 @@ extension MessageLinks {
     ) -> URL? {
         link(
             at: point, in: MessageTextStyle.measure(MessageMarkup.inline(text), base: fontSize), width: width,
-            lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: fontSize)))
+            lineSpacing: DiguesTypography.messageLineSpacing(for: DiguesInterFont.uiFont(size: fontSize)))
     }
 }
 

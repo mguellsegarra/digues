@@ -33,8 +33,9 @@ struct WebxdcHeader: View {
     var body: some View {
         ZStack {
             VStack(spacing: 1) {
-                Text(model.title).font(.headline).foregroundStyle(model.headerForeground ?? theme.list.primaryText)
-                Text(model.chatName).font(.caption).foregroundStyle(
+                Text(model.title).font(DiguesTypography.navTitle).foregroundStyle(
+                    model.headerForeground ?? theme.list.primaryText)
+                Text(model.chatName).font(DiguesFont(size: 12)).foregroundStyle(
                     model.headerForeground?.opacity(0.7) ?? theme.list.secondaryText)
             }
             .lineLimit(1)
@@ -85,7 +86,7 @@ struct WebxdcSplash: View {
     var body: some View {
         VStack(spacing: 16) {
             WebxdcIcon(image: model.icon, name: model.title, size: 88)
-            Text(model.title).font(.title3.weight(.semibold)).foregroundStyle(theme.list.primaryText).lineLimit(1)
+            Text(model.title).font(DiguesFont(size: 20, weight: .semibold)).foregroundStyle(theme.list.primaryText).lineLimit(1)
             ProgressView().padding(.top, 4)
         }
         .padding(.horizontal, 32)
@@ -107,10 +108,12 @@ struct WebxdcIcon: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Text(String(name.first.map { String($0).uppercased() } ?? "")).font(.system(size: size * 0.45, weight: .semibold))
-                    .foregroundStyle(theme.list.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.list.secondaryText.opacity(0.15))
+                Text(String(name.first.map { String($0).uppercased() } ?? "")).font(
+                    DiguesInterFont.font(size: size * 0.45, weight: .semibold)
+                )
+                .foregroundStyle(theme.list.secondaryText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.list.secondaryText.opacity(0.15))
             }
         }
         .frame(width: size, height: size)

@@ -89,7 +89,7 @@ struct StickerCatalogSheet: View {
         .safeAreaInset(edge: .bottom) {
             if let notice {
                 Text(notice)
-                    .font(.footnote.weight(.semibold))
+                    .font(DiguesFont(size: 13, weight: .semibold))
                     .foregroundStyle(theme.list.plainBackground)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)

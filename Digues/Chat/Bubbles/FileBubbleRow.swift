@@ -19,11 +19,11 @@ struct FileBubbleRow<Meta: View>: View {
                 // The size line starts 1pt above the title's bottom.
                 VStack(alignment: .leading, spacing: -1) {
                     Text(message.fileName ?? String(localized: "File"))
-                        .font(.system(size: 16))
+                        .font(DiguesInterFont.font(size: 16))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
                     if let description {
                         Text(description)
-                            .font(.system(size: 13).monospacedDigit())
+                            .font(DiguesInterFont.font(size: 13, monospacedDigit: true))
                             .foregroundStyle(
                                 isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
                     }
@@ -80,7 +80,7 @@ private struct FileTextLayout: Layout {
     private static let unknownSizeWidth = labelWidth(downloadingLabel)
 
     private static func labelWidth(_ text: String) -> CGFloat {
-        let font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        let font = DiguesInterFont.uiFont(size: 13, weight: .regular, monospacedDigit: true)
         return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 

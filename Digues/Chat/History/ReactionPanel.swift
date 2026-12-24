@@ -74,7 +74,7 @@ struct ReactionPanel: View {
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.pressDim)
-        .font(.system(size: 17))
+        .font(DiguesInterFont.font(size: 17))
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }

@@ -862,7 +862,7 @@ private struct ChatListPreviewLine: View {
                     isDark: theme.isDark,
                     placeholder: UIColor(theme.chatList.previewText).withAlphaComponent(0.12)
                 )
-                let capHeight = UIFont.systemFont(ofSize: fontSize).capHeight
+                let capHeight = DiguesInterFont.uiFont(size: fontSize).capHeight
                 // Shift down by half the excess over cap height so the square sits centered in the line box.
                 let baselineShift = -((side - capHeight) / 2)
                 let thumbText = Text(Image(uiImage: thumb)).baselineOffset(baselineShift)

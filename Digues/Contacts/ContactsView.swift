@@ -133,7 +133,7 @@ struct ContactsView: View {
             setEditing(!isEditing)
         } label: {
             Group { if isEditing { Text("Done") } else { Text("Edit") } }
-                .font(.system(size: 17, weight: .medium))
+                .font(DiguesTypography.navButton)
                 .foregroundStyle(theme.chrome.navBarPrimaryText)
                 .fixedSize()
                 .padding(.horizontal, 12.5)

@@ -69,7 +69,8 @@ struct ChatPicker: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(verbatim: profiles.first { $0.id == shownAccountId }?.name ?? "").font(.headline).lineLimit(1)
+                Text(verbatim: profiles.first { $0.id == shownAccountId }?.name ?? "").font(DiguesTypography.navTitle).lineLimit(
+                    1)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
             .foregroundStyle(.primary)

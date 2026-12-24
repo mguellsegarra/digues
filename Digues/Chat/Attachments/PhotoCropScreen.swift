@@ -22,7 +22,7 @@ struct PhotoCropScreen: View {
             layout {
                 CropSurface(image: image, initial: initial, round: round, surface: $surface, changed: $changed)
                 Button("Reset") { surface?.reset(animated: true) }
-                    .font(.footnote.weight(.semibold)).opacity(changed ? 1 : 0).disabled(!changed)
+                    .font(DiguesFont(size: 13, weight: .semibold)).opacity(changed ? 1 : 0).disabled(!changed)
                     .frame(width: side ? 61 : nil, height: side ? nil : 24)
                 toolbar(side: side)
                     .padding(side ? .vertical : .horizontal, 24)

@@ -55,6 +55,93 @@ enum DiguesInterFont {
         }
         return base
     }
+
+    nonisolated static func font(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        italic: Bool = false,
+        monospacedDigit: Bool = false
+    ) -> Font {
+        Font(
+            uiFont(
+                size: size,
+                weight: uiWeight(weight),
+                italic: italic,
+                monospacedDigit: monospacedDigit
+            )
+        )
+    }
+
+    nonisolated static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
+    }
+
+    /// Configures UIKit bars, buttons, tabs, segmented controls and search fields to render with Inter.
+    @MainActor static func installGlobalAppearance() {
+        registerIfNeeded()
+
+        let navTitle = uiFont(size: 17, weight: .semibold)
+        let navLargeTitle = uiFont(size: 34, weight: .bold)
+        let barButton = uiFont(size: 17, weight: .regular)
+        let barButtonDone = uiFont(size: 17, weight: .semibold)
+
+        func configureNavAppearance(_ appearance: UINavigationBarAppearance) {
+            appearance.titleTextAttributes = [.font: navTitle]
+            appearance.largeTitleTextAttributes = [.font: navLargeTitle]
+            for button in [appearance.buttonAppearance, appearance.backButtonAppearance] {
+                button.normal.titleTextAttributes = [.font: barButton]
+                button.highlighted.titleTextAttributes = [.font: barButton]
+                button.disabled.titleTextAttributes = [.font: barButton]
+                button.focused.titleTextAttributes = [.font: barButton]
+            }
+            appearance.prominentButtonAppearance.normal.titleTextAttributes = [.font: barButtonDone]
+            appearance.prominentButtonAppearance.highlighted.titleTextAttributes = [.font: barButtonDone]
+            appearance.prominentButtonAppearance.disabled.titleTextAttributes = [.font: barButtonDone]
+            appearance.prominentButtonAppearance.focused.titleTextAttributes = [.font: barButtonDone]
+        }
+
+        let standardNav = UINavigationBarAppearance()
+        standardNav.configureWithDefaultBackground()
+        configureNavAppearance(standardNav)
+
+        let scrollEdgeNav = UINavigationBarAppearance()
+        scrollEdgeNav.configureWithTransparentBackground()
+        configureNavAppearance(scrollEdgeNav)
+
+        let navBar = UINavigationBar.appearance()
+        navBar.titleTextAttributes = [.font: navTitle]
+        navBar.largeTitleTextAttributes = [.font: navLargeTitle]
+        navBar.standardAppearance = standardNav
+        navBar.compactAppearance = standardNav
+        navBar.scrollEdgeAppearance = scrollEdgeNav
+        navBar.compactScrollEdgeAppearance = scrollEdgeNav
+
+        let barItem = UIBarButtonItem.appearance()
+        barItem.setTitleTextAttributes([.font: barButton], for: .normal)
+        barItem.setTitleTextAttributes([.font: barButton], for: .highlighted)
+        barItem.setTitleTextAttributes([.font: barButton], for: .disabled)
+        barItem.setTitleTextAttributes([.font: barButton], for: .focused)
+
+        let tabItem = UITabBarItem.appearance()
+        tabItem.setTitleTextAttributes([.font: uiFont(size: 10, weight: .medium)], for: .normal)
+        tabItem.setTitleTextAttributes([.font: uiFont(size: 10, weight: .semibold)], for: .selected)
+
+        let segmented = UISegmentedControl.appearance()
+        segmented.setTitleTextAttributes([.font: uiFont(size: 13, weight: .medium)], for: .normal)
+        segmented.setTitleTextAttributes([.font: uiFont(size: 13, weight: .semibold)], for: .selected)
+
+        UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = uiFont(size: 17, weight: .regular)
+    }
 }
 
 /// The text steps (`regular` = 17pt default) the system text size maps to.
@@ -151,17 +238,7 @@ public struct DiguesFont: Sendable {
     }
 
     private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
-        switch weight {
-        case .ultraLight: .ultraLight
-        case .thin: .thin
-        case .light: .light
-        case .medium: .medium
-        case .semibold: .semibold
-        case .bold: .bold
-        case .heavy: .heavy
-        case .black: .black
-        default: .regular
-        }
+        DiguesInterFont.uiWeight(weight)
     }
 }
 
@@ -251,31 +328,31 @@ public enum DiguesTypography {
 
     static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 12 / 17).rounded() }
 
-    public static let datePill: Font = .system(size: 13, weight: .semibold)
+    public static let datePill: Font = DiguesInterFont.font(size: 13, weight: .semibold)
     public static let servicePill = DiguesFont(size: 13)
-    public static let unreadBanner: Font = .system(size: 13, weight: .regular)
+    public static let unreadBanner: Font = DiguesInterFont.font(size: 13, weight: .regular)
     public static let replyAuthor = DiguesFont(size: 13, weight: .semibold)
     public static let replySnippet = DiguesFont(size: 15)
     public static let forwardPrefix = DiguesFont(size: 14)
     public static let forwardSender = DiguesFont(size: 14, weight: .medium)
-    public static let reactionCount: Font = .system(size: 11, weight: .medium)
+    public static let reactionCount: Font = DiguesInterFont.font(size: 11, weight: .medium)
     /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
-    public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
-    public static let panelTab: Font = .system(size: 14, weight: .medium)
+    public static let panelSectionHeader: Font = DiguesInterFont.font(size: 13, weight: .medium)
+    public static let panelTab: Font = DiguesInterFont.font(size: 14, weight: .medium)
     public static let panelEmoji: Font = .system(size: 32)
     public static let stickerCatalogTitle = DiguesFont(size: 16, weight: .bold)
     /// Fixed 28pt pill button in the sticker catalog.
-    public static let stickerCatalogButton: Font = .system(size: 13, weight: .semibold)
+    public static let stickerCatalogButton: Font = DiguesInterFont.font(size: 13, weight: .semibold)
 
     // MARK: Navigation & Tabs
 
-    public static let navTitle: Font = .system(size: 17, weight: .semibold)
-    public static let navSubtitle: Font = .system(size: 13, weight: .regular)
-    public static let navButton: Font = .system(size: 17, weight: .medium)
-    public static let navButtonPrimary: Font = .system(size: 17, weight: .bold)
-    public static let tabLabel: Font = .system(size: 10, weight: .medium)
-    public static let tabLabelSelected: Font = .system(size: 10, weight: .semibold)
-    public static let tabBadge: Font = .system(size: 12, weight: .medium)
+    public static let navTitle: Font = DiguesInterFont.font(size: 17, weight: .semibold)
+    public static let navSubtitle: Font = DiguesInterFont.font(size: 13, weight: .regular)
+    public static let navButton: Font = DiguesInterFont.font(size: 17, weight: .medium)
+    public static let navButtonPrimary: Font = DiguesInterFont.font(size: 17, weight: .bold)
+    public static let tabLabel: Font = DiguesInterFont.font(size: 10, weight: .medium)
+    public static let tabLabelSelected: Font = DiguesInterFont.font(size: 10, weight: .semibold)
+    public static let tabBadge: Font = DiguesInterFont.font(size: 12, weight: .medium)
 
     // MARK: Chat List
 
@@ -284,9 +361,9 @@ public enum DiguesTypography {
     public static let chatListPreview = DiguesFont(size: 15)
     public static let chatListServicePreview = DiguesFont(size: 15, italic: true)
     public static let chatListTimestamp = DiguesFont(size: 14)
-    public static let unreadBadge: Font = .system(size: 12, weight: .semibold).monospacedDigit()
-    public static let scrollBadge: Font = .system(size: 13, weight: .regular).monospacedDigit()
-    public static let swipeActionLabel: Font = .system(size: 11, weight: .regular)
+    public static let unreadBadge: Font = DiguesInterFont.font(size: 12, weight: .semibold, monospacedDigit: true)
+    public static let scrollBadge: Font = DiguesInterFont.font(size: 13, weight: .regular, monospacedDigit: true)
+    public static let swipeActionLabel: Font = DiguesInterFont.font(size: 11, weight: .regular)
 
     // MARK: Lists, Settings, Contacts & Onboarding
 
@@ -313,7 +390,7 @@ public enum DiguesTypography {
     public static let callBubbleSubtitle = DiguesFont(size: 13)
     public static let callStatus = DiguesFont(size: 17, monospacedDigit: true)
     /// Under the fixed 64pt call buttons.
-    public static let callButtonLabel: Font = .system(size: 12, weight: .medium)
+    public static let callButtonLabel: Font = DiguesInterFont.font(size: 12, weight: .medium)
 
     // MARK: Composer & Avatars
 
@@ -321,11 +398,11 @@ public enum DiguesTypography {
         DiguesFont(size: base)
     }
 
-    public static let composerTimer: Font = .system(size: 15, weight: .regular, design: .monospaced)
+    public static let composerTimer: Font = DiguesInterFont.font(size: 15, weight: .regular, monospacedDigit: true)
 
     public static func avatarInitials(diameter: CGFloat) -> Font {
         // 26pt on a 60pt avatar. Chat avatars beside group bubbles use a larger fixed size than the ratio gives.
         let size = diameter == DiguesMetrics.Bubble.groupAvatarSize ? 16 : max(8, (diameter * 26 / 60).rounded(.down))
-        return .system(size: size, weight: .bold, design: .rounded)
+        return DiguesInterFont.font(size: size, weight: .bold)
     }
 }

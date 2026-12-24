@@ -199,10 +199,10 @@ struct MessageRow: View {
     private static func actionTimestampMeasure(prefix: String?, bodyPlain: String, fontSize: CGFloat) -> BubbleTextMeasure {
         let attributed = NSMutableAttributedString()
         if let prefix {
-            let semi = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+            let semi = DiguesInterFont.uiFont(size: fontSize, weight: .semibold)
             attributed.append(NSAttributedString(string: prefix + " ", attributes: [.font: semi]))
         }
-        let italic = UIFont.italicSystemFont(ofSize: fontSize)
+        let italic = DiguesInterFont.uiFont(size: fontSize, italic: true)
         attributed.append(NSAttributedString(string: bodyPlain, attributes: [.font: italic]))
         return BubbleTextMeasure(last: attributed, blocksAbove: false)
     }

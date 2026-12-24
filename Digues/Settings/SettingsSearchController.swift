@@ -150,8 +150,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         headerFadeView.backgroundColor = plainBackground
         searchBarView.apply(theme: theme)
 
-        emptyLabel.font = .systemFont(
-            ofSize: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
+        emptyLabel.font = DiguesInterFont.uiFont(
+            size: DiguesTypography.scaled(16, compatibleWith: traitCollection), weight: .regular)
         emptyLabel.textColor = UIColor(theme.list.secondaryText)
         emptyLabel.text = String(localized: "No Results")
     }
@@ -381,8 +381,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
             : SettingsSearchResultCell.contentInset + 16 + safe.left + safe.right
         let textWidth = max(40, tableView.bounds.width - horizontal)
 
-        let titleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
+        let titleFont = DiguesInterFont.uiFont(
+            size: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
         let maxTitleHeight = ceil(titleFont.lineHeight * 2)
         let titleRect = (item.title as NSString).boundingRect(
             with: CGSize(width: textWidth, height: maxTitleHeight),
@@ -395,8 +395,8 @@ final class SettingsSearchController: UIViewController, UITableViewDataSource, U
         if subtitle.isEmpty {
             return ceil(30 + titleHeight)
         }
-        let subtitleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
+        let subtitleFont = DiguesInterFont.uiFont(
+            size: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
         let extra = max(9, ceil(subtitleFont.lineHeight) - 6)
         return ceil(30 + titleHeight + extra)
     }

@@ -214,7 +214,7 @@ struct DeliveryFailedMarker: View {
             .fill(theme.bubbles.failedIndicator)
             .frame(width: 22, height: 22)
             .overlay {
-                Text("!").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Text("!").font(DiguesInterFont.font(size: 15, weight: .bold)).foregroundStyle(.white)
             }
             .accessibilityLabel("Not sent")
     }

@@ -21,7 +21,7 @@ enum MessageTextStyle {
 
     static func cellSize(base: CGFloat) -> CGFloat { (base * 0.82).rounded() }
 
-    static func font(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, useInter: Bool = false) -> Font {
+    static func font(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, useInter: Bool = true) -> Font {
         if useInter, cell == nil, !style.contains(.code) {
             return Font(uiFont(style, base: base, cell: cell, useInter: true))
         }
@@ -36,7 +36,7 @@ enum MessageTextStyle {
         return style.contains(.italic) ? font.italic() : font
     }
 
-    static func uiFont(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, useInter: Bool = false) -> UIFont {
+    static func uiFont(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, useInter: Bool = true) -> UIFont {
         let resolvedSize = cell == nil ? size(style, base: base) : cellSize(base: base)
         let resolvedWeight = cell == .header ? .semibold : weight(style).1
         if useInter, cell == nil, !style.contains(.code) {
@@ -52,7 +52,7 @@ enum MessageTextStyle {
         return font
     }
 
-    static func mentionFont(base: CGFloat, cell: Cell? = nil, useInter: Bool = false) -> Font {
+    static func mentionFont(base: CGFloat, cell: Cell? = nil, useInter: Bool = true) -> Font {
         if useInter, cell == nil {
             return Font(mentionUIFont(base: base, cell: cell, useInter: true))
         }
@@ -62,7 +62,7 @@ enum MessageTextStyle {
         return Font.system(size: size([], base: base), weight: .semibold)
     }
 
-    static func mentionUIFont(base: CGFloat, cell: Cell? = nil, useInter: Bool = false) -> UIFont {
+    static func mentionUIFont(base: CGFloat, cell: Cell? = nil, useInter: Bool = true) -> UIFont {
         let fontSize = cell == nil ? size([], base: base) : cellSize(base: base)
         if useInter, cell == nil {
             return DiguesInterFont.uiFont(size: fontSize, weight: .semibold)
@@ -80,7 +80,7 @@ enum MessageTextStyle {
     /// The same text and fonts as the drawn Text, for BubbleTimestampLayout and the long-press link lookup.
     static func measure(
         _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster(),
-        linksCommands: Bool = false, useInter: Bool = false
+        linksCommands: Bool = false, useInter: Bool = true
     ) -> NSAttributedString {
         let result = NSMutableAttributedString(
             string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell, useInter: useInter)])
@@ -370,7 +370,7 @@ private struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let language {
                 Text(language.capitalized)
-                    .font(.system(size: (base * 0.82).rounded(), weight: .semibold))
+                    .font(DiguesInterFont.font(size: (base * 0.82).rounded(), weight: .semibold))
                     .foregroundStyle(accent)
                     .lineLimit(1)
             }
@@ -394,7 +394,7 @@ private struct CodeBlockView: View {
                         .opacity(copied ? 0 : 1)
                 }
                 Text("Copied")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DiguesInterFont.font(size: 11, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(accent.opacity(0.15)))
                     .padding(3)

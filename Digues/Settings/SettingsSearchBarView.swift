@@ -50,7 +50,7 @@ final class SettingsSearchBarView: UIView, UITextFieldDelegate {
 
     let textField: UITextField = {
         let field = UITextField()
-        field.font = .systemFont(ofSize: 17, weight: .regular)
+        field.font = DiguesInterFont.uiFont(size: 17, weight: .regular)
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
@@ -119,7 +119,7 @@ final class SettingsSearchBarView: UIView, UITextFieldDelegate {
         textField.attributedPlaceholder = NSAttributedString(
             string: String(localized: "Search"),
             attributes: [
-                .font: UIFont.systemFont(ofSize: 17, weight: .regular),
+                .font: DiguesInterFont.uiFont(size: 17, weight: .regular),
                 .foregroundColor: placeholderColor,
             ]
         )

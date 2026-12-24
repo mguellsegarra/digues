@@ -54,7 +54,7 @@ struct LaunchSplashView: View {
             VStack {
                 Spacer()
                 Text(verbatim: "Digues")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(DiguesInterFont.font(size: 17, weight: .semibold))
                     .foregroundStyle(Color("LaunchWordmarkColor"))
                     .opacity(wordmarkOpacity)
                     .offset(y: wordmarkOffset)

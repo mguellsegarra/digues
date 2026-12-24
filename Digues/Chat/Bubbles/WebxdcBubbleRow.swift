@@ -129,9 +129,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
                     )
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    Text(title).font(DiguesFont(size: 17, weight: .semibold))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
-                    Text(subtitle).font(.subheadline)
+                    Text(subtitle).font(DiguesFont(size: 15))
                         .foregroundStyle(
                             isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
                 }
@@ -197,7 +197,7 @@ struct WebxdcBubbleRow<Meta: View>: View {
             }
             text
         }
-        .font(.subheadline.weight(.semibold))
+        .font(DiguesFont(size: 15, weight: .semibold))
         .foregroundStyle(checked ? control : glyph)
         .lineLimit(1)
         .minimumScaleFactor(0.8)

@@ -154,6 +154,7 @@ extension View {
     /// Each UIKit host starts a new SwiftUI tree. Give it the same live settings and link handler as the window.
     func appEnvironment(_ model: AppModel, appearance: AppearanceStore) -> some View {
         appearanceTheme()
+            .font(DiguesTypography.listRowTitle)
             .environment(appearance)
             .environment(model)
             .environment(
