@@ -738,6 +738,21 @@ final class ChatStore {
         }
     }
 
+    nonisolated static func canReact(chat: ChatInfo, messageId: Int, emoji: String?) -> Bool {
+        guard messageId > 0, !chat.isDeviceChat, !chat.isContactRequest else { return false }
+        // shortcut: ChatInfo has no membership flag for left incoming channels; revisit if core exposes it.
+        guard chat.chatType == "InBroadcast" || chat.canSend != false else { return false }
+        if chat.chatType == "InBroadcast" || chat.chatType == "OutBroadcast" {
+            return ReactionUsage.isAllowedInBroadcast(emoji)
+        }
+        return true
+    }
+
+    func canReact(_ message: ChatMessage, _ emoji: String?) -> Bool {
+        guard let chat else { return false }
+        return Self.canReact(chat: chat, messageId: message.id, emoji: emoji)
+    }
+
     func react(_ message: ChatMessage, _ emoji: String?) async {
         _ = await perform {
             _ = try await client.sendReaction(

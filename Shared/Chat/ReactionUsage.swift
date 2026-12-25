@@ -1,10 +1,43 @@
+import Chatmail
 import Foundation
 
 /// Reactions ranked by how often this device sent them, the most recent first on a tie, then the defaults.
 enum ReactionUsage {
     static let key = "reactionUsage"
     static let recentKey = "reactionRecent"
+    static let quickReactionKey = "quickReaction"
+    static let quickReactionEnabledKey = "quickReactionEnabled"
     static let defaults = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"]
+    static let quickDefault = "👍"
+    /// Emojis accepted by Delta Chat core in broadcast channels (`InBroadcast` / `OutBroadcast`).
+    static let broadcastAllowed: Set<String> = ["👍", "👎", "❤️", "😂", "🙁"]
+
+    static func isQuickReactionEnabled(_ store: UserDefaults = .standard) -> Bool {
+        store.object(forKey: quickReactionEnabledKey) as? Bool ?? true
+    }
+
+    static func quickReactionEmoji(_ store: UserDefaults = .standard) -> String {
+        guard let stored = store.string(forKey: quickReactionKey), !stored.isEmpty else { return quickDefault }
+        return stored
+    }
+
+    static func quickReaction(_ store: UserDefaults = .standard) -> String? {
+        isQuickReactionEnabled(store) ? quickReactionEmoji(store) : nil
+    }
+
+    static func isAllowedInBroadcast(_ emoji: String?) -> Bool {
+        guard let emoji else { return true }
+        return broadcastAllowed.contains(emoji)
+    }
+
+    static func quickReactionToggle(for message: ChatMessage, quick: String) -> String? {
+        let target = MessageMenuReactions.normalized(quick)
+        let hasQuick =
+            message.reactions?.reactions.contains {
+                $0.isFromSelf && MessageMenuReactions.normalized($0.emoji) == target
+            } ?? false
+        return hasQuick ? nil : quick
+    }
 
     static func top(_ store: UserDefaults = .standard) -> [String] {
         let counts = store.dictionary(forKey: key) as? [String: Int] ?? [:]
@@ -41,7 +74,7 @@ struct MessageMenuReactions {
 
     func isOwn(_ emoji: String) -> Bool { owned.contains(Self.normalized(emoji)) }
 
-    private static func normalized(_ emoji: String) -> String {
+    static func normalized(_ emoji: String) -> String {
         emoji.replacingOccurrences(of: "\u{fe0f}", with: "")
     }
 }

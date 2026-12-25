@@ -216,6 +216,7 @@ struct MessageTableView: View {
     @Environment(\.hairline) private var hairline
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.chatActions) private var actions
 
     var body: some View {
         // The bubble's inline blocks round 4 pt; the viewer has room for more.
@@ -309,6 +310,7 @@ struct MessageTableView: View {
     }
 
     private func expand() {
+        actions.lastBubbleActionAt = CACurrentMediaTime()
         MessageTableViewer.present(table, base: base, theme: theme, openURL: openURL)
     }
 

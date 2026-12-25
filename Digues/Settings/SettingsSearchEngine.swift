@@ -176,6 +176,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case chatWallpaper
     case textSize
     case stickers
+    case quickReaction
     case attachmentBar
     case appCatalog
     case chatListButtons
@@ -686,13 +687,24 @@ nonisolated enum SettingsSearchEngine {
                 action: .appCatalog
             )
         )
+        let stickersTitle = String(localized: "Stickers and GIFs")
         items.append(
             SettingsSearchItem(
                 id: "stickers",
-                title: String(localized: "Stickers and GIFs"),
+                title: stickersTitle,
                 alternate: ["emoji", "animated", "packs", "giphy"],
                 icon: .stickers,
                 action: .stickers
+            )
+        )
+        items.append(
+            SettingsSearchItem(
+                id: "stickers/quick-reaction",
+                title: String(localized: "Quick Reaction"),
+                alternate: ["double tap", "like", "emoji", "reaction"],
+                icon: .stickers,
+                breadcrumbs: [stickersTitle],
+                action: .quickReaction
             )
         )
 

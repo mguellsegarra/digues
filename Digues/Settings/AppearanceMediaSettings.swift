@@ -6,6 +6,8 @@ struct StickerSettingsView: View {
     /// In the panel's sheet: a close button, and packs open inside the sheet.
     var isSheet = false
     @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
+    @AppStorage(ReactionUsage.quickReactionEnabledKey) private var quickReactionEnabled = true
+    @AppStorage(ReactionUsage.quickReactionKey) private var quickReactionEmoji = ReactionUsage.quickDefault
     @State private var klipyKey = PrivacyPreferences.klipyKey()
     @State private var giphyKey = PrivacyPreferences.giphyKey()
     @State private var keySaveFailed = false
@@ -56,6 +58,23 @@ struct StickerSettingsView: View {
                     "Single-emoji messages show as a sticker from the pack you choose. Other people still receive the regular emoji"
                 )
                 .font(DiguesTypography.listSectionFooter)
+            }
+            if !editMode.isEditing {
+                Section {
+                    if isSheet {
+                        NavigationLink {
+                            QuickReactionSettingsView()
+                        } label: {
+                            quickReactionRow
+                        }
+                    } else {
+                        TabNavigationLink {
+                            QuickReactionSettingsView()
+                        } label: {
+                            quickReactionRow
+                        }
+                    }
+                }
             }
             Section {
                 ForEach(library.packs) { pack in
@@ -266,6 +285,14 @@ struct StickerSettingsView: View {
                 .accessibilityLabel(Text(label))
         }
         .font(DiguesTypography.listRowTitle)
+    }
+
+    private var quickReactionRow: some View {
+        let value =
+            quickReactionEnabled
+            ? (quickReactionEmoji.isEmpty ? ReactionUsage.quickDefault : quickReactionEmoji)
+            : String(localized: "Off")
+        return SettingsValueRow(title: "Quick Reaction", value: value)
     }
 
     private var animatedEmojiRow: some View {

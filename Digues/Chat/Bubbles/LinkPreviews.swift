@@ -31,12 +31,16 @@ struct LinkPreviewBlock: View {
     var maxWidth: CGFloat? = nil
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.chatActions) private var actions
 
     private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 1.3 }
 
     var body: some View {
         modernBody
-            .onTapGesture { openURL(preview.url) }
+            .onTapGesture {
+                actions.lastBubbleActionAt = CACurrentMediaTime()
+                openURL(preview.url)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isLink)
     }

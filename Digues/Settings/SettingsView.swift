@@ -662,6 +662,8 @@ struct SettingsView: View {
         case .stickers:
             StickerLibrary.shared.reload()
             router?.push(StickerSettingsView())
+        case .quickReaction:
+            router?.push(QuickReactionSettingsView())
         case .attachmentBar:
             router?.push(AttachmentBarSettingsView(client: client, accountId: accountId))
         case .chatListButtons:

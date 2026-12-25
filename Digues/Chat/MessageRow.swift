@@ -564,6 +564,7 @@ struct MessageRow: View {
             ReactionChip(
                 reaction: item.reaction, reactors: actions.reactors(item.owner)
             ) {
+                actions.lastBubbleActionAt = CACurrentMediaTime()
                 if item.reaction.isFromSelf {
                     DiguesHaptics.impact(.soft)
                 } else {

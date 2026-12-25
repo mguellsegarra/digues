@@ -1183,8 +1183,11 @@ private struct ChatScreenContent: View {
                     contactId: contactId, session: session, accountId: accountId, router: tabRouter, model: model)
             }
         }
+        actions.canReact = { [weak store] message, emoji in
+            store?.canReact(message, emoji) ?? false
+        }
         actions.react = { [weak store] message, emoji in
-            if let emoji { ReactionUsage.noteUsed(emoji) }
+            if let emoji, store?.canReact(message, emoji) == true { ReactionUsage.noteUsed(emoji) }
             Task { await store?.react(message, emoji) }
         }
         actions.edit = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .edit($0) } }

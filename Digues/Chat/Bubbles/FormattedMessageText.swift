@@ -173,6 +173,7 @@ struct InlineMarkupText: View {
     @Environment(\.historyMentions) private var mentions
     @Environment(\.historyLinksCommands) private var linksCommands
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    @Environment(\.chatActions) private var actions
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
@@ -202,7 +203,12 @@ struct InlineMarkupText: View {
                         dust: textColor,
                         search: searchQuery.isEmpty ? nil : SearchMatchRenderer(isDark: theme.isDark)))
             }
-            .gesture(TapGesture().onEnded { withAnimation(.easeOut(duration: 0.4)) { revealed = true } }, isEnabled: !revealed)
+            .gesture(
+                TapGesture().onEnded {
+                    actions.lastBubbleActionAt = CACurrentMediaTime()
+                    withAnimation(.easeOut(duration: 0.4)) { revealed = true }
+                }, isEnabled: !revealed
+            )
             .accessibilityAction(named: "Reveal Spoiler") { revealed = true }
         } else if !searchQuery.isEmpty {
             text.textRenderer(SearchMatchRenderer(isDark: theme.isDark))
@@ -358,6 +364,7 @@ private struct CodeBlockView: View {
     let accent: Color
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.chatActions) private var actions
     @State private var copied = false
     @Environment(\.historySearchQuery) private var searchQuery
 
@@ -399,7 +406,10 @@ private struct CodeBlockView: View {
             .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
-        .onTapGesture { copy() }
+        .onTapGesture {
+            actions.lastBubbleActionAt = CACurrentMediaTime()
+            copy()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Copy") { copy() }
     }

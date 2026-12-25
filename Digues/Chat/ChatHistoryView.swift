@@ -267,6 +267,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private let swipe = ReplySwipeRecognizer()
     /// A tap anywhere in the history closes the keyboard; it never takes the touch from buttons, links or bubbles.
     private let dismissTap = UITapGestureRecognizer()
+    /// Double-tapping a message bubble toggles the quick like reaction.
+    private let doubleTap = UITapGestureRecognizer()
+    /// Supplies the configured quick reaction (nil when disabled); overridable in tests to stay isolated from UserDefaults.
+    var quickReactionProvider: () -> String? = { ReactionUsage.quickReaction() }
     /// In selection mode, tapping anywhere on a message row toggles its selection.
     private let selectionTap = UITapGestureRecognizer()
     /// In selection mode, dragging vertically along the leading circle column selects or deselects rows in one sweep.
@@ -365,6 +369,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         dismissTap.cancelsTouchesInView = false
         dismissTap.delegate = self
         collectionView.addGestureRecognizer(dismissTap)
+        doubleTap.addTarget(self, action: #selector(doubleTapBubble))
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.cancelsTouchesInView = false
+        doubleTap.delegate = self
+        collectionView.addGestureRecognizer(doubleTap)
+        dismissTap.require(toFail: doubleTap)
         selectionTap.addTarget(self, action: #selector(tapSelectRow))
         selectionTap.cancelsTouchesInView = true
         selectionTap.delegate = self
@@ -1865,6 +1875,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard selectedIds != nil, let cell = messageRow(at: point) else { return false }
             return touch.location(in: cell).x < 48
         }
+        if gesture === doubleTap {
+            return shouldReceiveDoubleTap(at: touch.location(in: collectionView))
+        }
         // Away from a message the swipe never sees the touch, so it can't hold up the scroll.
         return gesture !== swipe || messageRow(at: touch.location(in: collectionView)) != nil
     }
@@ -1875,11 +1888,56 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         gesture === dismissTap || other === dismissTap
     }
 
+    private static func blocksDoubleTapReaction(_ message: ChatMessage) -> Bool {
+        switch BubbleContentKind(message) {
+        case .call, .file, .voice, .location: true
+        case .text, .media, .sticker, .emoji: false
+        }
+    }
+
+    func shouldReceiveDoubleTap(at location: CGPoint) -> Bool {
+        guard quickReactionProvider() != nil,
+            selectedIds == nil, menu?.isShown != true, presentedViewController == nil,
+            let cell = bubble(at: location),
+            let rowMessage = cell.message,
+            !Self.blocksDoubleTapReaction(rowMessage)
+        else { return false }
+        let inCell = cell.contentView.convert(location, from: collectionView)
+        return cell.link(at: inCell) == nil
+    }
+
+    @objc private func doubleTapBubble() {
+        handleDoubleTap(at: doubleTap.location(in: collectionView))
+    }
+
+    func handleDoubleTap(at location: CGPoint, quick: String? = nil) {
+        let resolvedQuick = quick ?? quickReactionProvider()
+        let now = CACurrentMediaTime()
+        guard let resolvedQuick, !resolvedQuick.isEmpty,
+            selectedIds == nil, menu?.isShown != true, presentedViewController == nil,
+            now - lastLinkTapAt >= 0.4, now - actions.lastBubbleActionAt >= 0.4,
+            let cell = bubble(at: location), let rowMessage = cell.message,
+            !Self.blocksDoubleTapReaction(rowMessage)
+        else { return }
+        let inCell = cell.contentView.convert(location, from: collectionView)
+        guard cell.link(at: inCell) == nil else { return }
+        let message = cell.albumMessage(at: inCell) ?? rowMessage
+        let next = ReactionUsage.quickReactionToggle(for: message, quick: resolvedQuick)
+        guard actions.canReact(message, next) else { return }
+        if next == nil {
+            DiguesHaptics.impact(.soft)
+        } else {
+            DiguesHaptics.tap()
+        }
+        actions.react(message, next)
+    }
+
     @objc private func tapHistory() {
         let tappedAt = CACurrentMediaTime()
         // Wait one turn so an inline link, /command or media tap runs first without the keyboard drop cancelling it.
+        // Guard window covers the double-tap timeout when dismissTap waits for doubleTap to fail on a bubble.
         DispatchQueue.main.async { [weak self] in
-            guard let self, lastLinkTapAt < tappedAt - 0.15, actions.lastBubbleActionAt < tappedAt - 0.15 else { return }
+            guard let self, lastLinkTapAt < tappedAt - 0.5, actions.lastBubbleActionAt < tappedAt - 0.5 else { return }
             UIApplication.shared.dismissKeyboard()
         }
     }

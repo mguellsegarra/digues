@@ -14,6 +14,8 @@ import SwiftUI
     var replyPrivately: (ChatMessage) -> Void = { _ in }
     /// Opens the 1:1 profile screen for a contact id (message sender, mention, vCard).
     var openSenderProfile: (Int) -> Void = { _ in }
+    /// Whether this chat accepts sending (or removing, when nil) `emoji` on `message`.
+    var canReact: (ChatMessage, String?) -> Bool = { _, _ in true }
     /// nil removes the own reaction.
     var react: (ChatMessage, String?) -> Void = { _, _ in }
     var edit: (ChatMessage) -> Void = { _ in }
