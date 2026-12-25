@@ -37,8 +37,10 @@ import SwiftUI
     var openViewedSpoiler: (ChatMessage) -> Void = { _ in }
     /// Confirms the first-time Digues-client warning before sending a spoiler to a contact/group.
     var confirmSpoilerSend: () async -> Bool = { true }
-    /// Opens a file with Quick Look.
+    /// Opens a file with Quick Look (or the Markdown viewer for `.md` files).
     var openFile: (ChatMessage) -> Void = { _ in }
+    /// Opens a Markdown-formatted message in the full-screen reader.
+    var openMarkdown: (ChatMessage) -> Void = { _ in }
     /// The profile the chat belongs to, for what a row looks up by message id.
     var accountId = 0
     /// The profile's own name; core calls the self contact "Me".

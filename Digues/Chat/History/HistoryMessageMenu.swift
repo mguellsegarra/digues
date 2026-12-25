@@ -146,6 +146,11 @@ final class HistoryMessageMenu: UIViewController {
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
+        if MarkdownDocument.isRichMessage(message.text) {
+            addRow(String(localized: "Read"), icon: "doc.richtext") { [actions, message] in
+                actions.openMarkdown(message)
+            }
+        }
         if PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
             != nil
         {
