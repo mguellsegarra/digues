@@ -37,11 +37,14 @@ final class ContextGesture: UIGestureRecognizer {
     private var initialWindowLocation: CGPoint = .zero
     private var isValidated = false
     private var wasActivated = false
+    private var scrubGate = ContextScrubGate()
 
     var shouldBegin: ((CGPoint) -> Bool)?
     var activationProgress: ((CGFloat, ContextGestureTransition) -> Void)?
     var activated: ((ContextGesture, CGPoint) -> Void)?
-    var externalUpdated: ((UIView?, CGPoint) -> Void)?
+    var externalUpdated: ((UIView?, CGPoint) -> Void)? {
+        didSet { scrubGate.reset() }
+    }
     var externalEnded: (((UIView?, CGPoint)?) -> Void)?
     var cancelGesturesOnActivation: (() -> Void)?
 
@@ -186,16 +189,19 @@ final class ContextGesture: UIGestureRecognizer {
         super.touchesMoved(touches, with: event)
         guard let touch = trackedTouch, touches.contains(touch) else { return }
         // Measure pre-activation drag in window space: `view` coordinates scroll with a UIScrollView's content.
-        if !wasActivated {
+        guard wasActivated else {
             let windowLocation = touch.location(in: nil)
             if hypot(windowLocation.x - initialWindowLocation.x, windowLocation.y - initialWindowLocation.y)
                 > cancelMovementThreshold
             {
                 cancel()
-                return
             }
+            return
         }
-        externalUpdated?(view, touch.location(in: view))
+        guard externalUpdated != nil else { return }
+        if scrubGate.moved(toWindowY: touch.location(in: nil).y) {
+            externalUpdated?(view, touch.location(in: view))
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -209,7 +215,7 @@ final class ContextGesture: UIGestureRecognizer {
         } else {
             currentProgress = 0
         }
-        externalEnded?((view, touch.location(in: view)))
+        externalEnded?(wasActivated && scrubGate.isArmed ? (view, touch.location(in: view)) : nil)
         stopTimers()
         state = wasActivated ? .ended : .failed
     }
@@ -254,6 +260,27 @@ final class ContextGesture: UIGestureRecognizer {
         for subview in view.subviews {
             cancelOtherGestures(except: gesture, in: subview)
         }
+    }
+}
+
+/// Arms drag-to-select only after a deliberate vertical drag measured from when the menu attached.
+struct ContextScrubGate {
+    nonisolated static let threshold: CGFloat = 12
+    private var originY: CGFloat?
+    private(set) var isArmed = false
+
+    nonisolated mutating func moved(toWindowY y: CGFloat) -> Bool {
+        let origin = originY ?? y
+        originY = origin
+        if abs(y - origin) > Self.threshold {
+            isArmed = true
+        }
+        return isArmed
+    }
+
+    nonisolated mutating func reset() {
+        originY = nil
+        isArmed = false
     }
 }
 

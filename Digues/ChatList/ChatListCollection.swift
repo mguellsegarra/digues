@@ -648,7 +648,6 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             pressedRowId = nil
 
             let cellFrameInWindow = cell.convert(cell.bounds, to: window)
-            let pressOrigin = collectionView.convert(location, to: window)
             DiguesHaptics.impact(.medium)
 
             weak var peekMenu: ChatPeekMenu?
@@ -667,7 +666,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                     else { return cellFrameInWindow }
                     return currentCell.convert(currentCell.bounds, to: currentWindow)
                 },
-                onWillAnimateIn: { [weak self, weak cell] in
+                onWillAnimateIn: { [weak self, weak cell, weak gesture] in
                     if let cell {
                         ContextPressTransform.resetImmediately(cell.contentView.layer)
                     }
@@ -678,6 +677,19 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                         confirmedHighlightRowId = nil
                         if let indexPath = dataSource.indexPath(for: .row(id)) {
                             collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
+                        }
+                    }
+                    guard let menu = peekMenu else { return }
+                    gesture?.externalUpdated = { [weak menu, weak self] _, point in
+                        guard let menu, let self, let window = view.window else { return }
+                        menu.track(collectionView.convert(point, to: window), state: .changed)
+                    }
+                    gesture?.externalEnded = { [weak menu, weak self] pair in
+                        guard let menu, let self, let window = view.window else { return }
+                        if let (_, point) = pair {
+                            menu.track(collectionView.convert(point, to: window), state: .ended)
+                        } else {
+                            menu.track(.zero, state: .cancelled)
                         }
                     }
                 },
@@ -693,20 +705,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             )
             peekMenu = menu
             activePeekMenu = menu
-
-            gesture.externalUpdated = { [weak menu, weak self] _, point in
-                guard let menu, let self, let window = view.window else { return }
-                menu.track(collectionView.convert(point, to: window), state: .changed)
-            }
-            gesture.externalEnded = { [weak menu, weak self] pair in
-                guard let menu, let self, let window = view.window else { return }
-                if let (_, point) = pair {
-                    menu.track(collectionView.convert(point, to: window), state: .ended)
-                } else {
-                    menu.track(.zero, state: .cancelled)
-                }
-            }
-            menu.show(over: self, pressOrigin: pressOrigin, waitForReady: menuConfig.waitsForReady)
+            menu.show(over: self, waitForReady: menuConfig.waitsForReady)
         }
         collectionView.addGestureRecognizer(contextGesture)
     }

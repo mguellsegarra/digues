@@ -1267,9 +1267,23 @@ private struct ChatScreenContent: View {
             }
             return confirmed
         }
-        actions.openFile = { message in
+        actions.openFile = { [theme] message in
             UIApplication.shared.dismissKeyboard()
-            quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
+            guard let path = message.file else { return }
+            let url = URL(fileURLWithPath: path)
+            if MarkdownDocument.isMarkdownFile(fileName: message.fileName, file: path, mime: message.fileMime) {
+                let title = message.fileName ?? url.lastPathComponent
+                MarkdownViewerPresenter.presentFile(url: url, title: title, theme: theme) {
+                    quickLook.wrappedValue = url
+                }
+            } else {
+                quickLook.wrappedValue = url
+            }
+        }
+        actions.openMarkdown = { [theme] message in
+            UIApplication.shared.dismissKeyboard()
+            let title = message.sender.displayName.isEmpty ? String(localized: "Document") : message.sender.displayName
+            MarkdownViewerPresenter.presentMessage(text: message.text, title: title, theme: theme)
         }
         actions.accountId = store.accountId
         actions.selfName = { [profiles = model.profiles, accountId = store.accountId] in profiles.name(of: accountId) }

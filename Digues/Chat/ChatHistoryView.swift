@@ -282,8 +282,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var crossedThreshold = false
     private weak var menu: HistoryMessageMenu?
     private var pressedBubbleSnapshot: (messageId: Int, rect: CGRect, image: UIImage)?
-    private var pressOrigin = CGPoint.zero
-    private var scrubbing = false
     private var didInitialApply = false
     /// Media time the last sent bubble lands; until then a composer resize moves the rows with the flight.
     private var sendLandsAt: CFTimeInterval = 0
@@ -1969,7 +1967,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         pressedBubbleSnapshot = nil
         guard let target = pressedBubbleCell else { return }
         pressedBubbleCell = nil
-        if animated, let frame = target.bubbleFrame {
+        if animated, let frame = target.extractedFrame {
             ContextPressTransform.apply(progress: 0, transition: .ended(1), to: target.contentView.layer, targetRect: frame)
         } else {
             ContextPressTransform.resetImmediately(target.contentView.layer)
@@ -1977,7 +1975,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func captureBubbleSnapshot(of cell: HistoryMessageCell) {
-        guard let messageId = cell.message?.id, var rect = cell.bubbleFrame, let window = view.window else {
+        guard let messageId = cell.message?.id, var rect = cell.extractedFrame, let window = view.window else {
             pressedBubbleSnapshot = nil
             return
         }
@@ -2033,7 +2031,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if case .begin = transition {
                 captureBubbleSnapshot(of: cell)
             }
-            guard let frame = pressedBubbleSnapshot?.rect ?? cell.bubbleFrame else { return }
+            guard let frame = pressedBubbleSnapshot?.rect ?? cell.extractedFrame else { return }
             ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer, targetRect: frame)
             if case .ended = transition {
                 pressedBubbleCell = nil
@@ -2066,7 +2064,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             heldCell.contentView.layer.sublayerTransform = CATransform3DIdentity
         }
         let hitCell = bubble(at: location)
-        let unclippedRect = hitCell?.bubbleFrame
+        let unclippedRect = hitCell?.extractedFrame
         let inCell = hitCell.map { $0.contentView.convert(location, from: collectionView) }
         let albumHit = hitCell.flatMap { cell in inCell.flatMap { cell.albumMessage(at: $0) } }
         let linkHit = hitCell.flatMap { cell in inCell.flatMap { cell.link(at: $0) } }
@@ -2107,7 +2105,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
         }
         let source = cell.contentView.convert(rect, to: window)
-        let origin = collectionView.convert(location, to: window)
         let present = { [weak self, weak cell, weak gesture] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
             let activePressScale = self.pressedBubbleCell === cell ? pressScale : 1
@@ -2124,23 +2121,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                         if self?.pressedBubbleCell === cell { self?.pressedBubbleCell = nil }
                         ContextPressTransform.resetImmediately(cell.contentView.layer)
                     }
-                    cell.setExtracted(extracted ? cell.bubbleFrame : nil)
+                    cell.setExtracted(extracted ? cell.extractedFrame : nil)
                 })
-            scrubbing = false
-            pressOrigin = origin
             self.menu = menu
             gesture?.externalUpdated = { [weak self, weak menu] _, point in
                 guard let self, let menu, let window = view.window else { return }
-                let pointInWindow = collectionView.convert(point, to: window)
-                if hypot(pointInWindow.x - pressOrigin.x, pointInWindow.y - pressOrigin.y) > 8 { scrubbing = true }
-                if scrubbing { menu.track(pointInWindow, state: .changed) }
+                menu.track(collectionView.convert(point, to: window), state: .changed)
             }
             gesture?.externalEnded = { [weak self, weak menu] pair in
                 guard let self, let menu, let window = view.window else { return }
                 if let (_, point) = pair {
-                    let pointInWindow = collectionView.convert(point, to: window)
-                    if scrubbing { menu.track(pointInWindow, state: .ended) }
-                } else if scrubbing {
+                    menu.track(collectionView.convert(point, to: window), state: .ended)
+                } else {
                     menu.track(.zero, state: .cancelled)
                 }
             }

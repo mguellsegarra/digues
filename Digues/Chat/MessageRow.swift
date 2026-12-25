@@ -243,6 +243,7 @@ struct MessageRow: View {
                     }
                 if reactionsOutsideBubble { reactionChips }
             }
+            .background(HistoryExtractedMarker())
             .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
             if isFailed {
                 // 29pt column: 6pt gap, 22pt marker, 1pt trailing breathing room.

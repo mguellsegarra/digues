@@ -320,6 +320,23 @@ final class ContextActionCard: UIView {
     }
 
     func track(_ pointInCard: CGPoint, state: UIGestureRecognizer.State) {
+        if state == .ended {
+            let chosen = hoveredButton
+            if let old = hoveredButton, let hl = rowHighlights[ObjectIdentifier(old)] {
+                UIView.animate(withDuration: 0.2) { hl.alpha = 0 }
+            }
+            hoveredButton = nil
+            chosen?.sendActions(for: .touchUpInside)
+            return
+        }
+        if state == .cancelled || state == .failed {
+            if let old = hoveredButton, let hl = rowHighlights[ObjectIdentifier(old)] {
+                UIView.animate(withDuration: 0.2) { hl.alpha = 0 }
+            }
+            hoveredButton = nil
+            return
+        }
+
         let hitButton: UIButton? =
             bounds.contains(pointInCard)
             ? actionButtons.first { button in
@@ -337,20 +354,6 @@ final class ContextActionCard: UIView {
                 DiguesHaptics.tap()
             }
             hoveredButton = hitButton
-        }
-
-        if state == .ended {
-            let chosen = hoveredButton
-            if let old = hoveredButton, let hl = rowHighlights[ObjectIdentifier(old)] {
-                UIView.animate(withDuration: 0.2) { hl.alpha = 0 }
-            }
-            hoveredButton = nil
-            chosen?.sendActions(for: .touchUpInside)
-        } else if state == .cancelled || state == .failed {
-            if let old = hoveredButton, let hl = rowHighlights[ObjectIdentifier(old)] {
-                UIView.animate(withDuration: 0.2) { hl.alpha = 0 }
-            }
-            hoveredButton = nil
         }
     }
 }

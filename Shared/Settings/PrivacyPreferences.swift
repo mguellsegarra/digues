@@ -318,28 +318,28 @@ nonisolated enum ChatLockPreferences {
             ?? defaultNotificationLevel(in: defaults)
     }
 
-    /// Locked chats that have no per-chat override and therefore follow the global default.
-    static func lockedChatsUsingDefault(in defaults: UserDefaults = store) -> [(accountId: Int, chatId: Int)] {
-        let locked = lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "")
-        let overrides = notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")
-        return locked.sorted().compactMap { key in
-            guard overrides[key] == nil else { return nil }
+    /// All locked chats across profiles, sorted deterministically.
+    static func allLockedChats(in defaults: UserDefaults = store) -> [(accountId: Int, chatId: Int)] {
+        lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "").sorted().compactMap { key in
             let parts = key.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let accountId = Int(parts[0]), let chatId = Int(parts[1]) else { return nil }
             return (accountId, chatId)
         }
     }
 
+    /// Locked chats that have no per-chat override and therefore follow the global default.
+    static func lockedChatsUsingDefault(in defaults: UserDefaults = store) -> [(accountId: Int, chatId: Int)] {
+        let overrides = notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")
+        return allLockedChats(in: defaults).filter {
+            overrides[chatKey(accountId: $0.accountId, chatId: $0.chatId)] == nil
+        }
+    }
+
     /// Whether turning global Show Preview back on would reveal details (name or message) for at least one locked chat.
     static func hasLockedChatAboveHidden(in defaults: UserDefaults = store) -> Bool {
-        for key in lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "") {
-            let parts = key.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2, let accountId = Int(parts[0]), let chatId = Int(parts[1]) else { continue }
-            if effectiveNotificationLevel(accountId: accountId, chatId: chatId, globalPreview: true, in: defaults) > .hidden {
-                return true
-            }
+        allLockedChats(in: defaults).contains {
+            effectiveNotificationLevel(accountId: $0.accountId, chatId: $0.chatId, globalPreview: true, in: defaults) > .hidden
         }
-        return false
     }
 
     private static func saveLockedChatKeys(_ keys: Set<String>, in defaults: UserDefaults) {

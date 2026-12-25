@@ -176,20 +176,18 @@ enum MessageNotification {
     }
 
     /// `content` shown as a message from the intent's sender, or unchanged without the communication entitlement.
-    /// Pass `donates: false` for locked chats so the avatar still renders without adding the chat to system suggestions.
+    /// iOS requires donating the incoming `INInteraction` before `updating(from:)` renders a communication banner.
     static func updating(
         _ content: UNNotificationContent, donated: INSendMessageIntent, displayed: INSendMessageIntent,
-        id: String, accountId: Int, chatId: Int, donates: Bool = true
+        id: String, accountId: Int, chatId: Int
     ) async -> UNNotificationContent {
         do {
-            if donates {
-                let interaction = INInteraction(intent: donated, response: nil)
-                interaction.direction = .incoming
-                // Lets a deleted message, chat or profile take its donation with it.
-                interaction.identifier = id
-                interaction.groupIdentifier = ShareSuggestions.group(accountId: accountId, chatId: chatId)
-                try await interaction.donate()
-            }
+            let interaction = INInteraction(intent: donated, response: nil)
+            interaction.direction = .incoming
+            // Lets a deleted message, chat or profile take its donation with it.
+            interaction.identifier = id
+            interaction.groupIdentifier = ShareSuggestions.group(accountId: accountId, chatId: chatId)
+            try await interaction.donate()
             return try content.updating(from: displayed)
         } catch {
             // Without the communication entitlement the plain notification with the app icon still posts.
@@ -285,6 +283,15 @@ enum MessageNotification {
         guard parts.count == 2, let accountId = Int(parts[0]), let msgId = Int(parts[1]) else { return nil }
         return (accountId, msgId)
     }
+
+    /// The `INInteraction.identifier` donated for a delivered banner, even when the push kept its APNs UUID identifier.
+    static func interactionIdentifier(of request: UNNotificationRequest) -> String? {
+        guard let message = message(of: request) else { return nil }
+        if request.content.userInfo["isWebxdcNotify"] as? Bool == true {
+            return webxdcIdentifier(accountId: message.accountId, msgId: message.msgId)
+        }
+        return identifier(accountId: message.accountId, msgId: message.msgId)
+    }
 }
 
 /// A message, ringing call or webxdc notification that arrived during a notification fetch.
@@ -306,7 +313,6 @@ struct PushBanner {
     let sender: NotificationSender?
     let profile: String?
     let showsPreview: Bool
-    let donatesInteraction: Bool
     let isLocked: Bool
     let level: LockedChatNotificationLevel
 }
@@ -423,8 +429,7 @@ extension MessageNotification {
                 banners.insert(
                     PushBanner(
                         id: bannerId, content: content, accountId: message.accountId, chat: chat, sender: messageSender,
-                        profile: profile, showsPreview: showsSender, donatesInteraction: showsSender && !isLocked,
-                        isLocked: isLocked, level: level), at: 0)
+                        profile: profile, showsPreview: showsSender, isLocked: isLocked, level: level), at: 0)
             } catch {
                 // Skip this one; the others still show.
             }

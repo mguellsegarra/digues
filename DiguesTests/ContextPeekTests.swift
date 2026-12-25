@@ -107,4 +107,69 @@ struct ContextPeekTests {
         #expect(abs(da - 0.15) < 0.01)
         #expect(dr > 0.99)
     }
+
+    @Test("Scrub gate arms only after exceeding the vertical threshold from the first post-attach move")
+    func scrubGateVerticalThreshold() {
+        var gate = ContextScrubGate()
+        #expect(!gate.isArmed)
+        // First move captures the origin and never arms, regardless of coordinate value.
+        let firstMove = gate.moved(toWindowY: 500)
+        #expect(!firstMove)
+        #expect(!gate.isArmed)
+        // Movement up to and including the 12 pt threshold (both up and down) does not arm.
+        let atPlus12 = gate.moved(toWindowY: 512)
+        let atMinus12 = gate.moved(toWindowY: 488)
+        #expect(!atPlus12)
+        #expect(!atMinus12)
+        #expect(!gate.isArmed)
+        // Crossing 12 pt arms the gate and keeps it armed even when returning to the origin.
+        let atPlus13 = gate.moved(toWindowY: 513)
+        #expect(atPlus13)
+        #expect(gate.isArmed)
+        let backAtOrigin = gate.moved(toWindowY: 500)
+        #expect(backAtOrigin)
+        #expect(gate.isArmed)
+
+        // Resetting (as when a new menu attaches) clears both armed state and origin.
+        gate.reset()
+        #expect(!gate.isArmed)
+        let secondOrigin = gate.moved(toWindowY: 200)
+        let secondAtMinus12 = gate.moved(toWindowY: 188)
+        let secondAtMinus13 = gate.moved(toWindowY: 187)
+        #expect(!secondOrigin)
+        #expect(!secondAtMinus12)
+        #expect(secondAtMinus13)
+        #expect(gate.isArmed)
+    }
+
+    @Test("Action card release fires the hovered button without re-hit-testing the lift point")
+    @MainActor
+    func actionCardReleaseUsesHoveredButton() {
+        var firstFired = 0
+        var secondFired = 0
+        let menu = UIMenu(children: [
+            UIAction(title: "First") { _ in firstFired += 1 },
+            UIAction(title: "Second") { _ in secondFired += 1 },
+        ])
+        let card = ContextActionCard()
+        card.configure(with: menu)
+        card.onAction = { handler in handler() }
+        let size = card.preferredSize(maxWidth: 250, maxHeight: 300)
+        card.frame = CGRect(origin: .zero, size: size)
+        card.layoutIfNeeded()
+
+        let topPoint = CGPoint(x: size.width / 2, y: 20)
+        let bottomPoint = CGPoint(x: size.width / 2, y: size.height - 20)
+
+        // Releasing without a prior hovered row fires nothing even when the lift lands on a row.
+        card.track(topPoint, state: .ended)
+        #expect(firstFired == 0)
+        #expect(secondFired == 0)
+
+        // Hovering the first row and lifting over the second row still triggers the hovered first row.
+        card.track(topPoint, state: .changed)
+        card.track(bottomPoint, state: .ended)
+        #expect(firstFired == 1)
+        #expect(secondFired == 0)
+    }
 }
