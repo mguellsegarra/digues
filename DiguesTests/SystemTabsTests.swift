@@ -359,6 +359,41 @@ struct SystemTabsTests {
         #expect(abs(bar.activeLensFrameForTesting.width - expectedWidth) < 0.5)
     }
 
+    @Test func modernFilterBarRendersUnreadBadgesWithActiveAndMutedColors() {
+        let bar = ModernFilterBar(frame: CGRect(x: 0, y: 0, width: 390, height: 38))
+        let theme = DiguesTheme.classic
+        bar.applyTheme(theme)
+        bar.update(
+            pills: [
+                ModernFilterBar.Pill(id: "all", title: "All", unreadCount: 0, hasMenu: false),
+                ModernFilterBar.Pill(
+                    id: "active", title: "Família", unreadCount: 3, hasUnmutedUnread: true, dotColor: .systemRed,
+                    hasMenu: true),
+                ModernFilterBar.Pill(
+                    id: "muted", title: "Altres", unreadCount: 1200, hasUnmutedUnread: false, hasMenu: true),
+            ],
+            selectedId: "all")
+
+        let badges = bar.pillBadgesForTesting
+        #expect(badges.count == 3)
+        #expect(badges[0].isHidden)
+        #expect(badges[0].text == nil)
+
+        #expect(!badges[1].isHidden)
+        #expect(badges[1].text == "3")
+        #expect(
+            badges[1].backgroundColor
+                == UIColor(theme.chatList.unreadBadgeActiveBackground)
+                .resolvedColor(with: bar.traitCollection))
+
+        #expect(!badges[2].isHidden)
+        #expect(badges[2].text == "999+")
+        #expect(
+            badges[2].backgroundColor
+                == UIColor(theme.chatList.unreadBadgeMutedBackground)
+                .resolvedColor(with: bar.traitCollection))
+    }
+
     @Test func chatFolderPagerStateSyncSelectionDoesNotSnapValidTab() {
         let state = ChatFolderPagerState()
         let folderId = UUID()

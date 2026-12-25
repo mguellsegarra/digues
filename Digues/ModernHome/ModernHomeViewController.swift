@@ -789,15 +789,18 @@ final class ModernHomeViewController: UIViewController {
         pagerState.syncSelection(tabs: tabs)
         let isDark = traitCollection.userInterfaceStyle == .dark
         let pills: [ModernFilterBar.Pill] = tabs.compactMap { tab in
-            let unread = folderStore.unreadBadge(in: store.rows, archivedChats: store.archivedChats, for: tab).count
+            let badge = folderStore.unreadBadge(in: store.rows, archivedChats: store.archivedChats, for: tab)
             switch tab {
             case .allChats:
-                return ModernFilterBar.Pill(id: "all", title: String(localized: "All"), unreadCount: unread, hasMenu: false)
+                return ModernFilterBar.Pill(
+                    id: "all", title: String(localized: "All"), unreadCount: badge.count,
+                    hasUnmutedUnread: badge.hasUnmuted, hasMenu: false)
             case .folder(let id):
                 guard let folder = folderStore.folder(id: id) else { return nil }
                 let dotColor = folder.color.map { UIColor($0.color(isDark: isDark)) }
                 return ModernFilterBar.Pill(
-                    id: id.uuidString, title: folder.title, unreadCount: unread, dotColor: dotColor, hasMenu: true)
+                    id: id.uuidString, title: folder.title, unreadCount: badge.count,
+                    hasUnmutedUnread: badge.hasUnmuted, dotColor: dotColor, hasMenu: true)
             }
         }
         let selectedId: String =
