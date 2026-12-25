@@ -10,8 +10,14 @@ final class ChatFolderStore {
     /// Profile email/relay address used to key the synced file across devices; nil until known.
     private(set) var profileAddress: String?
 
-    private(set) var folders: [ChatFolder] = []
-    private(set) var tabOrder: [ChatFolderTabId] = [.allChats]
+    private(set) var folders: [ChatFolder] = [] {
+        didSet { updateColoredFolders() }
+    }
+    private(set) var tabOrder: [ChatFolderTabId] = [.allChats] {
+        didSet { updateColoredFolders() }
+    }
+    /// Folders with a tag color, in tab order. Kept ready because `tags(for:)` runs for every row of every page.
+    private var coloredFolders: [ChatFolder] = []
     var showFolderTags: Bool = false {
         didSet {
             guard showFolderTags != oldValue, !suppressSave else { return }
@@ -184,10 +190,12 @@ final class ChatFolderStore {
     /// Matching folders with a tag color assigned, in tab order.
     func tags(for item: ChatListItem) -> [ChatFolder] {
         guard showFolderTags else { return [] }
-        return orderedTabs.compactMap { tab -> ChatFolder? in
-            guard case .folder(let id) = tab, let folder = folder(id: id), folder.color != nil, folder.matches(item) else {
-                return nil
-            }
+        return coloredFolders.filter { $0.matches(item) }
+    }
+
+    private func updateColoredFolders() {
+        coloredFolders = orderedTabs.compactMap { tab in
+            guard case .folder(let id) = tab, let folder = folder(id: id), folder.color != nil else { return nil }
             return folder
         }
     }

@@ -271,6 +271,62 @@ struct ChatFolderTests {
         #expect(badge.hasUnmuted)
     }
 
+    @Test func tagsFollowEveryFolderChangeInTabOrder() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+        let store = ChatFolderStore(accountId: 12, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+        let chat = try makeChat(id: 60, name: "Marta")
+        let sameChatElsewhere = try makeChat(id: 61, name: " MARTA ")
+        let group = try makeChat(id: 62, name: "Work", chatType: "Group")
+        func titles(_ item: ChatListItem) -> [String] { store.tags(for: item).map(\.title) }
+
+        let contacts = ChatFolder(title: "Contacts", color: .blue, includeCategories: [.contacts])
+        var plain = ChatFolder(title: "Plain", includeCategories: [.contacts])
+        let picked = ChatFolder(title: "Picked", color: .red, includeCategories: [.groups])
+        [contacts, plain, picked].forEach(store.create)
+        #expect(titles(chat).isEmpty)
+        store.showFolderTags = true
+        #expect(titles(chat) == ["Contacts"])
+        #expect(titles(group) == ["Picked"])
+
+        // A view that only reads the tags must still redraw when a folder changes.
+        var invalidated = false
+        withObservationTracking {
+            _ = store.tags(for: chat)
+        } onChange: {
+            MainActor.assumeIsolated { invalidated = true }
+        }
+        plain.color = .green
+        store.update(plain)
+        #expect(invalidated)
+        #expect(titles(chat) == ["Contacts", "Plain"])
+
+        // Picked by hand, and matched by id or by sync key.
+        store.toggleChat(chat, in: picked.id)
+        #expect(titles(chat) == ["Contacts", "Plain", "Picked"])
+        #expect(titles(sameChatElsewhere) == ["Contacts", "Plain", "Picked"])
+
+        store.moveTabs(fromOffsets: IndexSet(integer: 3), toOffset: 0)
+        #expect(titles(chat) == ["Picked", "Contacts", "Plain"])
+
+        // Left out by hand, again by id and by sync key.
+        store.removeChat(chat, from: contacts.id)
+        #expect(titles(chat) == ["Picked", "Plain"])
+        #expect(titles(sameChatElsewhere) == ["Picked", "Plain"])
+
+        try JSONEncoder().encode(store.snapshot).write(to: dir.appendingPathComponent("folders-12.json"))
+        let reloaded = ChatFolderStore(accountId: 12, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+        #expect(reloaded.tags(for: chat).map(\.title) == ["Picked", "Plain"])
+
+        plain.color = nil
+        store.update(plain)
+        #expect(titles(chat) == ["Picked"])
+        store.delete(picked.id)
+        #expect(titles(chat).isEmpty)
+        #expect(titles(group).isEmpty)
+    }
+
     @Test func pagerHeaderInterpolatesPinnedFractionAndCoversBothBands() {
         let fractions: [CGFloat] = [1, 0, 0.5]
         let bottoms: [CGFloat] = [105, 160, 200]
