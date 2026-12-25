@@ -181,6 +181,24 @@ struct ChatSearchTests {
         #expect(search.listMessages.map(\.id) == Array((61...101).reversed()))
     }
 
+    @Test func aNewMessageDoesNotReadTheWholeChatAgainToFilterBySender() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...500))
+        let search = ChatSearch()
+        search.sender = PeerContact(
+            id: 1, displayName: "Me", color: nil, address: "", status: "", profileImage: nil, isBlocked: false, isBot: false,
+            lastSeen: 0)
+        #expect(await search.resolve(core, accountId: 1, chatId: 10) == 500)
+        #expect(core.calls("get_messages") == 5)
+
+        core.setIds(Array(1...501))
+        let json = #"{"contextId":1,"event":{"kind":"IncomingMsg","chatId":10,"msgId":501}}"#
+        search.handle(try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8)), accountId: 1, chatId: 10)
+        _ = await search.resolve(core, accountId: 1, chatId: 10)
+        #expect(search.ids == Array((1...501).reversed()))
+        #expect(core.calls("get_messages") == 6)
+    }
+
     @Test func returningToAnAlreadyLoadedResultSupersedesAnOlderPageInFlight() async throws {
         let core = FakeChatCore()
         core.setIds(Array(1...500))

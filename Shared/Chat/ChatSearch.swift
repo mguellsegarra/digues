@@ -27,6 +27,8 @@ final class ChatSearch {
     private var resolvedRevision = 0
     // A nil set invalidates every cached result after a batch change or an event overflow.
     private var dirtyMessages: Set<Int>? = []
+    /// Who sent each message already read: it never changes, so a new message doesn't mean reading the chat again.
+    @ObservationIgnored private var senders: [Int: Int] = [:]
     var selected: Int? { ids.indices.contains(index) ? ids[index] : nil }
     var isCurrent: Bool { resolved == filter && resolvedRevision == revision && error == nil }
     private(set) var listMessages: [ChatMessage] = []
@@ -74,13 +76,15 @@ final class ChatSearch {
             }
             var matches = candidates
             if let senderId = request.senderId {
-                matches = []
-                for start in stride(from: 0, to: candidates.count, by: 100) {
+                let unread = candidates.filter { senders[$0] == nil }
+                for start in stride(from: 0, to: unread.count, by: 100) {
                     try Task.checkCancellation()
-                    let page = Array(candidates[start..<min(start + 100, candidates.count)])
-                    let messages = try await MessageSearch.messages(client, accountId: accountId, ids: page)
-                    matches += messages.filter { $0.fromId == senderId }.map(\.id)
+                    let page = Array(unread[start..<min(start + 100, unread.count)])
+                    for message in try await MessageSearch.messages(client, accountId: accountId, ids: page) {
+                        senders[message.id] = message.fromId
+                    }
                 }
+                matches = candidates.filter { senders[$0] == senderId }
             }
             var known = knownMessages
             if resolvedRevision != version {
