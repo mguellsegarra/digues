@@ -1,4 +1,5 @@
 // Adapted from Telegram for iOS (GPL-2.0-or-later), see NOTICE
+import Chatmail
 import SwiftUI
 
 /// The composer panel's pages, in tab order.
@@ -680,6 +681,8 @@ private struct GifPage: View {
         weak var sourceView: StickerGridCellView?
         let snapshot: UIView?
         let lottieElapsed: CFTimeInterval?
+        let isHeldInWindow: Bool
+        var expiryTask: Task<Void, Never>?
         let id = UUID()
         let at = ContinuousClock.now
     }
@@ -702,7 +705,9 @@ private struct GifPage: View {
     }
 
     func cancel(_ id: UUID) {
+        let removed = origins.filter { $0.id == id }
         origins.removeAll { $0.id == id }
+        for origin in removed { releaseHeldOrigin(origin) }
     }
 
     func configure(_ cell: HistoryMessageCell, id: String) {
@@ -735,17 +740,27 @@ private struct GifPage: View {
     }
 
     func glide(by shift: CGFloat, remaining: CFTimeInterval) {
+        let key = "glide.\(CACurrentMediaTime())"
         for flight in flights {
             flight.copy.center.y -= shift
             flight.copy.layer.add(
                 DiguesHistoryMotion.curve(
                     keyPath: "position.y", from: shift, duration: remaining,
-                    timing: DiguesHistoryMotion.sendVertical), forKey: "glide.\(CACurrentMediaTime())")
+                    timing: DiguesHistoryMotion.sendVertical), forKey: key)
+            if let snap = flight.snapshot {
+                snap.center.y -= shift
+                snap.layer.add(
+                    DiguesHistoryMotion.curve(
+                        keyPath: "position.y", from: shift, duration: remaining,
+                        timing: DiguesHistoryMotion.sendVertical), forKey: key)
+            }
         }
     }
 
     func reset() {
+        let staleOrigins = origins
         origins.removeAll()
+        for origin in staleOrigins { releaseHeldOrigin(origin) }
         let active = flights
         flights.removeAll()
         for flight in active {
@@ -760,51 +775,110 @@ private struct GifPage: View {
 
     func launch(
         path: String, frame: CGRect, sourceView: StickerGridCellView? = nil, snapshot: UIView? = nil,
-        lottieElapsed: CFTimeInterval? = nil
+        lottieElapsed: CFTimeInterval? = nil, holdInWindow: UIWindow? = nil
     ) {
         guard !frame.isEmpty else { return }
-        origins.removeAll { .now - $0.at >= .seconds(2) }
-        origins.append(Origin(frame: frame, path: path, sourceView: sourceView, snapshot: snapshot, lottieElapsed: lottieElapsed))
+        pruneExpiredOrigins()
+        let shouldHold =
+            holdInWindow != nil && snapshot != nil
+            && !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
+        var origin = Origin(
+            frame: frame, path: path, sourceView: sourceView, snapshot: snapshot, lottieElapsed: lottieElapsed,
+            isHeldInWindow: shouldHold)
+        if shouldHold, let window = holdInWindow, let snap = snapshot {
+            snap.frame = frame
+            snap.isUserInteractionEnabled = false
+            window.addSubview(snap)
+            sourceView?.mediaContainer.isHidden = true
+            let originId = origin.id
+            origin.expiryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                self?.cancel(originId)
+            }
+        }
+        origins.append(origin)
     }
 
     func takeOrigin(named name: String) -> (frame: CGRect, path: String)? {
-        takeFullOrigin(named: name).map { ($0.frame, $0.path) }
+        guard let origin = takeFullOrigin(named: name) else { return nil }
+        releaseHeldOrigin(origin)
+        return (origin.frame, origin.path)
+    }
+
+    private func pruneExpiredOrigins() {
+        let now = ContinuousClock.now
+        let expired = origins.filter { now - $0.at >= .seconds(2) }
+        guard !expired.isEmpty else { return }
+        origins.removeAll { now - $0.at >= .seconds(2) }
+        for origin in expired { releaseHeldOrigin(origin) }
+    }
+
+    private func releaseHeldOrigin(_ origin: Origin) {
+        origin.expiryTask?.cancel()
+        if origin.isHeldInWindow {
+            origin.snapshot?.removeFromSuperview()
+            origin.sourceView?.mediaContainer.isHidden = false
+        }
     }
 
     private func takeFullOrigin(named name: String) -> Origin? {
-        origins.removeAll { .now - $0.at >= .seconds(2) }
+        pruneExpiredOrigins()
         guard let index = origins.firstIndex(where: { URL(fileURLWithPath: $0.path).lastPathComponent == name }) else {
             return nil
         }
-        return origins.remove(at: index)
+        let origin = origins.remove(at: index)
+        origin.expiryTask?.cancel()
+        return origin
     }
 
-    func fly(cell: HistoryMessageCell, frame: CGRect) -> Bool {
+    func fly(cell: HistoryMessageCell, frame: CGRect?) -> Bool {
+        let bounds = cell.contentView.bounds
         guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects),
             let id = cell.item?.id, let window = cell.window, let message = cell.message, message.isOutgoing,
             BubbleContentKind(message) == .sticker, let name = message.fileName,
-            !frame.isEmpty, let origin = takeFullOrigin(named: name)
+            let origin = takeFullOrigin(named: name)
         else { return false }
 
         if let file = message.file {
             bridgeCache(isLottie: message.isLottieSticker, from: origin.path, to: file)
         }
 
+        let expectedSize = Self.expectedStickerSize(for: message, originPath: origin.path)
+        let resolvedFrame: CGRect? = {
+            if let frame, !frame.isEmpty, bounds.insetBy(dx: -1, dy: -1).contains(frame),
+                abs(frame.width - expectedSize.width) <= 2, abs(frame.height - expectedSize.height) <= 2
+            {
+                return frame
+            }
+            return Self.fallbackStickerFrame(for: cell, expectedSize: expectedSize)
+        }()
+
+        guard let resolvedFrame, !resolvedFrame.isEmpty, bounds.insetBy(dx: -1, dy: -1).contains(resolvedFrame) else {
+            releaseHeldOrigin(origin)
+            return false
+        }
+
         let liveOriginFrame: CGRect = {
-            if let sourceView = origin.sourceView, sourceView.window === window {
+            if !origin.isHeldInWindow, let sourceView = origin.sourceView, sourceView.window === window {
                 let live = sourceView.mediaFrame(in: window)
                 if !live.isEmpty { return live }
             }
             return origin.frame
         }()
 
-        let target = cell.contentView.convert(frame, to: window)
+        let target = cell.contentView.convert(resolvedFrame, to: window)
         let key = message.file ?? origin.path
         guard target.width > 0, target.height > 0,
             let copy = makeStandIn(
                 isLottie: message.isLottieSticker, file: message.file, originPath: origin.path,
                 startingElapsed: origin.lottieElapsed, frame: target)
-        else { return false }
+        else {
+            releaseHeldOrigin(origin)
+            return false
+        }
+        if message.isLottieSticker, let snapContents = origin.snapshot?.layer.contents {
+            copy.layer.contents = snapContents
+        }
 
         let scale = min(liveOriginFrame.width / target.width, liveOriginFrame.height / target.height)
         let duration = DiguesHistoryMotion.sendDuration
@@ -814,16 +888,25 @@ private struct GifPage: View {
         let dy = liveOriginFrame.midY - target.midY
 
         hide(cell)
-        origin.sourceView?.playPopBack()
+        if !origin.isHeldInWindow {
+            origin.sourceView?.playPopBack()
+        }
         copy.isUserInteractionEnabled = false
-        window.addSubview(copy)
 
         var snapshotOverlay: UIView?
         if let snap = origin.snapshot {
-            snap.frame = liveOriginFrame
+            if snap.superview === window {
+                window.insertSubview(copy, belowSubview: snap)
+            } else {
+                window.addSubview(copy)
+                window.addSubview(snap)
+            }
+            snap.bounds = CGRect(origin: .zero, size: liveOriginFrame.size)
+            snap.center = CGPoint(x: target.midX, y: target.midY)
             snap.isUserInteractionEnabled = false
-            window.addSubview(snap)
             snapshotOverlay = snap
+        } else {
+            window.addSubview(copy)
         }
 
         generation += 1
@@ -868,20 +951,12 @@ private struct GifPage: View {
             snapScale.isRemovedOnCompletion = false
             snap.layer.add(snapScale, forKey: "scale")
 
-            let snapX = CABasicAnimation(keyPath: "position.x")
-            snapX.fromValue = liveOriginFrame.midX
-            snapX.toValue = target.midX
-            snapX.duration = duration
-            snapX.timingFunction = horizontal
+            let snapX = DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal)
             snapX.fillMode = .both
             snapX.isRemovedOnCompletion = false
             snap.layer.add(snapX, forKey: "x")
 
-            let snapY = CABasicAnimation(keyPath: "position.y")
-            snapY.fromValue = liveOriginFrame.midY
-            snapY.toValue = target.midY
-            snapY.duration = duration
-            snapY.timingFunction = vertical
+            let snapY = DiguesHistoryMotion.curve(keyPath: "position.y", from: dy, duration: duration, timing: vertical)
             snapY.fillMode = .both
             snapY.isRemovedOnCompletion = false
             snap.layer.add(snapY, forKey: "y")
@@ -894,13 +969,16 @@ private struct GifPage: View {
             snapFade.isRemovedOnCompletion = false
             snap.layer.add(snapFade, forKey: "alpha")
 
-            let targetFade = CABasicAnimation(keyPath: "opacity")
-            targetFade.fromValue = 0
-            targetFade.toValue = 1
-            targetFade.duration = targetFadeDuration
-            targetFade.fillMode = .both
-            targetFade.isRemovedOnCompletion = false
-            copy.layer.add(targetFade, forKey: "alpha")
+            // Keep an already-painted stand-in opaque underneath so crossfading the snapshot never dips translucent.
+            if copy.layer.contents == nil && !(copy is UIImageView) {
+                let targetFade = CABasicAnimation(keyPath: "opacity")
+                targetFade.fromValue = 0
+                targetFade.toValue = 1
+                targetFade.duration = targetFadeDuration
+                targetFade.fillMode = .both
+                targetFade.isRemovedOnCompletion = false
+                copy.layer.add(targetFade, forKey: "alpha")
+            }
         }
 
         CATransaction.commit()
@@ -916,6 +994,43 @@ private struct GifPage: View {
         } else {
             BubbleImageCache.alias(from: sourcePath, to: destinationPath)
         }
+    }
+
+    private static func expectedStickerSize(for message: ChatMessage, originPath: String) -> CGSize {
+        let dims: CGSize = {
+            if message.dimensionsWidth > 0, message.dimensionsHeight > 0 {
+                return CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+            }
+            if !message.isLottieSticker {
+                if let file = message.file, let pixels = BubbleImageCache.pixelSize(file) { return pixels }
+                if let pixels = BubbleImageCache.pixelSize(originPath) { return pixels }
+                if let size = (message.file.flatMap(BubbleImageCache.cached) ?? BubbleImageCache.cached(originPath))?.image.size {
+                    return size
+                }
+            }
+            return .zero
+        }()
+        return MediaSizing.stickerSize(for: dims)
+    }
+
+    /// Deterministic outgoing sticker rect inside `cell.contentView` when `HistoryBubbleMarker` has not committed its
+    /// SwiftUI layout yet (e.g. a newly hosted `UIViewRepresentable` reporting a 20×20 placeholder frame).
+    static func fallbackStickerFrame(for cell: HistoryMessageCell, expectedSize: CGSize) -> CGRect? {
+        guard case let .message(message, _, _, _, groupColumn, _, _, burstPosition, _)? = cell.item,
+            message.isOutgoing
+        else { return nil }
+        let bounds = cell.contentView.bounds
+        guard bounds.width >= expectedSize.width, bounds.height >= expectedSize.height else { return nil }
+        let horizontalInset: CGFloat = groupColumn ? 12 : 16
+        let failedColumn: CGFloat = message.isFailed ? 29 : 0
+        let topInset: CGFloat =
+            (burstPosition == .first || burstPosition == .standalone ? 5 : 0) + DiguesMetrics.Bubble.backgroundInset
+        let isRTL = cell.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let x =
+            isRTL
+            ? horizontalInset + failedColumn
+            : bounds.width - horizontalInset - failedColumn - expectedSize.width
+        return CGRect(x: x, y: topInset, width: expectedSize.width, height: expectedSize.height)
     }
 
     private func makeStandIn(

@@ -766,7 +766,8 @@ struct InlineStickerSearchOverlay: UIViewRepresentable {
                 frame: cell.mediaFrame(in: window),
                 sourceView: cell,
                 snapshot: cell.makeFlightSnapshot(),
-                lottieElapsed: cell.currentLottieElapsed
+                lottieElapsed: cell.currentLottieElapsed,
+                holdInWindow: window
             )
         }
         onSelect?(sticker)

@@ -1315,7 +1315,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         for cell in cells {
             guard let id = cell.item?.id, inserted.contains(id) else { continue }
             let isOutgoing = cell.message?.isOutgoing == true
-            if let frame = cell.bubbleFrame, actions.stickerFlight.fly(cell: cell, frame: frame) {
+            // Reused cells still hold the previous row's marker frames until the hosted SwiftUI content lays out.
+            UIView.performWithoutAnimation { cell.contentView.layoutIfNeeded() }
+            if actions.stickerFlight.fly(cell: cell, frame: cell.bubbleFrame) {
                 // The stand-in over the window carries the sticker until it lands.
                 flew = true
             } else if isOutgoing, MediaFlight.fly(cell: cell) {
