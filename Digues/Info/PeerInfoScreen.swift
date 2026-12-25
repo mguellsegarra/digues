@@ -1411,7 +1411,7 @@ struct PeerInfoScreen: View {
     }
 
     private func fileList(_ messages: [ChatMessage]) -> some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(messages) { message in
                 Button {
                     open(message)
@@ -1428,7 +1428,7 @@ struct PeerInfoScreen: View {
     }
 
     private var linksList: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(store.links, id: \.id) { link in
                 Button {
                     openURL(link.url)
