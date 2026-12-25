@@ -237,7 +237,8 @@ struct InlineSuggestionList: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
+            // Lazy: "@" offers every member, and each row decodes its avatar.
+            LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Button {
                         onPick(item)
