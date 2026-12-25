@@ -134,6 +134,9 @@ xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=
 python3 scripts/check-strings.py
 ```
 
+- Debug simulator builds leave out the nine `.icon` alternate app icons, so picking one there shows an error. To work on
+  app icons, or to run `everyIconChoiceIsInTheBuiltApp` against all of them, add `EXCLUDED_SOURCE_FILE_NAMES=` to the
+  `xcodebuild` command. iPhone and Release builds always include them.
 - A change is done when the iOS app builds with no new warnings, lint is empty, the iOS tests pass and `check-strings.py`
   passes. Mac development is frozen: do not build or test `Digues Mac`; `scripts/check-strings.py` reads only `build/dd`
   by default (preserving existing Mac keys) and only checks `build/dd-mac` when passed `--include-mac`.
