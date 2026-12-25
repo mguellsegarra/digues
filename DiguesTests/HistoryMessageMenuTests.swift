@@ -211,24 +211,25 @@ struct HistoryMessageMenuTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        func measureFrames(withReactions: Bool) throws -> (bubble: CGRect, extracted: CGRect) {
-            let reactionsField =
-                withReactions
-                ? #","reactions":{"reactions":[{"emoji":"👍","count":2,"isFromSelf":false}]}"#
-                : ""
+        func measureFrames(
+            text: String, isOutgoing: Bool, hidesBurstFooter: Bool, reactionsJSON: String?
+        ) throws -> (bubble: CGRect, extracted: CGRect) {
+            let fromId = isOutgoing ? 1 : 12
+            let state = isOutgoing ? 28 : 10
+            let reactionsField = reactionsJSON.map { #","reactions":\#($0)"# } ?? ""
             let data = Data(
                 #"""
-                {"id":6,"chatId":10,"fromId":1,"text":"See you soon","state":28,"timestamp":1,"sortTimestamp":1,
-                 "receivedTimestamp":0,"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
+                {"id":6,"chatId":10,"fromId":\#(fromId),"text":"\#(text)","state":\#(state),"timestamp":1,"sortTimestamp":1,
+                 "receivedTimestamp":0,"sender":{"id":\#(fromId),"displayName":"Peer","address":"peer@example.org","color":"#876492"},
                  "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"\#(reactionsField)}
                 """#.utf8)
             let message = try JSONDecoder().decode(ChatMessage.self, from: data)
-            let cell = HistoryMessageCell(frame: CGRect(x: 0, y: 0, width: 393, height: 140))
+            let cell = HistoryMessageCell(frame: CGRect(x: 0, y: 0, width: 393, height: 180))
             cell.contentConfiguration = UIHostingConfiguration {
                 MessageRow(
                     message: message, position: .standalone, showsName: false, showsAvatar: false,
                     reservesAvatarColumn: false, containerWidth: 393, regularWidth: false, album: [],
-                    burstPosition: nil, hidesBurstFooter: false
+                    burstPosition: nil, hidesBurstFooter: hidesBurstFooter
                 )
                 .environment(\.chatActions, ChatActions())
             }
@@ -243,12 +244,33 @@ struct HistoryMessageMenuTests {
             return (bubble, extracted)
         }
 
-        let plain = try measureFrames(withReactions: false)
-        #expect(abs(plain.extracted.height - plain.bubble.height) < 0.5)
-        #expect(abs(plain.extracted.width - plain.bubble.width) < 0.5)
+        let singleReaction = #"{"reactions":[{"emoji":"👍","count":2,"isFromSelf":false}]}"#
+        let wideReaction = #"{"reactions":[{"emoji":"👍","count":123,"isFromSelf":false}]}"#
 
-        let reacted = try measureFrames(withReactions: true)
-        #expect(reacted.extracted.height > reacted.bubble.height + 10)
-        #expect(reacted.extracted.insetBy(dx: -0.5, dy: -0.5).contains(reacted.bubble))
+        for isOutgoing in [true, false] {
+            let plain = try measureFrames(
+                text: "See you soon", isOutgoing: isOutgoing, hidesBurstFooter: false, reactionsJSON: nil)
+            #expect(abs(plain.extracted.height - plain.bubble.height) < 0.5)
+            #expect(abs(plain.extracted.width - plain.bubble.width) < 0.5)
+
+            let reacted = try measureFrames(
+                text: "See you soon", isOutgoing: isOutgoing, hidesBurstFooter: false, reactionsJSON: singleReaction)
+            #expect(reacted.extracted.height > reacted.bubble.height + 10)
+            #expect(reacted.extracted.insetBy(dx: -0.5, dy: -0.5).contains(reacted.bubble))
+
+            // A narrow mid-burst bubble with a wider reaction pill expands extractedFrame horizontally
+            // without shifting the bubble's outer edge.
+            let narrowPlain = try measureFrames(
+                text: "ok", isOutgoing: isOutgoing, hidesBurstFooter: true, reactionsJSON: nil)
+            let narrowReacted = try measureFrames(
+                text: "ok", isOutgoing: isOutgoing, hidesBurstFooter: true, reactionsJSON: wideReaction)
+            #expect(narrowReacted.extracted.width > narrowReacted.bubble.width)
+            #expect(narrowReacted.extracted.insetBy(dx: -0.5, dy: -0.5).contains(narrowReacted.bubble))
+            if isOutgoing {
+                #expect(abs(narrowReacted.bubble.maxX - narrowPlain.bubble.maxX) < 0.5)
+            } else {
+                #expect(abs(narrowReacted.bubble.minX - narrowPlain.bubble.minX) < 0.5)
+            }
+        }
     }
 }

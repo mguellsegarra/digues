@@ -16,10 +16,13 @@ struct OutsideReactionsLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let bubble = subviews[0].sizeThatFits(proposal)
         guard subviews.count > 1 else { return bubble }
+        let sizes = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
         let packWidth = max(44, bubble.width - Self.modernEdgeInset * 2)
-        let rows = Self.pack(subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }, width: packWidth).height
+        let rows = Self.pack(sizes, width: packWidth).height
+        let widestChip = sizes.map(\.width).max() ?? 0
+        let totalWidth = max(bubble.width, widestChip + 2)
         let totalHeight = max(bubble.height, bubble.height + Self.modernTopOverlap + rows) + Self.modernBottomGap
-        return CGSize(width: bubble.width, height: totalHeight)
+        return CGSize(width: totalWidth, height: totalHeight)
     }
 
     func explicitAlignment(
@@ -32,7 +35,8 @@ struct OutsideReactionsLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let bubble = subviews[0].sizeThatFits(proposal)
-        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bubble))
+        let bubbleX = isOutgoing ? bounds.maxX - bubble.width : bounds.minX
+        subviews[0].place(at: CGPoint(x: bubbleX, y: bounds.minY), proposal: ProposedViewSize(bubble))
         guard subviews.count > 1 else { return }
         let sizes = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
         let packWidth = max(44, bubble.width - Self.modernEdgeInset * 2)
@@ -42,9 +46,9 @@ struct OutsideReactionsLayout: Layout {
             // Bottom inner corner: leading edge for outgoing, trailing edge for incoming.
             let x: CGFloat =
                 if isOutgoing {
-                    min(bounds.minX + bubble.width - chipWidth - 2, bounds.minX + Self.modernEdgeInset + point.x)
+                    min(bubbleX + bubble.width - chipWidth - 2, bubbleX + Self.modernEdgeInset + point.x)
                 } else {
-                    max(bounds.minX + 2, bounds.minX + bubble.width - Self.modernEdgeInset - point.x - chipWidth)
+                    max(bubbleX + 2, bubbleX + bubble.width - Self.modernEdgeInset - point.x - chipWidth)
                 }
             subviews[index + 1].place(at: CGPoint(x: x, y: top + point.y), proposal: .unspecified)
         }
