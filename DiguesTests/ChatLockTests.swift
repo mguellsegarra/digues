@@ -83,12 +83,11 @@ struct ChatLockTests {
         #expect(banners.count == 1)
         let banner = try #require(banners.first)
         #expect(banner.showsPreview)
-        #expect(!banner.donatesInteraction)
         #expect(banner.content.title == "Secret Person")
         #expect(banner.content.body == String(localized: "New message"))
         #expect(banner.content.categoryIdentifier.isEmpty)
 
-        // Unlocked chat still donates interactions and shows body.
+        // Unlocked chat shows body as usual.
         ChatLockPreferences.setLocked(false, accountId: accountId, chatId: chatId, in: defaults)
         let unlocked = try #require(
             await MessageNotification.banners(
@@ -96,7 +95,6 @@ struct ChatLockTests {
                 client: core, preview: true, sound: true, defaults: defaults
             ).first)
         #expect(unlocked.showsPreview)
-        #expect(unlocked.donatesInteraction)
         #expect(unlocked.content.body == "Secret body")
         ChatLockPreferences.setLocked(true, accountId: accountId, chatId: chatId, in: defaults)
 
@@ -106,7 +104,6 @@ struct ChatLockTests {
             client: core, preview: false, sound: true, defaults: defaults)
         let hidden = try #require(hiddenBanners.first)
         #expect(!hidden.showsPreview)
-        #expect(!hidden.donatesInteraction)
         #expect(hidden.content.title.isEmpty)
         #expect(hidden.content.body == String(localized: "New message"))
         #expect(hidden.content.categoryIdentifier.isEmpty)
@@ -117,7 +114,6 @@ struct ChatLockTests {
             client: core, preview: true, sound: true, defaults: defaults)
         let webxdc = try #require(webxdcBanners.first)
         #expect(webxdc.showsPreview)
-        #expect(!webxdc.donatesInteraction)
         #expect(webxdc.content.title == "Secret Person")
         #expect(webxdc.content.body == String(localized: "New message"))
         #expect(!core.fetchedWebxdcInfo)
@@ -129,7 +125,6 @@ struct ChatLockTests {
                 client: core, preview: true, sound: true, defaults: defaults
             ).first)
         #expect(callBanner.showsPreview)
-        #expect(!callBanner.donatesInteraction)
         #expect(callBanner.content.title == "Secret Person")
         #expect(callBanner.content.body == String(localized: "Incoming call"))
 
@@ -159,7 +154,6 @@ struct ChatLockTests {
                 client: core, preview: true, sound: true, defaults: defaults
             ).first)
         #expect(banner.showsPreview)
-        #expect(!banner.donatesInteraction)
         #expect(banner.content.title == "Secret Group → Personal")
         #expect(banner.content.subtitle == "Ada")
         #expect(banner.sender?.name == "Ada")
@@ -235,7 +229,7 @@ struct ChatLockTests {
 
         let core = LockedBannerCore(accountId: accountId, chatId: chatId, chatName: "Secret Person", text: "Secret body")
 
-        // Level = `.message`: shows sender, avatar and body (including webxdc app/text), but still no Reply or donation.
+        // Level = `.message`: shows sender, avatar and body (including webxdc app/text), but still no Reply.
         ChatLockPreferences.setNotificationOverride(.message, accountId: accountId, chatId: chatId, in: defaults)
         let msgBanner = try #require(
             await MessageNotification.banners(
@@ -243,7 +237,6 @@ struct ChatLockTests {
                 client: core, preview: true, sound: true, defaults: defaults
             ).first)
         #expect(msgBanner.showsPreview)
-        #expect(!msgBanner.donatesInteraction)
         #expect(msgBanner.content.title == "Secret Person")
         #expect(msgBanner.content.body == "Secret body")
         #expect(msgBanner.content.categoryIdentifier.isEmpty)
@@ -268,7 +261,6 @@ struct ChatLockTests {
                 client: core, preview: true, sound: true, defaults: defaults
             ).first)
         #expect(!hiddenBanner.showsPreview)
-        #expect(!hiddenBanner.donatesInteraction)
         #expect(hiddenBanner.content.title.isEmpty)
         #expect(hiddenBanner.content.body == String(localized: "New message"))
         #expect(
@@ -302,9 +294,9 @@ struct ChatLockTests {
         #expect(ChatLockPreferences.defaultNotificationLevel(in: defaults) == .message)
 
         // Lowering needs no authentication prompt.
-        let lowered = await model.setLockedChatsNotificationLevel(.hidden, in: defaults) { _ in
-            promptCount += 1
-        }
+        let lowered = await model.setLockedChatsNotificationLevel(
+            .hidden, in: defaults, confirm: { _ in promptCount += 1 }, clearBanners: { _ in },
+            useDefaultBannerCleanup: false, deleteInteractionGroups: { _ in })
         #expect(lowered)
         #expect(promptCount == 2)
         #expect(ChatLockPreferences.defaultNotificationLevel(in: defaults) == .hidden)
@@ -312,7 +304,10 @@ struct ChatLockTests {
         // Turning Show Preview off -> on with a locked chat set to .name requires authentication.
         ChatLockPreferences.setLocked(true, accountId: 1, chatId: 42, in: defaults)
         ChatLockPreferences.setNotificationOverride(.name, accountId: 1, chatId: 42, in: defaults)
-        #expect(await model.setNotificationPreviewsEnabled(false, in: defaults) { _ in promptCount += 1 })
+        #expect(
+            await model.setNotificationPreviewsEnabled(
+                false, in: defaults, confirm: { _ in promptCount += 1 }, clearBanners: { _ in },
+                useDefaultBannerCleanup: false, deleteInteractionGroups: { _ in }))
         #expect(promptCount == 2)
 
         let previewCancelled = await model.setNotificationPreviewsEnabled(true, in: defaults) { _ in
@@ -332,9 +327,89 @@ struct ChatLockTests {
 
         // If all locked chats are .hidden, turning Show Preview back on needs no authentication.
         ChatLockPreferences.setNotificationOverride(.hidden, accountId: 1, chatId: 42, in: defaults)
-        #expect(await model.setNotificationPreviewsEnabled(false, in: defaults) { _ in promptCount += 1 })
+        #expect(
+            await model.setNotificationPreviewsEnabled(
+                false, in: defaults, confirm: { _ in promptCount += 1 }, clearBanners: { _ in },
+                useDefaultBannerCleanup: false, deleteInteractionGroups: { _ in }))
         #expect(await model.setNotificationPreviewsEnabled(true, in: defaults) { _ in promptCount += 1 })
         #expect(promptCount == 4)
+    }
+
+    @MainActor
+    @Test func loweringLockedNotificationVisibilityCleansUpBannersAndDonations() async {
+        let defaults = freshDefaults()
+        let model = AppModel()
+        ChatLockPreferences.setDefaultNotificationLevel(.message, in: defaults)
+        ChatLockPreferences.setLocked(true, accountId: 1, chatId: 10, in: defaults)
+        ChatLockPreferences.setLocked(true, accountId: 1, chatId: 11, in: defaults)
+        ChatLockPreferences.setLocked(true, accountId: 2, chatId: 10, in: defaults)
+        ChatLockPreferences.setNotificationOverride(.message, accountId: 1, chatId: 11, in: defaults)
+
+        var cleared: [String] = []
+        var deletedGroups: [String] = []
+
+        // Lowering default from `.message` to `.name` clears banners for default-following chats, keeps donations.
+        #expect(
+            await model.setLockedChatsNotificationLevel(
+                .name, in: defaults, confirm: { _ in },
+                clearBanners: { cleared = $0.map { "\($0.accountId):\($0.chatId)" } },
+                useDefaultBannerCleanup: false,
+                deleteInteractionGroups: { deletedGroups = $0 }))
+        #expect(cleared == ["1:10", "2:10"])
+        #expect(deletedGroups.isEmpty)
+
+        // Lowering default from `.name` to `.hidden` clears banners and deletes donations for default-following chats only.
+        cleared = []
+        #expect(
+            await model.setLockedChatsNotificationLevel(
+                .hidden, in: defaults, confirm: { _ in },
+                clearBanners: { cleared = $0.map { "\($0.accountId):\($0.chatId)" } },
+                useDefaultBannerCleanup: false,
+                deleteInteractionGroups: { deletedGroups = $0 }))
+        #expect(cleared == ["1:10", "2:10"])
+        #expect(deletedGroups == ["account-1-chat-10", "account-2-chat-10"])
+
+        // Turning global Show Preview off clears banners and deletes donations for ALL locked chats (including overrides).
+        cleared = []
+        deletedGroups = []
+        #expect(
+            await model.setNotificationPreviewsEnabled(
+                false, in: defaults, confirm: { _ in },
+                clearBanners: { cleared = $0.map { "\($0.accountId):\($0.chatId)" } },
+                useDefaultBannerCleanup: false,
+                deleteInteractionGroups: { deletedGroups = $0 }))
+        #expect(cleared == ["1:10", "1:11", "2:10"])
+        #expect(deletedGroups == ["account-1-chat-10", "account-1-chat-11", "account-2-chat-10"])
+
+        // Per-chat override: `.message` -> `.name` clears banner without deleting group; -> `.hidden` or nil (with `.hidden` default) deletes group.
+        NotificationPreferences.setShowsPreview(true, in: defaults)
+        cleared = []
+        deletedGroups = []
+        model.setLockedChatNotificationOverride(
+            .name, accountId: 1, chatId: 11, in: defaults,
+            clearBanners: { cleared.append("\($0):\($1)") },
+            deleteInteractionGroup: { deletedGroups.append($0) })
+        #expect(cleared == ["1:11"])
+        #expect(deletedGroups.isEmpty)
+
+        model.setLockedChatNotificationOverride(
+            nil, accountId: 1, chatId: 11, in: defaults,
+            clearBanners: { cleared.append("\($0):\($1)") },
+            deleteInteractionGroup: { deletedGroups.append($0) })
+        #expect(cleared == ["1:11", "1:11"])
+        #expect(deletedGroups == ["account-1-chat-11"])
+    }
+
+    @Test func interactionIdentifierMatchesDonatedIdForPushAndWebxdcBanners() {
+        let msgContent = UNMutableNotificationContent()
+        msgContent.userInfo = ["accountId": 2, "chatId": 10, "msgId": 99]
+        let pushRequest = UNNotificationRequest(identifier: UUID().uuidString, content: msgContent, trigger: nil)
+        #expect(MessageNotification.interactionIdentifier(of: pushRequest) == "2-99")
+
+        let webxdcContent = UNMutableNotificationContent()
+        webxdcContent.userInfo = ["accountId": 2, "chatId": 10, "msgId": 99, "isWebxdcNotify": true]
+        let webxdcRequest = UNNotificationRequest(identifier: UUID().uuidString, content: webxdcContent, trigger: nil)
+        #expect(MessageNotification.interactionIdentifier(of: webxdcRequest) == "2-99-webxdc")
     }
 
     @MainActor
