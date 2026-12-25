@@ -14,6 +14,20 @@ struct HistoryBubbleMarker: UIViewRepresentable {
     func updateUIView(_ marker: Marker, context: Context) {}
 }
 
+/// Marks the bubble together with any outside reaction pills so context-menu extraction captures both unclipped.
+struct HistoryExtractedMarker: UIViewRepresentable {
+    final class Marker: UIView {}
+
+    func makeUIView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.isUserInteractionEnabled = false
+        marker.isAccessibilityElement = false
+        return marker
+    }
+
+    func updateUIView(_ marker: Marker, context: Context) {}
+}
+
 /// Marks a group avatar so the history can keep it in place while its row rises.
 struct HistoryAvatarMarker: UIViewRepresentable {
     final class Marker: UIView {}

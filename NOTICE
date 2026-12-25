@@ -27,12 +27,14 @@ See LICENSE for the full license text.
   - `submodules/Display/Source/NavigationBackgroundView.swift`
   - `submodules/Display/Source/CAAnimationUtils.swift`
   - `submodules/UIKitRuntimeUtils/Source/UIKitRuntimeUtils/UIKitUtils.m`
+  - `submodules/TelegramUI/Components/ContextControllerImpl/Sources/ContextControllerImpl.swift`
+  - `submodules/TelegramUI/Components/ContextControllerImpl/Sources/ContextControllerActionsStackNode.swift`
   - `submodules/TelegramUI/Components/ContextControllerImpl/Sources/ContextControllerExtractedPresentationNode.swift`
   - `submodules/TelegramUI/Components/ContextControllerImpl/Sources/ContextSourceContainer.swift`
   - `submodules/ReactionSelectionNode/Sources/ReactionContextNode.swift`
 - Upstream license: GPL-2.0-or-later (https://telegram.org/apps#telegram-for-ios)
 - License in Digues: elected under GPL-3.0-or-later
-- Local changes (2026-12-13): adapted press-squeeze gesture, spring curves, tintless blur backdrop with Light/Dark dim colours, controller-preview context overlay, and staggered reaction strip entrance onto UIKit views without AsyncDisplayKit.
+- Local changes (2026-12-13, updated 2026-12-25): adapted press-squeeze gesture, post-attach vertical drag-to-select gate and release-on-hovered behavior, spring curves, tintless blur backdrop with Light/Dark dim colours, controller-preview context overlay, and staggered reaction strip entrance onto UIKit views without AsyncDisplayKit.
 
 ### Header edge effect (`Digues/Design/HeaderEdgeEffectView.swift`, `Digues/ChatList/ChatFolderPager.swift`)
 

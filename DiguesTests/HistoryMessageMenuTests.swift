@@ -1,4 +1,5 @@
 import Chatmail
+import SwiftUI
 import Testing
 import UIKit
 
@@ -142,5 +143,112 @@ struct HistoryMessageMenuTests {
         #expect(abs(line.frame.minX - 18) < 0.01)
         #expect(abs((container.bounds.width - line.frame.maxX) - 18) < 0.01)
         #expect(abs(arranged[selectIndex].bounds.height - 44) < 0.01)
+    }
+
+    @Test func trackReleaseUsesHoveredItemAndCancelRestoresEmoji() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let data = Data(
+            #"""
+            {"id":5,"chatId":10,"fromId":12,"text":"Hello","state":10,"timestamp":1,"sortTimestamp":1,
+             "receivedTimestamp":1,"sender":{"id":12,"displayName":"Peer","address":"peer@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """#.utf8)
+        let message = try JSONDecoder().decode(ChatMessage.self, from: data)
+        let source = UIView(frame: CGRect(x: 10, y: 230, width: 108, height: 35))
+        host.view.addSubview(source)
+        let actions = ChatActions()
+        let (reactedStream, reactedContinuation) = AsyncStream<String?>.makeStream()
+        var reactedCount = 0
+        actions.react = { _, emoji in
+            reactedCount += 1
+            reactedContinuation.yield(emoji)
+        }
+        let menu = HistoryMessageMenu(
+            message: message, actions: actions, snapshot: UIImage(),
+            originalFrame: { source.convert(source.bounds, to: window) }, setExtracted: { source.isHidden = $0 })
+        menu.show(over: host)
+        menu.view.layoutIfNeeded()
+        defer { menu.removeFromConversation() }
+
+        func buttons(in view: UIView) -> [UIButton] {
+            view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
+        }
+        let emojiButton = try #require(buttons(in: menu.view).first { !($0.currentTitle ?? "").isEmpty })
+        let emoji = try #require(emojiButton.currentTitle)
+        let emojiCenter = emojiButton.convert(
+            CGPoint(x: emojiButton.bounds.midX, y: emojiButton.bounds.midY), to: menu.view)
+
+        // Lifting without a prior hover leaves the menu open and sends no reaction.
+        menu.track(emojiCenter, state: .ended)
+        #expect(reactedCount == 0)
+        #expect(menu.view.window != nil)
+
+        // Cancelling after hovering clears the emoji scale and sends nothing.
+        menu.track(emojiCenter, state: .changed)
+        menu.track(.zero, state: .cancelled)
+        #expect(reactedCount == 0)
+        #expect(emojiButton.transform == .identity)
+
+        // Hovering an emoji and lifting elsewhere still triggers the hovered emoji.
+        menu.track(emojiCenter, state: .changed)
+        menu.track(.zero, state: .ended)
+        var iterator = reactedStream.makeAsyncIterator()
+        #expect(await iterator.next() == emoji)
+        #expect(reactedCount == 1)
+    }
+
+    @Test func extractedFrameIncludesOutsideReactionsWhileBubbleFrameStaysTight() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func measureFrames(withReactions: Bool) throws -> (bubble: CGRect, extracted: CGRect) {
+            let reactionsField =
+                withReactions
+                ? #","reactions":{"reactions":[{"emoji":"👍","count":2,"isFromSelf":false}]}"#
+                : ""
+            let data = Data(
+                #"""
+                {"id":6,"chatId":10,"fromId":1,"text":"See you soon","state":28,"timestamp":1,"sortTimestamp":1,
+                 "receivedTimestamp":0,"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
+                 "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"\#(reactionsField)}
+                """#.utf8)
+            let message = try JSONDecoder().decode(ChatMessage.self, from: data)
+            let cell = HistoryMessageCell(frame: CGRect(x: 0, y: 0, width: 393, height: 140))
+            cell.contentConfiguration = UIHostingConfiguration {
+                MessageRow(
+                    message: message, position: .standalone, showsName: false, showsAvatar: false,
+                    reservesAvatarColumn: false, containerWidth: 393, regularWidth: false, album: [],
+                    burstPosition: nil, hidesBurstFooter: false
+                )
+                .environment(\.chatActions, ChatActions())
+            }
+            .margins(.all, 0)
+            host.view.addSubview(cell)
+            defer { cell.removeFromSuperview() }
+            cell.setNeedsLayout()
+            cell.layoutIfNeeded()
+            cell.contentView.layoutIfNeeded()
+            let bubble = try #require(cell.bubbleFrame)
+            let extracted = try #require(cell.extractedFrame)
+            return (bubble, extracted)
+        }
+
+        let plain = try measureFrames(withReactions: false)
+        #expect(abs(plain.extracted.height - plain.bubble.height) < 0.5)
+        #expect(abs(plain.extracted.width - plain.bubble.width) < 0.5)
+
+        let reacted = try measureFrames(withReactions: true)
+        #expect(reacted.extracted.height > reacted.bubble.height + 10)
+        #expect(reacted.extracted.insetBy(dx: -0.5, dy: -0.5).contains(reacted.bubble))
     }
 }

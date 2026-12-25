@@ -22,6 +22,7 @@ final class HistoryMessageCell: UICollectionViewCell {
     private var entranceEnd: Task<Void, Never>?
     private var highlight: UIView?
     private weak var marker: HistoryBubbleMarker.Marker?
+    private weak var extractedMarker: HistoryExtractedMarker.Marker?
     private var selectionBadge: HistorySelectionBadge?
     private var showsSelection = false
     private var isMessageSelected = false
@@ -197,6 +198,14 @@ final class HistoryMessageCell: UICollectionViewCell {
         return marker.map { $0.convert($0.bounds, to: contentView) }
     }
 
+    /// Frame covering the bubble plus any outside reaction pills, for context-menu lift and extraction.
+    var extractedFrame: CGRect? {
+        if extractedMarker == nil || extractedMarker?.isDescendant(of: contentView) != true {
+            extractedMarker = findMarker(in: contentView)
+        }
+        return extractedMarker.map { $0.convert($0.bounds, to: contentView) } ?? bubbleFrame
+    }
+
     /// The URL under `point` (content view coordinates) in the message text, if any.
     func link(at point: CGPoint) -> URL? {
         for marker in markers(in: contentView) as [HistoryTextMarker.Marker] {
@@ -354,6 +363,7 @@ final class HistoryMessageCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         marker = nil
+        extractedMarker = nil
         item = nil
         showsSelection = false
         isMessageSelected = false
