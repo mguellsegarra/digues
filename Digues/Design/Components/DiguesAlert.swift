@@ -88,10 +88,11 @@ extension View {
         message: LocalizedStringResource? = nil,
         isPresented: Binding<Bool>,
         layout: DiguesAlertLayout = .automatic,
+        onCancel: (() -> Void)? = nil,
         actions: @escaping () -> [DiguesAlertAction]
     ) -> some View {
         modifier(
-            DiguesAlertModifier(isPresented: isPresented) {
+            DiguesAlertModifier(isPresented: isPresented, onCancel: onCancel) {
                 DiguesAlertModel(
                     title: title.map { String(localized: $0) },
                     message: message.map { String(localized: $0) },
@@ -141,6 +142,7 @@ extension View {
 
 private struct DiguesAlertModifier: ViewModifier {
     @Binding var isPresented: Bool
+    var onCancel: (() -> Void)? = nil
     let makeModel: () -> DiguesAlertModel?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -152,11 +154,13 @@ private struct DiguesAlertModifier: ViewModifier {
                 if show {
                     guard let model = makeModel() else {
                         isPresented = false
+                        onCancel?()
                         return
                     }
-                    presenter.present(model, theme: theme, colorScheme: colorScheme) {
-                        isPresented = false
-                    }
+                    presenter.present(
+                        model, theme: theme, colorScheme: colorScheme,
+                        onDismiss: { isPresented = false },
+                        onCancel: onCancel)
                 } else {
                     presenter.dismissAnimated()
                 }
@@ -201,18 +205,20 @@ private final class DiguesAlertHostingController: UIHostingController<AnyView> {
 /// Hosts the centered Liquid Glass alert in an `.overFullScreen` UIKit controller so it sits above nav bars,
 /// tab bars and sheets without SwiftUI's `fullScreenCover` touch-loss issue.
 @MainActor
-private final class DiguesAlertPresenter {
+final class DiguesAlertPresenter {
     private var host: DiguesAlertHostingController?
     private var state: DiguesAlertState?
     private var dismissTask: Task<Void, Never>?
     private var onDismiss: (() -> Void)?
+    private var onCancel: (() -> Void)?
     private var isDismissing = false
 
     func present(
         _ model: DiguesAlertModel,
         theme: DiguesTheme,
         colorScheme: ColorScheme,
-        onDismiss: @escaping () -> Void
+        onDismiss: @escaping () -> Void,
+        onCancel: (() -> Void)? = nil
     ) {
         if let existing = host {
             if existing.presentingViewController != nil, !isDismissing { return }
@@ -221,6 +227,7 @@ private final class DiguesAlertPresenter {
             host = nil
             state = nil
             self.onDismiss = nil
+            self.onCancel = nil
             isDismissing = false
             if existing.presentingViewController != nil {
                 existing.dismiss(animated: false)
@@ -229,9 +236,11 @@ private final class DiguesAlertPresenter {
 
         guard let top = UIApplication.shared.topViewController, !top.isBeingDismissed else {
             onDismiss()
+            onCancel?()
             return
         }
         self.onDismiss = onDismiss
+        self.onCancel = onCancel
         self.isDismissing = false
 
         let alertState = DiguesAlertState(theme: theme, colorScheme: colorScheme)
@@ -263,7 +272,9 @@ private final class DiguesAlertPresenter {
             self.host = nil
             self.state = nil
             self.onDismiss = nil
+            self.onCancel = nil
             onDismiss()
+            onCancel?()
         }
     }
 
@@ -283,22 +294,26 @@ private final class DiguesAlertPresenter {
         dismissTask = nil
         let currentHost = host
         let notifyDismiss = onDismiss
+        let notifyCancel = onCancel
         host = nil
         state = nil
         onDismiss = nil
+        onCancel = nil
         isDismissing = false
         if currentHost?.presentingViewController != nil {
             currentHost?.dismiss(animated: false)
         }
         notifyDismiss?()
+        notifyCancel?()
     }
 
-    private func finish(action: (() -> Void)?) {
+    func finish(action: (() -> Void)?) {
         guard !isDismissing, let currentHost = host else { return }
         isDismissing = true
         state?.visible = false
 
         let notifyDismiss = onDismiss
+        let notifyCancel = onCancel
         dismissTask?.cancel()
         dismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
@@ -308,11 +323,16 @@ private final class DiguesAlertPresenter {
                     self?.host = nil
                     self?.state = nil
                     self?.onDismiss = nil
+                    self?.onCancel = nil
                     self?.isDismissing = false
                     self?.dismissTask = nil
                 }
                 notifyDismiss?()
-                action?()
+                if let action {
+                    action()
+                } else {
+                    notifyCancel?()
+                }
             }
             if currentHost.presentingViewController != nil {
                 currentHost.dismiss(animated: false) {
