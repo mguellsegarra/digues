@@ -38,6 +38,7 @@
 		C10000000000000000000115 /* CoreIOLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* CoreIOLock.swift */; };
 		C10000000000000000000116 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000025 /* DeepLink.swift */; };
 		C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000026 /* ChatListItem+Forward.swift */; };
+		C10000000000000000000118 /* PrivacyPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* PrivacyPreferences.swift */; };
 		D1000000000000000000011A /* ColorHex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ColorHex.swift */; };
 		D1000000000000000000011B /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002A /* Platform.swift */; };
 		D1000000000000000000011D /* AvatarPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002B /* AvatarPalette.swift */; };
@@ -544,6 +545,7 @@
 				C10000000000000000000115 /* CoreIOLock.swift in Sources */,
 				C10000000000000000000116 /* DeepLink.swift in Sources */,
 				C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */,
+				C10000000000000000000118 /* PrivacyPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

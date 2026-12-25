@@ -411,6 +411,16 @@ nonisolated enum SettingsSearchEngine {
         )
         items.append(
             SettingsSearchItem(
+                id: "notifications/locked-chats",
+                title: String(localized: "Locked Chats"),
+                alternate: ["lock", "face id", "hidden", "privacy", "preview"],
+                icon: .notifications,
+                breadcrumbs: [notificationsTitle],
+                action: .notifications
+            )
+        )
+        items.append(
+            SettingsSearchItem(
                 id: "notifications/who-can-call",
                 title: String(localized: "Who Can Call Me"),
                 alternate: ["calls", "ring", "contacts"],

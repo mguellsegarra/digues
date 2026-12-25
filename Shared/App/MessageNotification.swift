@@ -44,20 +44,25 @@ enum MessageNotification {
         !chat.isContactRequest && !chat.isDeviceChat && chat.chatType != "InBroadcast" && chat.canSend != false
     }
 
-    /// `profile` names the receiving profile when there are several. Without a preview the banner names no one.
+    /// `profile` names the receiving profile when there are several. Without a preview the banner names no one;
+    /// `hideBody` keeps the sender/chat identity while replacing the message or attachment text with a generic label.
     static func content(
         _ info: MessageNotificationInfo, accountId: Int, chatId: Int, msgId: Int, profile: String?, preview: Bool,
-        allowsReply: Bool = false
+        hideBody: Bool = false, allowsReply: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         if preview {
             let names = NotificationNames(title: info.chatName, senderName: info.chatName, recipientAccountName: profile)
             content.title = names.title ?? info.chatName
             if let prefix = info.summaryPrefix, !prefix.isEmpty { content.subtitle = prefix }
-            content.body =
-                MessageMarkup.actionPreview(info.summaryText, by: info.summaryPrefix ?? info.chatName)
-                ?? MessageMarkup.preview(info.summaryText)
-            if allowsReply { content.categoryIdentifier = replyCategory }
+            if hideBody {
+                content.body = String(localized: "New message", bundle: bundle)
+            } else {
+                content.body =
+                    MessageMarkup.actionPreview(info.summaryText, by: info.summaryPrefix ?? info.chatName)
+                    ?? MessageMarkup.preview(info.summaryText)
+                if allowsReply { content.categoryIdentifier = replyCategory }
+            }
         } else {
             content.body = String(localized: "New message", bundle: bundle)
         }
@@ -82,13 +87,16 @@ enum MessageNotification {
     /// A notification from a webxdc app update; carries the parent app id and optional `href` for tapping straight into it.
     static func webxdcNotify(
         appName: String?, chatName: String, text: String, accountId: Int, chatId: Int, msgId: Int, webxdcMsgId: Int,
-        href: String?, profile: String?, preview: Bool
+        href: String?, profile: String?, preview: Bool, hideBody: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         if preview {
             let names = NotificationNames(title: chatName, senderName: chatName, recipientAccountName: profile)
             content.title = names.title ?? chatName
-            content.body = appName.flatMap { $0.isEmpty ? nil : "\($0): \(text)" } ?? text
+            content.body =
+                hideBody
+                ? String(localized: "New message", bundle: bundle)
+                : (appName.flatMap { $0.isEmpty ? nil : "\($0): \(text)" } ?? text)
         } else {
             content.body = String(localized: "New message", bundle: bundle)
         }
@@ -168,17 +176,20 @@ enum MessageNotification {
     }
 
     /// `content` shown as a message from the intent's sender, or unchanged without the communication entitlement.
+    /// Pass `donates: false` for locked chats so the avatar still renders without adding the chat to system suggestions.
     static func updating(
         _ content: UNNotificationContent, donated: INSendMessageIntent, displayed: INSendMessageIntent,
-        id: String, accountId: Int, chatId: Int
+        id: String, accountId: Int, chatId: Int, donates: Bool = true
     ) async -> UNNotificationContent {
-        let interaction = INInteraction(intent: donated, response: nil)
-        interaction.direction = .incoming
-        // Lets a deleted message, chat or profile take its donation with it.
-        interaction.identifier = id
-        interaction.groupIdentifier = ShareSuggestions.group(accountId: accountId, chatId: chatId)
         do {
-            try await interaction.donate()
+            if donates {
+                let interaction = INInteraction(intent: donated, response: nil)
+                interaction.direction = .incoming
+                // Lets a deleted message, chat or profile take its donation with it.
+                interaction.identifier = id
+                interaction.groupIdentifier = ShareSuggestions.group(accountId: accountId, chatId: chatId)
+                try await interaction.donate()
+            }
             return try content.updating(from: displayed)
         } catch {
             // Without the communication entitlement the plain notification with the app icon still posts.
@@ -295,6 +306,9 @@ struct PushBanner {
     let sender: NotificationSender?
     let profile: String?
     let showsPreview: Bool
+    let donatesInteraction: Bool
+    let isLocked: Bool
+    let level: LockedChatNotificationLevel
 }
 
 extension MessageNotification {
@@ -344,7 +358,10 @@ extension MessageNotification {
             do {
                 let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
                 let isLocked = ChatLockPreferences.isLocked(accountId: message.accountId, chatId: message.chatId, in: defaults)
-                let chatPreview = preview && !isLocked
+                let level = ChatLockPreferences.effectiveNotificationLevel(
+                    accountId: message.accountId, chatId: message.chatId, globalPreview: preview, in: defaults)
+                let showsSender = level != .hidden
+                let showsBody = level == .message
                 let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
                 let content: UNMutableNotificationContent
                 var messageSender: NotificationSender?
@@ -355,12 +372,14 @@ extension MessageNotification {
                     let webxdcMsgId =
                         source?.systemMessageType == "WebxdcInfoMessage" ? (source?.parentId ?? message.msgId) : message.msgId
                     let appName =
-                        (try? await client.request(
+                        showsBody
+                        ? (try? await client.request(
                             "get_webxdc_info", [message.accountId, webxdcMsgId], as: WebxdcAppName.self))?.name
+                        : nil
                     content = webxdcNotify(
                         appName: appName, chatName: chat.name, text: webxdcText, accountId: message.accountId,
                         chatId: message.chatId, msgId: message.msgId, webxdcMsgId: webxdcMsgId, href: message.webxdcHref,
-                        profile: profile, preview: chatPreview)
+                        profile: profile, preview: showsSender, hideBody: !showsBody)
                     bannerId = webxdcIdentifier(accountId: message.accountId, msgId: message.msgId)
                 } else {
                     guard
@@ -369,7 +388,7 @@ extension MessageNotification {
                     if message.isCall {
                         content = call(
                             chatName: chat.name, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId,
-                            profile: profile, preview: chatPreview)
+                            profile: profile, preview: showsSender)
                     } else {
                         // Read on another device while this one fetched.
                         let fresh = try await client.request(
@@ -379,14 +398,14 @@ extension MessageNotification {
                             "get_message_notification_info", [message.accountId, message.msgId],
                             as: MessageNotificationInfo.self)
                         let info =
-                            chatPreview
+                            showsBody
                             ? await resolvingSummary(
                                 rawInfo, accountId: message.accountId, msgId: message.msgId, client: client)
                             : rawInfo
                         content = self.content(
                             info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
-                            preview: chatPreview, allowsReply: !isLocked && allowsReply(chat))
-                        if chatPreview {
+                            preview: showsSender, hideBody: !showsBody, allowsReply: !isLocked && allowsReply(chat))
+                        if showsSender {
                             messageSender = await sender(
                                 for: info, chat: chat, accountId: message.accountId, msgId: message.msgId, client: client)
                         }
@@ -404,7 +423,8 @@ extension MessageNotification {
                 banners.insert(
                     PushBanner(
                         id: bannerId, content: content, accountId: message.accountId, chat: chat, sender: messageSender,
-                        profile: profile, showsPreview: chatPreview), at: 0)
+                        profile: profile, showsPreview: showsSender, donatesInteraction: showsSender && !isLocked,
+                        isLocked: isLocked, level: level), at: 0)
             } catch {
                 // Skip this one; the others still show.
             }
@@ -412,13 +432,18 @@ extension MessageNotification {
         return banners
     }
 
-    /// The delivered banners of one chat, or of a whole profile when `chatId` is nil. A chat keeps its
-    /// "Reply not sent" banner (no message in it): with previews on it is the only copy of the typed text.
-    static func clearable(_ requests: [UNNotificationRequest], accountId: Int, chatId: Int?) -> [String] {
+    /// The delivered banners of one chat, or of a whole profile when `chatId` is nil. A chat normally keeps its
+    /// "Reply not sent" banner (no message in it) because with previews on it is the only copy of the typed text;
+    /// pass `includeFailedReplies: true` when locking a chat so no typed text stays in Notification Center.
+    static func clearable(
+        _ requests: [UNNotificationRequest], accountId: Int, chatId: Int?, includeFailedReplies: Bool = false
+    ) -> [String] {
         let thread = "\(accountId)-" + (chatId.map(String.init) ?? "")
         return requests.filter {
             let id = $0.content.threadIdentifier
-            return chatId == nil ? id.hasPrefix(thread) : id == thread && message(of: $0) != nil
+            return chatId == nil
+                ? id.hasPrefix(thread)
+                : id == thread && (includeFailedReplies || message(of: $0) != nil)
         }
         .map(\.identifier)
     }

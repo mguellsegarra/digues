@@ -8,6 +8,7 @@ struct NotificationSettingsView: View {
     let accountId: Int
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var enabled = true
     @AppStorage(NotificationPreferences.showPreviewKey, store: NotificationPreferences.store) private var showsPreview = true
+    @AppStorage(ChatLockPreferences.notificationLevelKey, store: ChatLockPreferences.store) private var lockedChatsLevelRaw = ""
     @AppStorage(NotificationPreferences.playSoundKey, store: NotificationPreferences.store) private var playsSound = true
     @AppStorage(NotificationPreferences.showBadgeKey, store: NotificationPreferences.store) private var showsBadge = true
     @Environment(AppModel.self) private var model
@@ -16,6 +17,8 @@ struct NotificationSettingsView: View {
     @State private var deniedInSystem: Bool
     /// Core's `who_can_call_me`: 0 everybody, 1 contacts, 2 nobody. nil until read.
     @State private var whoCanCall: Int?
+    @State private var updatingLockedLevel = false
+    @State private var updatingShowsPreview = false
     @State private var pushRelayState: ChatmailRelay.PushRelayState
     @State private var pushRelayTransports: [String]?
     @State private var pushRelayPrimaryAddress: String?
@@ -68,22 +71,49 @@ struct NotificationSettingsView: View {
                     .tint(theme.list.switchOn)
                 }
                 Section {
-                    Toggle(isOn: $showsPreview) {
+                    Toggle(
+                        isOn: Binding(get: { showsPreview }, set: saveShowsPreview)
+                    ) {
                         SettingsRowText("Show Preview", detail: "Sender and message text")
                     }
-                    .disabled(!enabled)
+                    .tint(theme.list.switchOn)
+                    .disabled(!enabled || updatingShowsPreview)
+                    Picker(
+                        selection: Binding(
+                            get: {
+                                showsPreview
+                                    ? ChatLockPreferences.defaultNotificationLevel(from: lockedChatsLevelRaw)
+                                    : .hidden
+                            },
+                            set: saveLockedChatsLevel
+                        )
+                    ) {
+                        ForEach(LockedChatNotificationLevel.allCases.reversed(), id: \.self) { level in
+                            Text(level.localizedTitle).tag(level)
+                        }
+                    } label: {
+                        Text("Locked Chats").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                    }
+                    .disabled(!enabled || !showsPreview || updatingLockedLevel)
                     Toggle(isOn: $playsSound) {
                         Text("Sound").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                     }
+                    .tint(theme.list.switchOn)
                     .disabled(!enabled)
                     Toggle(isOn: $showsBadge) {
                         SettingsRowText("Badge", detail: "Unread count on the app icon")
                     }
+                    .tint(theme.list.switchOn)
                     .disabled(!enabled)
                 } header: {
                     Text("Messages")
+                } footer: {
+                    if !showsPreview {
+                        Text("Locked chats show no details while Show Preview is off")
+                    } else {
+                        Text("You can change this for each locked chat in its info")
+                    }
                 }
-                .tint(theme.list.switchOn)
                 Section {
                     ProfileConfigToggle(client: client, accountId: accountId, key: "ui.mute_mentions_if_muted", inverted: true) {
                         SettingsRowText(
@@ -192,6 +222,27 @@ struct NotificationSettingsView: View {
         {
             let trimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { pushRelayPrimaryAddress = trimmed }
+        }
+    }
+
+    private func saveShowsPreview(_ show: Bool) {
+        guard !updatingShowsPreview, show != showsPreview else { return }
+        updatingShowsPreview = true
+        Task {
+            defer { updatingShowsPreview = false }
+            _ = await model.setNotificationPreviewsEnabled(show)
+        }
+    }
+
+    private func saveLockedChatsLevel(_ level: LockedChatNotificationLevel) {
+        let current = ChatLockPreferences.defaultNotificationLevel(from: lockedChatsLevelRaw)
+        guard !updatingLockedLevel, level != current else { return }
+        updatingLockedLevel = true
+        Task {
+            defer { updatingLockedLevel = false }
+            if await model.setLockedChatsNotificationLevel(level) {
+                DiguesHaptics.tap()
+            }
         }
     }
 

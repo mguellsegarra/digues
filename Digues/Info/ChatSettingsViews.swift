@@ -27,8 +27,15 @@ struct ChatNotificationsView: View {
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @AppStorage(NotificationPreferences.playSoundKey, store: NotificationPreferences.store) private var playsSound = true
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsEnabled = true
+    @AppStorage(NotificationPreferences.showPreviewKey, store: NotificationPreferences.store) private var showsPreview = true
+    @AppStorage(ChatLockPreferences.lockedChatsKey, store: ChatLockPreferences.store) private var lockedChats = ""
+    @AppStorage(ChatLockPreferences.notificationLevelKey, store: ChatLockPreferences.store) private var defaultLockedLevelRaw =
+        ""
+    @AppStorage(ChatLockPreferences.notificationOverridesKey, store: ChatLockPreferences.store)
+    private var lockedOverridesRaw = ""
     @State private var saving = false
     @State private var notifiesMentionsWhenMuted = true
+    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
 
     private enum Mode: CaseIterable {
@@ -48,6 +55,20 @@ struct ChatNotificationsView: View {
     private var isSilent: Bool {
         NotificationPreferences.silentChatKeys(from: silentChats)
             .contains(NotificationPreferences.silentChatKey(accountId: store.accountId, chatId: store.chatId))
+    }
+
+    private var isLocked: Bool {
+        ChatLockPreferences.lockedChatKeys(from: lockedChats)
+            .contains(ChatLockPreferences.chatKey(accountId: store.accountId, chatId: store.chatId))
+    }
+
+    private var defaultLockedLevel: LockedChatNotificationLevel {
+        ChatLockPreferences.defaultNotificationLevel(from: defaultLockedLevelRaw)
+    }
+
+    private var currentLockedOverride: LockedChatNotificationLevel? {
+        ChatLockPreferences.notificationOverrides(from: lockedOverridesRaw)[
+            ChatLockPreferences.chatKey(accountId: store.accountId, chatId: store.chatId)]
     }
 
     private var current: Mode {
@@ -87,6 +108,37 @@ struct ChatNotificationsView: View {
                     durationRow("2 Days", seconds: 2 * 86400)
                 } header: {
                     Text("Mute For")
+                }
+                if isLocked {
+                    Section {
+                        lockedLevelRow(
+                            title: Text("Default (\(defaultLockedLevel.localizedTitle))"),
+                            detail: nil,
+                            selected: currentLockedOverride == nil
+                        ) {
+                            selectLockedOverride(nil)
+                        }
+                        ForEach(LockedChatNotificationLevel.allCases.reversed(), id: \.self) { level in
+                            lockedLevelRow(
+                                title: Text(level.localizedTitle),
+                                detail: level == .hidden ? "Only \"New message\"" : nil,
+                                selected: currentLockedOverride == level
+                            ) {
+                                selectLockedOverride(level)
+                            }
+                        }
+                    } header: {
+                        Text("While Locked")
+                    } footer: {
+                        if !notificationsEnabled {
+                            Text("Notifications are off in Settings")
+                        } else if !showsPreview {
+                            Text("Show Preview is off in Settings")
+                        } else {
+                            Text("To reply, open the chat with Face ID or your passcode")
+                        }
+                    }
+                    .disabled(!notificationsEnabled || !showsPreview)
                 }
             }
             .listRowBackground(theme.list.blockCardBackground)
@@ -143,6 +195,40 @@ struct ChatNotificationsView: View {
         }
         .buttonStyle(.plain)
         .disabled(saving)
+    }
+
+    private func lockedLevelRow(
+        title: Text, detail: LocalizedStringKey?, selected: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    title
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                    if let detail {
+                        Text(detail)
+                            .font(DiguesTypography.listRowDetail)
+                            .foregroundStyle(theme.list.secondaryText)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func selectLockedOverride(_ level: LockedChatNotificationLevel?) {
+        guard level != currentLockedOverride else { return }
+        model.setLockedChatNotificationOverride(level, accountId: store.accountId, chatId: store.chatId)
+        DiguesHaptics.tap()
     }
 
     private func select(_ mode: Mode) {

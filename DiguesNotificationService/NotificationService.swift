@@ -1,4 +1,5 @@
 import Chatmail
+import Intents
 import Synchronization
 import UserNotifications
 
@@ -89,9 +90,18 @@ enum PushFetch {
                     profile: banner.profile, photo: photo)
                 shown = await MessageNotification.updating(
                     banner.content, donated: intents.donated, displayed: intents.displayed,
-                    id: banner.id, accountId: banner.accountId, chatId: banner.chat.id)
+                    id: banner.id, accountId: banner.accountId, chatId: banner.chat.id,
+                    donates: banner.donatesInteraction)
             } else {
                 shown = banner.content
+            }
+            // Recheck lock and visibility after building the avatar in case the user tightened them concurrently.
+            let currentLocked = ChatLockPreferences.isLocked(accountId: banner.accountId, chatId: banner.chat.id)
+            let currentLevel = ChatLockPreferences.effectiveNotificationLevel(
+                accountId: banner.accountId, chatId: banner.chat.id)
+            guard currentLevel >= banner.level, banner.isLocked || !currentLocked else {
+                if banner.donatesInteraction { try? await INInteraction.delete(with: [banner.id]) }
+                continue
             }
             contents.append((banner.id, shown))
         }

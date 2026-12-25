@@ -1009,7 +1009,7 @@ struct PeerInfoScreen: View {
                 set: { toggleLock($0) }
             )
         ) {
-            SettingsRowText("Lock Chat", detail: "Require Face ID or passcode and hide previews")
+            SettingsRowText("Lock Chat", detail: "Require Face ID or passcode and hide messages in the chat list")
         }
         .tint(theme.list.switchOn)
         .disabled(togglingLock)
