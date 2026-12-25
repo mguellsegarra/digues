@@ -61,11 +61,25 @@ final class PeerInfoStore {
     private var peerId: Int?
     /// Links scan only the newest text messages.
     private let linkScanLimit = 400
+    /// Messages already read, by id, so a reload asks core only for the ones it lacks.
+    @ObservationIgnored private var kept: [PeerInfoPane: [Int: ChatMessage]] = [:]
+    /// Kept messages an event named since the last load began; nil means any of them may have changed.
+    @ObservationIgnored private var stale: Set<Int>? = []
+    @ObservationIgnored private let events: EventDispatcher?
+    @ObservationIgnored private var eventToken: UUID?
 
-    init(client: any CoreClient, accountId: Int, chatId: Int) {
+    /// With `events` the store hears changes while no screen shows it (before the push, or between two visits), so
+    /// the next reload doesn't trust a message that changed meanwhile.
+    init(client: any CoreClient, accountId: Int, chatId: Int, events: EventDispatcher? = nil) {
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
+        self.events = events
+        eventToken = events?.register { [weak self] in self?.markStale($0) }
+    }
+
+    isolated deinit {
+        if let eventToken { events?.unregister(eventToken) }
     }
 
     var panes: [PeerInfoPane] {
@@ -80,8 +94,11 @@ final class PeerInfoStore {
     }
 
     func handle(_ event: CoreEvent) {
-        guard event.contextId == accountId else { return }
+        guard event.contextId == accountId || event.kind == .overflow else { return }
+        markStale(event)
         switch event.kind {
+        case .overflow:
+            reload()
         case .unknown("ContactsChanged"):
             // Account-wide (no chat id): a member's name or avatar may have changed.
             reload()
@@ -90,6 +107,17 @@ final class PeerInfoStore {
             reload()
         case .chatModified, .msgsChanged, .incomingMsg:
             if event.chatId == chatId || event.chatId == 0 { reload() }
+        default: break
+        }
+    }
+
+    private func markStale(_ event: CoreEvent) {
+        switch event.kind {
+        case .overflow:
+            stale = nil
+        case .msgsChanged, .incomingMsg:
+            guard event.contextId == accountId, event.chatId == chatId || event.chatId == 0 else { return }
+            if event.chatId == chatId, let id = event.msgId, id > 0 { stale?.insert(id) } else { stale = nil }
         default: break
         }
     }
@@ -113,6 +141,13 @@ final class PeerInfoStore {
     private static let preparedThumbnails = 15
 
     private func load() async {
+        // Dropped before the first await: an event during this load counts for the next one, and a failed read is retried.
+        if let stale {
+            for pane in PeerInfoPane.allCases { for id in stale { kept[pane]?[id] = nil } }
+        } else {
+            kept = [:]
+        }
+        stale = []
         let (client, accountId, chatId, isGroup, hasDescription, peerId) = (
             client, accountId, chatId, isGroup, hasDescription, peerId
         )
@@ -147,16 +182,15 @@ final class PeerInfoStore {
             for index in 0..<3 { params.append(index < pane.viewtypes.count ? pane.viewtypes[index] : nil as String?) }
             guard var ids = try? await client.request("get_chat_media", params, as: [Int].self) else { continue }
             if pane == .links { ids = Array(ids.suffix(linkScanLimit)) }
-            let found: [Int: MessageResult]
-            do {
-                found = ids.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: ids)
-            } catch {
-                continue
+            var known = kept[pane] ?? [:]
+            let missing = ids.filter { known[$0] == nil }
+            if !missing.isEmpty {
+                guard let found = try? await client.getMessages(accountId: accountId, messageIds: missing) else { continue }
+                for case (let id, .message(let message)) in found { known[id] = message }
             }
             // Newest first.
-            let messages: [ChatMessage] = ids.reversed().compactMap {
-                if case .message(let message) = found[$0] { message } else { nil }
-            }
+            let messages = ids.reversed().compactMap { known[$0] }
+            kept[pane] = Dictionary(messages.map { ($0.id, $0) }) { $1 }
             if pane == .links {
                 let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
                 links = messages.flatMap { message in
@@ -262,6 +296,8 @@ final class PeerInfoStore {
 
     func renameContact(_ contactId: Int, to name: String) async throws {
         _ = try await client.request("change_contact_name", [accountId, contactId, name], as: CoreNull.self)
+        // The kept messages carry their sender's old name.
+        stale = nil
         reload()
     }
 

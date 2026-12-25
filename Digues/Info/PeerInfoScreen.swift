@@ -82,7 +82,7 @@ struct PeerInfoScreen: View {
             initialValue: store
                 ?? PeerInfoStore(
                     client: session.client, accountId: chatStore.accountId,
-                    chatId: chatStore.chatId))
+                    chatId: chatStore.chatId, events: session.events))
     }
 
     private var chat: ChatInfo? { chatStore.chat }
@@ -1361,7 +1361,8 @@ struct PeerInfoScreen: View {
             guard !Task.isCancelled else { return }
         }
         let chatStore = await ChatPreload.load(session.client, accountId: accountId, chatId: chatId)
-        let info = PeerInfoStore(client: session.client, accountId: accountId, chatId: chatId)
+        let info = PeerInfoStore(
+            client: session.client, accountId: accountId, chatId: chatId, events: session.events)
         let peerId = chatStore.peer?.id
         await ChatPreload.run { await info.loadNow(isGroup: false, peerId: peerId) }
         let photo = await PeerInfoPhoto.load(

@@ -1747,7 +1747,10 @@ private struct ChatScreenContent: View {
         }
         loadingInfo = true
         let needsInfo = infoStore == nil
-        let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        let info =
+            infoStore
+            ?? PeerInfoStore(
+                client: session.client, accountId: store.accountId, chatId: store.chatId, events: session.events)
         infoPreparation = Task {
             if needsInfo {
                 let peerId = chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat ? store.peer?.id : nil
