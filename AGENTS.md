@@ -20,7 +20,7 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 - To read the core's Swift API (`ChatMessage`, `ChatInfo`, `RPCClient`, `MockRPCClient`), go straight to
   `build/dd/SourcePackages/checkouts/chatmail-swift/Sources/Chatmail/` (there after the first build). The Rust source is
   in `core-build/core/` in the main checkout only: it is git-ignored, so worktrees don't have it. Never search `/` or
-  `~/Library` for either; it takes minutes.
+  `~/Library` for either; that can take minutes.
 
 ## Project rules
 
