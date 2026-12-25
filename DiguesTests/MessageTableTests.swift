@@ -68,20 +68,24 @@ struct MessageTableTests {
         #expect(full.width >= wrapped.width && full.height < wrapped.height)
     }
 
-    @Test(arguments: [
-        // Fits: natural widths.
-        ([40.0, 60], [40.0, 60], 200.0, [40.0, 60]),
-        // A narrow column keeps its width; the long ones share the rest in proportion.
-        ([40.0, 400, 200], [40.0, 70, 70], 300.0, [40.0, 173, 87]),
-        // Words that don't fit stay whole: the table runs past the bubble instead.
-        ([300.0, 300, 300, 300], [100.0, 100, 100, 100], 300.0, [100.0, 100, 100, 100]),
-        // A word over half the bubble (a URL) still wraps.
-        ([400.0, 400], [400.0, 400], 300.0, [150.0, 150]),
-        // Short words keep the six-character floor.
-        ([300.0, 300, 300, 300, 300], [20.0, 20, 20, 20, 20], 250.0, [70.0, 70, 70, 70, 70]),
-        // Rounding never takes a column below its longest word: 82.5 each rounds down, the two points left go first.
-        ([500.0, 500, 500, 500], [82.0, 82, 82, 82], 330.0, [83.0, 83, 82, 82]),
-    ])
+    // Typed on purpose: inferred inside `@Test`, these nested literals took the compiler 4.6 s.
+    private nonisolated static let columnCases:
+        [(natural: [Double], unbreakable: [Double], available: Double, expected: [Double])] = [
+            // Fits: natural widths.
+            ([40.0, 60], [40.0, 60], 200.0, [40.0, 60]),
+            // A narrow column keeps its width; the long ones share the rest in proportion.
+            ([40.0, 400, 200], [40.0, 70, 70], 300.0, [40.0, 173, 87]),
+            // Words that don't fit stay whole: the table runs past the bubble instead.
+            ([300.0, 300, 300, 300], [100.0, 100, 100, 100], 300.0, [100.0, 100, 100, 100]),
+            // A word over half the bubble (a URL) still wraps.
+            ([400.0, 400], [400.0, 400], 300.0, [150.0, 150]),
+            // Short words keep the six-character floor.
+            ([300.0, 300, 300, 300, 300], [20.0, 20, 20, 20, 20], 250.0, [70.0, 70, 70, 70, 70]),
+            // Rounding never takes a column below its longest word: 82.5 each rounds down, the two points left go first.
+            ([500.0, 500, 500, 500], [82.0, 82, 82, 82], 330.0, [83.0, 83, 82, 82]),
+        ]
+
+    @Test(arguments: columnCases)
     func columnsNeverBreakAWord(natural: [Double], unbreakable: [Double], available: Double, expected: [Double]) {
         let widths = TableMetrics.fit(
             natural: natural.map { CGFloat($0) }, unbreakable: unbreakable.map { CGFloat($0) }, minimum: 70,
