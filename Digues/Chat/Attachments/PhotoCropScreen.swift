@@ -100,8 +100,9 @@ struct PhotoCropScreen: View {
     }
 
     private func commit() {
-        guard let surface, !saving, !surface.isAnimating, !surface.isTracking else { return }
+        guard let surface, !saving, !surface.isTracking else { return }
         surface.confirmImmediately()
+        guard !surface.isAnimating else { return }
         let state = surface.state
         guard round || state != initial else { dismiss(); return }
         saving = true
@@ -117,7 +118,8 @@ struct PhotoCropScreen: View {
     }
 
     @concurrent static func render(_ image: UIImage, state: MediaCropState) async -> UIImage? {
-        guard let source = CIImage(image: image, options: [.applyOrientationProperty: true]) else { return nil }
+        guard let raw = CIImage(image: image) else { return nil }
+        let source = raw.oriented(imageOrientation(image.imageOrientation))
         let size = mediaCropDisplayedSize(state)
         let frame = CGRect(
             origin: .zero, size: CGSize(width: max(1, size.width.rounded()), height: max(1, size.height.rounded())))
@@ -140,6 +142,20 @@ struct PhotoCropScreen: View {
             ])
         guard let cg = CIContext().createCGImage(warped, from: frame) else { return nil }
         return UIImage(cgImage: cg)
+    }
+
+    private nonisolated static func imageOrientation(_ orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .upMirrored: .upMirrored
+        case .downMirrored: .downMirrored
+        case .leftMirrored: .leftMirrored
+        case .rightMirrored: .rightMirrored
+        @unknown default: .up
+        }
     }
 }
 

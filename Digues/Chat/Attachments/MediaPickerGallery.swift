@@ -221,11 +221,10 @@ struct MediaPickerGallery: View {
                 image: editing.original,
                 initial: cropHistory[id]?.state ?? MediaCropState(originalSize: editing.original.size)
             ) { image, state in
-                apply(editing) {
+                apply(editing, onSuccess: { cropHistory[id] = (editing.original, state) }) {
                     try await PastedMediaSheet.save(image, to: editing.copy.url)
                     return image
                 }
-                cropHistory[id] = (editing.original, state)
             }
         case .markup:
             PhotoMarkup(image: editing.original) { image in
@@ -266,7 +265,9 @@ struct MediaPickerGallery: View {
     }
 
     /// Saves an edit into the copy, shows it, and checks the photo, as an edited photo is meant to go out.
-    private func apply(_ editing: Editing, _ write: @escaping () async throws -> UIImage) {
+    private func apply(
+        _ editing: Editing, onSuccess: (() -> Void)? = nil, _ write: @escaping () async throws -> UIImage
+    ) {
         let id = editing.id
         isBusy = true
         Task {
@@ -274,6 +275,7 @@ struct MediaPickerGallery: View {
             do {
                 edited[id] = try await write()
                 if editing.tool != .crop { cropHistory[id] = nil }
+                onSuccess?()
                 if number(of: editing.asset) == nil { onToggle(id) }
             } catch {
                 showsError = true

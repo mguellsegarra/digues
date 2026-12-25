@@ -797,6 +797,10 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
 
     public func confirmImmediately() {
         self.finishMirror(animated: false)
+        if self.isAnimatingRotation {
+            self.rotationGeneration += 1
+            self.finishRotation()
+        }
         self.performConfirm(animated: false, updateInterface: false)
     }
 
