@@ -6,8 +6,7 @@ struct QuickReactionSettingsView: View {
     @AppStorage(ReactionUsage.quickReactionEnabledKey) private var enabled = true
     @AppStorage(ReactionUsage.quickReactionKey) private var storedEmoji = ReactionUsage.quickDefault
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
-    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reacted = false
     @State private var pickingEmoji = false
     @State private var previewWidth: CGFloat = 358
@@ -17,23 +16,12 @@ struct QuickReactionSettingsView: View {
         storedEmoji.isEmpty ? ReactionUsage.quickDefault : storedEmoji
     }
 
-    private var reduceMotion: Bool {
-        systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects)
-    }
-
     var body: some View {
         List {
             Group {
                 Section {
                     previewCard
-                        .chatPreviewTheme()
-                        .overlay {
-                            ConcentricRectangle()
-                                .stroke(theme.list.separator, lineWidth: hairline * 2)
-                        }
-                        .clipShape(ConcentricRectangle())
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
+                        .settingsPreviewCardChrome()
                 }
 
                 Section {
@@ -136,11 +124,7 @@ struct QuickReactionSettingsView: View {
 
     private func setReacted(_ value: Bool) {
         guard reacted != value else { return }
-        if reduceMotion {
-            reacted = value
-        } else {
-            withAnimation(.snappy(duration: 0.24)) { reacted = value }
-        }
+        DiguesMotion.animate(reduceMotion: reduceMotion) { reacted = value }
     }
 
     private static let sampleTimestamp: Int64 = Int64(

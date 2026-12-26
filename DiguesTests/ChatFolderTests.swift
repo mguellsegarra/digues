@@ -327,27 +327,6 @@ struct ChatFolderTests {
         #expect(titles(group).isEmpty)
     }
 
-    @Test func pagerHeaderInterpolatesPinnedFractionAndCoversBothBands() {
-        let fractions: [CGFloat] = [1, 0, 0.5]
-        let bottoms: [CGFloat] = [105, 160, 200]
-
-        let atFirst = ChatFolderPagerController.interpolatedHeader(progress: 0, fractions: fractions, bottoms: bottoms)
-        #expect(atFirst.pinnedFraction == 1)
-        #expect(atFirst.height == 105)
-
-        let mid = ChatFolderPagerController.interpolatedHeader(progress: 0.25, fractions: fractions, bottoms: bottoms)
-        #expect(abs(mid.pinnedFraction - 0.75) < 0.001)
-        #expect(mid.height == 160)
-
-        let atSecond = ChatFolderPagerController.interpolatedHeader(progress: 1, fractions: fractions, bottoms: bottoms)
-        #expect(atSecond.pinnedFraction == 0)
-        #expect(atSecond.height == 160)
-
-        let secondToThird = ChatFolderPagerController.interpolatedHeader(progress: 1.5, fractions: fractions, bottoms: bottoms)
-        #expect(abs(secondToThird.pinnedFraction - 0.25) < 0.001)
-        #expect(secondToThird.height == 200)
-    }
-
     @Test func pinnedFractionTracksVerticalScrollUnderHeader() {
         #expect(ChatListCollectionController.pinnedFraction(pinnedBottomInView: 280, headerHeight: 160) == 1)
         #expect(ChatListCollectionController.pinnedFraction(pinnedBottomInView: 80, headerHeight: 160) == 0.5)
@@ -368,51 +347,9 @@ struct ChatFolderTests {
         #expect(abs(a - 1) < 0.001)
     }
 
-    @Test func pagerControllerKeepsHeaderBackgroundHiddenAndExposesGestureDelegate() throws {
-        let pinnedChat = try JSONDecoder().decode(
-            ChatListItem.self,
-            from: Data(
-                """
-                {"id":1,"name":"Saved Messages","color":"#5A8DEE","chatType":"Single","summaryText1":"",\
-                "summaryText2":"Poll","summaryStatus":13,"freshMessageCounter":0,"isGroup":false,\
-                "isDeviceTalk":false,"isSelfTalk":true,"isArchived":false,"isPinned":true,\
-                "isMuted":false,"isContactRequest":false}
-                """.utf8))
-        let plainChat = try makeChat(id: 2, name: "Marta", chatType: "Single")
-        let folderId = UUID()
-        let tabs: [ChatFolderTabId] = [.allChats, .folder(folderId)]
-        let pager = ChatFolderPagerState()
-
-        var environment = EnvironmentValues()
-        environment.diguesTheme = .night
-
+    @Test func pagerControllerExposesGestureDelegate() {
         let controller = ChatFolderPagerController()
         controller.loadViewIfNeeded()
-        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 420)
-        controller.view.overrideUserInterfaceStyle = .dark
-
-        controller.update(
-            tabs: tabs,
-            rowsForTab: { tab in
-                tab == .allChats ? [.chat(pinnedChat)] : [.chat(plainChat)]
-            },
-            showsSearchBand: true,
-            extraTopBandHeight: ChatFolderTabBar.bandHeight,
-            archiveHidden: true,
-            isEditing: false,
-            tagsProvider: { _ in [] },
-            selection: [],
-            onSelectionChange: { _ in },
-            pager: pager,
-            environment: environment,
-            actionsForTab: { _ in ChatListRowActions() },
-            onActiveScrollOffset: { _, _ in }
-        )
-        controller.view.layoutIfNeeded()
-
-        let headerView = try #require(controller.view.subviews.first)
-        #expect(headerView.isHidden)
-        #expect(headerView.frame == .zero)
 
         // The pager controller must expose shouldBeRequiredToFailBy to UIKit so center swipes beat row swipe actions.
         #expect(
@@ -426,34 +363,34 @@ struct ChatFolderTests {
         // Center allows both directions on every page (ends rubber-band instead of triggering row swipes).
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 200, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
+                startX: 200, containerWidth: width, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
                 == [.left, .right])
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 340, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
+                startX: 340, containerWidth: width, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
                 == [.left, .right])
 
         // True edge touches (<40pt or >362pt) yield immediately to row swipe actions.
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 20, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false
+                startX: 20, containerWidth: width, pageCount: 3, hasSwipedRow: false, isPulledDown: false
             )
             .isEmpty)
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 380, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false
+                startX: 380, containerWidth: width, pageCount: 3, hasSwipedRow: false, isPulledDown: false
             )
             .isEmpty)
 
         // Open row swipe and pull-down always yield.
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 200, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: true, isPulledDown: false
+                startX: 200, containerWidth: width, pageCount: 3, hasSwipedRow: true, isPulledDown: false
             )
             .isEmpty)
         #expect(
             ChatFolderPagerController.allowedDirections(
-                startX: 200, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: true
+                startX: 200, containerWidth: width, pageCount: 3, hasSwipedRow: false, isPulledDown: true
             )
             .isEmpty)
     }

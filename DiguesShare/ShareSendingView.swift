@@ -3,45 +3,6 @@
 import SwiftUI
 import UIKit
 
-/// Haptic feedback for share selection, send, completion, and errors.
-@MainActor
-enum ShareHaptics {
-    /// Must match `DiguesHaptics.enabledKey` and `NotificationPreferences.store`.
-    private static let store = UserDefaults(suiteName: "group.dev.ondori.Digues") ?? .standard
-    private static let enabledKey = "hapticFeedbackEnabled"
-    private static var isEnabled: Bool { store.object(forKey: enabledKey) as? Bool ?? true }
-
-    private static let selectionGenerator = UISelectionFeedbackGenerator()
-    private static let lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
-    private static let notificationGenerator = UINotificationFeedbackGenerator()
-
-    static func selection() {
-        guard isEnabled else { return }
-        selectionGenerator.selectionChanged()
-    }
-
-    static func prepareForSend() {
-        guard isEnabled else { return }
-        lightImpactGenerator.prepare()
-        notificationGenerator.prepare()
-    }
-
-    static func sendTap() {
-        guard isEnabled else { return }
-        lightImpactGenerator.impactOccurred()
-    }
-
-    static func success() {
-        guard isEnabled else { return }
-        notificationGenerator.notificationOccurred(.success)
-    }
-
-    static func error() {
-        guard isEnabled else { return }
-        notificationGenerator.notificationOccurred(.error)
-    }
-}
-
 /// Full-sheet sending and upload progress view shown in place of the chat grid once Send is tapped.
 struct ShareSendingView: View {
     let targetProgress: Double

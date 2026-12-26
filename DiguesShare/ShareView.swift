@@ -82,7 +82,6 @@ struct ShareView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 14))
-            .disabled(model.phase != .ready)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
@@ -137,7 +136,6 @@ struct ShareView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.bar)
-        .disabled(model.phase != .ready)
     }
 
     private var badge: some View {
@@ -246,10 +244,7 @@ private struct ChatAvatar: View {
     }
 
     private var color: Color {
-        let hex = chat.color.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        guard hex.count == 6, let value = Int(hex, radix: 16) else { return .gray }
-        return Color(
-            red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+        Color(coreHex: chat.color) ?? .gray
     }
 
     @concurrent private static func load(_ path: String?) async -> UIImage? {

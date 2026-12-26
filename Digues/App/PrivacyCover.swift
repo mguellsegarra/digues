@@ -25,7 +25,7 @@ enum PrivacyCover {
     static func update(active: Bool) {
         let hides = UserDefaults.standard.bool(forKey: key)
         // The share extension shows chat names too and reads the choice from the shared defaults.
-        UserDefaults(suiteName: "group.dev.ondori.Digues")?.set(hides, forKey: key)
+        AppGroup.defaults?.set(hides, forKey: key)
         let shouldCover = hides || (hasOpenLockedChat && !DeviceOwner.isAuthenticating)
         guard !active, shouldCover else {
             for cover in covers { cover.removeFromSuperview() }

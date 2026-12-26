@@ -36,7 +36,7 @@ final class ShareViewController: UIViewController {
     /// The app switcher would show the chat names: the app's "hide in app switcher" choice covers them here too.
     @objc private func hostWillResignActive() {
         // The app mirrors its PrivacyCover.key setting into the shared defaults.
-        guard cover == nil, UserDefaults(suiteName: "group.dev.ondori.Digues")?.bool(forKey: "hidesInAppSwitcher") == true
+        guard cover == nil, AppGroup.defaults?.bool(forKey: "hidesInAppSwitcher") == true
         else { return }
         let cover = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
         cover.frame = view.bounds

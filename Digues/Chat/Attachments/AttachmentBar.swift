@@ -194,12 +194,7 @@ import UIKit
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int,
             (1...4096).contains(width), (1...4096).contains(height),
-            let image = CGImageSourceCreateThumbnailAtIndex(
-                source, 0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 216,
-                ] as CFDictionary)
+            let image = ImageThumbnail.cgImage(from: source, maxPixelSize: 216)
         else { return nil }
         return UIImage(cgImage: image).pngData()
     }

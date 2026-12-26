@@ -33,18 +33,10 @@ enum VCardAvatarCache {
     @concurrent private nonisolated static func decode(base64: String, maxPixelSize: CGFloat) async -> UIImage? {
         // Ignore oversized payloads to avoid memory spikes from malformed vCards.
         guard base64.utf8.count <= 4_000_000,
-            let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters)
+            let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+            let cgImage = ImageThumbnail.cgImage(
+                data: data, maxPixelSize: Int(maxPixelSize), shouldCacheSource: false, cacheImmediately: true)
         else { return nil }
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return nil
-        }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: cgImage)
     }
 }

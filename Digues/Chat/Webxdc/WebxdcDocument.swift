@@ -35,7 +35,7 @@ struct WebxdcDocument: Identifiable {
         func inside(_ folder: URL) -> Bool {
             path.hasPrefix(folder.resolvingSymlinksInPath().standardizedFileURL.path + "/")
         }
-        let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        let group = AppGroup.containerURL
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true, group.map(inside) != true,
             !inside(URL(filePath: NSHomeDirectory())) || inside(inbox)

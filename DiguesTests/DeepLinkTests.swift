@@ -145,13 +145,13 @@ struct DeepLinkTests {
 
     @Test func chatOpensOnlyInAnExistingConfiguredProfileThatHasIt() async {
         let core = FakeCore(configured: [1: true, 2: true, 3: false], chats: [1: [10], 2: [20], 3: [30]])
-        #expect(await AppModel.chatExists(core, accountId: 1, chatId: 10))
-        #expect(await AppModel.chatExists(core, accountId: 2, chatId: 20))
-        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 20))  // chat of another profile
-        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 999))  // no such chat
-        #expect(await !AppModel.chatExists(core, accountId: 4, chatId: 10))  // no such profile
-        #expect(await !AppModel.chatExists(core, accountId: 3, chatId: 30))  // profile not set up
-        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 6))  // special id
+        #expect(await AppModel.existingChat(core, accountId: 1, chatId: 10) != nil)
+        #expect(await AppModel.existingChat(core, accountId: 2, chatId: 20) != nil)
+        #expect(await AppModel.existingChat(core, accountId: 1, chatId: 20) == nil)  // chat of another profile
+        #expect(await AppModel.existingChat(core, accountId: 1, chatId: 999) == nil)  // no such chat
+        #expect(await AppModel.existingChat(core, accountId: 4, chatId: 10) == nil)  // no such profile
+        #expect(await AppModel.existingChat(core, accountId: 3, chatId: 30) == nil)  // profile not set up
+        #expect(await AppModel.existingChat(core, accountId: 1, chatId: 6) == nil)  // special id
     }
 
     @MainActor @Test func malformedLinksNeverReachTheModel() throws {

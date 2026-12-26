@@ -671,15 +671,7 @@ struct PeerInfoScreen: View {
 
     /// The picked photo, at most 2048 px, turned upright.
     @concurrent private static func photo(_ data: Data) async -> UIImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2048,
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { return nil }
-        return UIImage(cgImage: image)
+        ImageThumbnail.cgImage(data: data, maxPixelSize: 2048).map(UIImage.init(cgImage:))
     }
 
     private func mute(_ seconds: Int64?) {

@@ -220,13 +220,9 @@ enum MessageNotification {
     /// A small PNG of the picture at `path`: a full-size avatar would not fit the extension's memory.
     @concurrent static func imageData(atPath path: String?, maxPixelSize: Int = 240) async -> Data? {
         guard let path, let size = try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int,
-            size <= 20_000_000, let source = CGImageSourceCreateWithURL(URL(filePath: path) as CFURL, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(
-                source, 0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-                ] as CFDictionary)
+            size <= 20_000_000,
+            let image = ImageThumbnail.cgImage(
+                url: URL(filePath: path), maxPixelSize: maxPixelSize, shouldCacheSource: true, cacheImmediately: true)
         else { return nil }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {

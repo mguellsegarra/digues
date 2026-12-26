@@ -37,7 +37,6 @@ struct TableMetrics: Equatable, Sendable {
         func inset(_ row: Int, _ column: Int) -> CGFloat {
             marked && row == 0 && column == last ? padding.width + markInset(padding) : 2 * padding.width
         }
-        let lineSpacing = DiguesTypography.messageLineSpacing(size: base)
         let character = NSAttributedString(string: "0", attributes: [.font: MessageTextStyle.uiFont([], base: base, cell: .body)])
             .size().width
         let cap = (40 * character).rounded(.up) + 2 * padding.width
@@ -64,7 +63,7 @@ struct TableMetrics: Equatable, Sendable {
             let tallest =
                 row.enumerated().map { column, text in
                     let width = widths[min(column, widths.count - 1)] - inset(index, column)
-                    return textHeight(text, width: width, lineSpacing: lineSpacing)
+                    return textHeight(text, width: width, lineSpacing: 0)
                 }.max() ?? 0
             return max(tallest, lineHeight) + 2 * padding.height
         }
@@ -142,8 +141,7 @@ struct TableMetrics: Equatable, Sendable {
     }
 
     private static func preview(_ metrics: TableMetrics, base: CGFloat, available: CGFloat) -> Preview {
-        let line =
-            MessageTextStyle.uiFont([], base: base, cell: .body).lineHeight + DiguesTypography.messageLineSpacing(size: base)
+        let line = MessageTextStyle.uiFont([], base: base, cell: .body).lineHeight
         let limit = (previewLines * line).rounded()
         let cutBottom = metrics.height > limit
         let cutSide = available.isFinite && metrics.width > available + 0.5
@@ -456,7 +454,7 @@ struct MessageListView: View {
 
     var body: some View {
         let layout = Self.layout(items, base: base)
-        VStack(alignment: .leading, spacing: DiguesTypography.messageLineSpacing(size: base)) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(zip(items, layout).enumerated()), id: \.offset) { _, pair in
                 let (item, place) = pair
                 HStack(alignment: .firstTextBaseline, spacing: place.gap) {

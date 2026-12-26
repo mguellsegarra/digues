@@ -177,13 +177,11 @@ struct InlineMarkupText: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
-        let lineSpacing = DiguesTypography.messageLineSpacing(size: base)
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
             query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell
         )
         .font(MessageTextStyle.font([], base: base, cell: cell))
-        .lineSpacing(lineSpacing)
         .foregroundStyle(textColor)
         // The history finds links under a long press from this frame (MessageLinks.link(at:)). Table cells have none:
         // a preview cuts them, and their links stay reachable full screen.
@@ -191,7 +189,7 @@ struct InlineMarkupText: View {
             if cell == nil {
                 HistoryTextMarker(
                     measure: MessageTextStyle.measure(inline, base: base, mentions: mentions, linksCommands: linksCommands),
-                    lineSpacing: lineSpacing)
+                    lineSpacing: 0)
             }
         }
         if inline.hasSpoiler {

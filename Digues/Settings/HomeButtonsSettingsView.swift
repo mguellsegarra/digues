@@ -3,21 +3,15 @@ import SwiftUI
 /// Settings → Personalization → Chat List Buttons: configures the top and bottom action buttons on Chats.
 struct HomeButtonsSettingsView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var store = HomeButtonsStore.shared
-
-    private var shouldReduceMotion: Bool {
-        reduceMotion || !PowerSaving.shared.allows(.interfaceEffects)
-    }
 
     private var topBinding: Binding<HomeButtonAction> {
         Binding(
             get: { store.top },
             set: { newValue in
                 let previousBottom = store.bottom
-                let apply = { store.setTop(newValue) }
-                if shouldReduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                DiguesMotion.animate(reduceMotion: reduceMotion) { store.setTop(newValue) }
                 if store.bottom != previousBottom {
                     AccessibilityNotification.Announcement("\(String(localized: "Bottom")): \(store.bottom.title)").post()
                 }
@@ -31,8 +25,7 @@ struct HomeButtonsSettingsView: View {
             get: { store.bottom },
             set: { newValue in
                 let previousTop = store.top
-                let apply = { store.setBottom(newValue) }
-                if shouldReduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                DiguesMotion.animate(reduceMotion: reduceMotion) { store.setBottom(newValue) }
                 if store.top != previousTop {
                     AccessibilityNotification.Announcement("\(String(localized: "Top")): \(store.top.title)").post()
                 }
@@ -46,13 +39,7 @@ struct HomeButtonsSettingsView: View {
             Group {
                 Section {
                     HomeButtonsPreviewCard(top: store.top, bottom: store.bottom)
-                        .overlay {
-                            ConcentricRectangle()
-                                .stroke(theme.list.separator, lineWidth: hairline * 2)
-                        }
-                        .clipShape(ConcentricRectangle())
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
+                        .settingsPreviewCardChrome(appliesChatPreviewTheme: false)
                 }
 
                 Section {
@@ -75,8 +62,7 @@ struct HomeButtonsSettingsView: View {
 
                 Section {
                     Button("Reset to Default") {
-                        let apply = { store.reset() }
-                        if shouldReduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesMotion.animate(reduceMotion: reduceMotion) { store.reset() }
                         DiguesHaptics.tap()
                     }
                     .font(DiguesTypography.listRowTitle)

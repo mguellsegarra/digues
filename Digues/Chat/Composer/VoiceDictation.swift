@@ -240,18 +240,12 @@ final class VoiceDictation {
     }
 
     private func releaseSession() {
-        VoicePlayback.shared.endRecording()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        RecordingAudioSession.release()
     }
 
     @concurrent private static func openInput(at url: URL) async throws -> sending AVAudioRecorder {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
-        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-        try session.setActive(true)
-        try Task.checkCancellation()
-        let input = try AVAudioRecorder(
-            url: url,
+        try await RecordingAudioSession.openRecorder(
+            at: url,
             settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: 16_000,
@@ -260,13 +254,6 @@ final class VoiceDictation {
                 AVLinearPCMIsFloatKey: false,
                 AVLinearPCMIsBigEndianKey: false,
             ])
-        input.isMeteringEnabled = true
-        try Task.checkCancellation()
-        guard input.record() else { throw CocoaError(.fileWriteUnknown) }
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
-            ofItemAtPath: url.path)
-        return input
     }
 
     private static func liveInput(at url: URL) async throws -> Input {

@@ -405,13 +405,8 @@ import UniformTypeIdentifiers
                 previews.append(Preview(id: item.fileName, emoji: emoji, content: .lottie(data)))
                 continue
             }
-            guard accepts(data, name: item.fileName), let source = CGImageSourceCreateWithData(data as CFData, nil),
-                let image = CGImageSourceCreateThumbnailAtIndex(
-                    source, 0,
-                    [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: previewPixelSize,
-                    ] as CFDictionary)
+            guard accepts(data, name: item.fileName),
+                let image = ImageThumbnail.cgImage(data: data, maxPixelSize: previewPixelSize)
             else { continue }
             #if os(iOS)
                 let picture = UIImage(cgImage: image)

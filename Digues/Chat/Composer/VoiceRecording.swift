@@ -63,24 +63,12 @@ final class VoiceRecording {
 
     // Core Audio can block while opening a route, particularly a simulator's host input.
     @concurrent private static func openInput(at url: URL) async throws -> sending AVAudioRecorder {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
-        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-        try session.setActive(true)
-        try Task.checkCancellation()
-        let input = try AVAudioRecorder(
-            url: url,
+        try await RecordingAudioSession.openRecorder(
+            at: url,
             settings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
                 AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000,
             ])
-        input.isMeteringEnabled = true
-        try Task.checkCancellation()
-        guard input.record() else { throw CocoaError(.fileWriteUnknown) }
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
-            ofItemAtPath: url.path)
-        return input
     }
 
     private static func liveInput(at url: URL) async throws -> Input {
@@ -281,6 +269,29 @@ final class VoiceRecording {
     }
 
     private func releaseSession() {
+        RecordingAudioSession.release()
+    }
+}
+
+/// Shared recording `AVAudioSession` setup and teardown for voice notes and voice dictation.
+enum RecordingAudioSession {
+    @concurrent static func openRecorder(at url: URL, settings: [String: Any]) async throws -> sending AVAudioRecorder {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try session.setActive(true)
+        try Task.checkCancellation()
+        let input = try AVAudioRecorder(url: url, settings: settings)
+        input.isMeteringEnabled = true
+        try Task.checkCancellation()
+        guard input.record() else { throw CocoaError(.fileWriteUnknown) }
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
+            ofItemAtPath: url.path)
+        return input
+    }
+
+    @MainActor static func release() {
         VoicePlayback.shared.endRecording()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

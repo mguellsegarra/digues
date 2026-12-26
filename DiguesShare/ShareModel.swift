@@ -81,7 +81,7 @@ final class ShareModel {
             await Self.sweep()
             content = await Self.load(providers)
             do {
-                let client = try await Self.openCore()
+                let client = try await AppGroup.openCore(missingProfileError: ShareError.noProfile).client
                 self.client = client
                 profiles = try await Self.profiles(client)
                 let suggested = ShareSuggestions.chat(in: conversation)
@@ -126,19 +126,20 @@ final class ShareModel {
     func toggle(_ chatId: Int) {
         // A tap on the previous profile's list would send to that chat id in the new profile.
         guard chatsAccountId == accountId else { return }
-        ShareHaptics.selection()
+        DiguesHaptics.tap()
         if let index = selected.firstIndex(of: chatId) {
             selected.remove(at: index)
         } else {
             selected.append(chatId)
-            ShareHaptics.prepareForSend()
+            DiguesHaptics.prepareImpact(.light)
+            DiguesHaptics.prepareNotification()
         }
     }
 
     func send() {
         guard phase == .ready, let client, let accountId, !selected.isEmpty else { return }
         dismissKeyboard()
-        ShareHaptics.sendTap()
+        DiguesHaptics.impact(.light)
         sendProgress = displaysProgress ? 0.05 : 0
         didDeliver = true
         phase = .sending
@@ -162,7 +163,7 @@ final class ShareModel {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                ShareHaptics.error()
+                DiguesHaptics.error()
                 sendError = error.localizedDescription
                 sendProgress = 0
                 phase = .ready
@@ -185,7 +186,7 @@ final class ShareModel {
     func join() {
         guard phase == .ready, let client, let accountId, let invite, invite.accountId == accountId else { return }
         dismissKeyboard()
-        ShareHaptics.sendTap()
+        DiguesHaptics.impact(.light)
         didDeliver = true
         phase = .sending
         sendTask?.cancel()
@@ -196,7 +197,7 @@ final class ShareModel {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                ShareHaptics.error()
+                DiguesHaptics.error()
                 sendError = error.localizedDescription
                 phase = .ready
                 return
@@ -212,7 +213,7 @@ final class ShareModel {
     /// Called when the sending view finishes gliding to 100% and presents the Done checkmark.
     func sendingDonePresented() {
         guard phase == .sent, finishTask == nil else { return }
-        if didDeliver { ShareHaptics.success() }
+        if didDeliver { DiguesHaptics.success() }
         finishTask = Task {
             do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
             finish()
@@ -326,17 +327,6 @@ final class ShareModel {
     }
 
     // MARK: - Core
-
-    /// The app's profiles in the shared container. Never creates a store: an empty one would hide the real profiles.
-    @concurrent private static func openCore() async throws -> RPCClient {
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
-        else { throw ShareError.noProfile }
-        let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: directory.appending(path: "accounts.toml").path) else {
-            throw ShareError.noProfile
-        }
-        return try CoreSession(directory: directory).client
-    }
 
     private static func profiles(_ client: RPCClient) async throws -> [Profile] {
         var profiles: [Profile] = []
@@ -460,7 +450,7 @@ final class ShareModel {
             guard let folder = folder?.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
             return path == folder || path.hasPrefix(folder + "/")
         }
-        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        let group = AppGroup.containerURL
         return inside(group) || (inside(URL(filePath: NSHomeDirectory())) && !inside(FileManager.default.temporaryDirectory))
     }
 

@@ -116,6 +116,12 @@ enum DiguesHaptics {
         generator(for: style).prepare()
     }
 
+    /// Warms up the notification generator ahead of a success/error transition.
+    static func prepareNotification() {
+        guard isEnabled else { return }
+        notificationGenerator.prepare()
+    }
+
     /// Physical impact for gesture thresholds (swipe-to-reply, context menu, voice lock).
     static func impact(_ style: ImpactStyle = .medium) {
         guard isEnabled else { return }

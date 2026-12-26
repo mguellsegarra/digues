@@ -60,7 +60,7 @@ enum PushFetch {
         }
         let fetched: (session: CoreSession, messages: [IncomingMessage])?
         do {
-            let session = try await openCore()
+            let session = try await AppGroup.openCore()
             fetched = (session, try await fetch(session))
         } catch {
             // The message stays on the relay; the app fetches it later, the generic banner tells the user meanwhile.
@@ -132,17 +132,6 @@ enum PushFetch {
             return nothing
         }
         return newest.content
-    }
-
-    /// The profiles in the shared container, as the share extension opens them. Never creates a store.
-    @concurrent private static func openCore() async throws -> CoreSession {
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
-        else { throw CocoaError(.fileNoSuchFile) }
-        let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: directory.appending(path: "accounts.toml").path) else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        return try CoreSession(directory: directory)
     }
 
     /// Runs core's network once, while the caller holds the lock, and returns what arrived.

@@ -1,10 +1,9 @@
 // Adapted from Telegram for iOS (GPL-2.0-or-later), see NOTICE
 
-import QuartzCore
 import SwiftUI
 
 /// Send button entrance and exit: scales from the trailing edge on the enclosing layout curve while fading and
-/// unblurring, and sweeps the send glyph diagonally inside its capsule.
+/// unblurring.
 struct ComposerSendEntrance: Transition {
     let reduceMotion: Bool
 
@@ -14,7 +13,6 @@ struct ComposerSendEntrance: Transition {
     static let hiddenBlur: CGFloat = 4
     static let alphaDuration: Double = 0.2
     static let blurDuration: Double = 0.18
-    static let iconEntranceOffset = CGPoint(x: -22, y: 18)
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         let hidden = !phase.isIdentity
@@ -29,15 +27,5 @@ struct ComposerSendEntrance: Transition {
                 .scaleEffect(hidden ? Self.hiddenScale : 1)
                 .offset(x: hidden ? Self.hiddenOffsetX : 0)
         }
-    }
-
-    /// Additive diagonal sweep on the paper-plane glyph layer only, on the 0.4 s layout curve.
-    static func animateIconEntrance(on layer: CALayer) {
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(cgPoint: iconEntranceOffset)
-        animation.toValue = NSValue(cgPoint: .zero)
-        animation.isAdditive = true
-        DiguesMotion.panelExpansionTiming(animation)
-        layer.add(animation, forKey: "composerSendIconEntrance")
     }
 }

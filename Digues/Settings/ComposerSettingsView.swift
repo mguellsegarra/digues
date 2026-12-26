@@ -3,17 +3,14 @@ import SwiftUI
 /// Settings → Personalization → Message Bar: configures which optional buttons appear in the chat composer.
 struct ComposerSettingsView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
-    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
-    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settings = ComposerSettings.shared
 
     private func animatedBinding(_ keyPath: ReferenceWritableKeyPath<ComposerSettings, Bool>) -> Binding<Bool> {
         Binding(
             get: { settings[keyPath: keyPath] },
             set: { newValue in
-                let apply = { settings[keyPath: keyPath] = newValue }
-                if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                DiguesMotion.animate(reduceMotion: reduceMotion) { settings[keyPath: keyPath] = newValue }
                 DiguesHaptics.tap()
             }
         )
@@ -29,14 +26,7 @@ struct ComposerSettingsView: View {
                         showDictation: settings.showDictation,
                         showVoiceMessage: settings.showVoiceMessage
                     )
-                    .chatPreviewTheme()
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                    .settingsPreviewCardChrome()
                 }
 
                 Section {
@@ -79,8 +69,7 @@ struct ComposerSettingsView: View {
 
                 Section {
                     Button("Reset to Default") {
-                        let apply = { settings.reset() }
-                        if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesMotion.animate(reduceMotion: reduceMotion) { settings.reset() }
                         DiguesHaptics.tap()
                     }
                     .font(DiguesTypography.listRowTitle)

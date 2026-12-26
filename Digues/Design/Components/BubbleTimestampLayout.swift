@@ -16,24 +16,6 @@ public struct BubbleTextMeasure: Equatable, @unchecked Sendable {
     let blocksAbove: Bool
 }
 
-private struct BubbleTimestampTextKey: LayoutValueKey {
-    static let defaultValue: BubbleTimestampTextDescriptor? = nil
-}
-
-public extension View {
-    /// Supplies the plain text and point size to `BubbleTimestampLayout` so multi-line messages
-    /// measure the exact last-line width and place time + checkmarks inline when space remains.
-    func bubbleTimestampText(
-        _ text: String,
-        fontSize: CGFloat = DiguesTypography.defaultBaseSize
-    ) -> some View {
-        layoutValue(
-            key: BubbleTimestampTextKey.self,
-            value: BubbleTimestampTextDescriptor(text: text, fontSize: fontSize)
-        )
-    }
-}
-
 // MARK: - BubbleTimestampLayout
 
 /// Custom SwiftUI `Layout` that places a bubble's timestamp + checkmarks inline after the last line
@@ -108,14 +90,8 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         cache.blocksAbove = false
         cache.endsWithBlock = false
 
-        let resolvedDescriptor: BubbleTimestampTextDescriptor?
-        if let text {
-            resolvedDescriptor = BubbleTimestampTextDescriptor(text: text, fontSize: fontSize)
-        } else if let first = subviews.first {
-            resolvedDescriptor = first[BubbleTimestampTextKey.self]
-        } else {
-            resolvedDescriptor = nil
-        }
+        let resolvedDescriptor: BubbleTimestampTextDescriptor? =
+            text.map { BubbleTimestampTextDescriptor(text: $0, fontSize: fontSize) }
 
         guard cache.descriptor != resolvedDescriptor else { return }
         cache.descriptor = resolvedDescriptor
