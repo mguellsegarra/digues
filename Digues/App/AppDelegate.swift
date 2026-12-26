@@ -63,7 +63,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        guard model.notificationsAuthorized, let session = model.session else { return }
+        guard model.notificationsAuthorized, NotificationPreferences.isEnabled(), let session = model.session else {
+            return
+        }
         let previous = UserDefaults.standard.string(forKey: "pushToken")
         guard let token = try? PushToken.webPush(apnsToken: deviceToken) else { return }
         session.setPushDeviceToken(token)
@@ -71,9 +73,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await PushToken.syncDirectRelayTokens(
                 client: session.client, token: token, authorized: model.notificationsAuthorized)
         }
-        // The inbox may already be idle by the time the first permission prompt is answered.
-        if token != previous, model.isIORunning, application.applicationState != .background {
-            Task { try? await session.client.maybeNetwork() }
+        let reenabled = PushToken.needsRelayReconnect
+        PushToken.needsRelayReconnect = false
+        // Reconnect profiles when the token changed or push was re-enabled so IMAP relays resend the token.
+        if token != previous || reenabled, model.isIORunning, application.applicationState != .background {
+            Task {
+                if let ids = try? await session.client.getAllAccountIds() {
+                    for id in ids where (try? await session.client.isConfigured(accountId: id)) == true {
+                        model.reconnect(accountId: id)
+                    }
+                } else {
+                    try? await session.client.maybeNetwork()
+                }
+            }
         }
     }
 }

@@ -76,6 +76,8 @@ enum PushToken {
     @MainActor private static let directCache = DirectTokenCache()
     @MainActor private static let directSyncCoalescer = Coalescer()
     @MainActor private static var latestDirectSync: DirectSyncRequest?
+    /// Set when the user re-enables notifications so `didRegisterForRemoteNotifications` reconnects IMAP relays.
+    @MainActor static var needsRelayReconnect = false
 
     private struct DirectSyncRequest {
         let client: any CoreClient
@@ -146,17 +148,18 @@ enum PushToken {
         client: any CoreClient,
         defaults: UserDefaults = .standard,
         offline: Bool = SyncPause.shared.isOn,
+        shouldContinue: @escaping @MainActor () -> Bool = { !NotificationPreferences.isEnabled() },
         cache: DirectTokenCache? = nil,
         timeout: TimeInterval = 5,
         send: @Sendable (String, String, String, String?, TimeInterval) async -> Bool = deleteOnPushRelay
     ) async {
-        guard !offline, let ids = try? await client.getAllAccountIds() else { return }
+        guard !offline, shouldContinue(), let ids = try? await client.getAllAccountIds() else { return }
         for accountId in ids {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, shouldContinue() else { return }
             guard (try? await client.isConfigured(accountId: accountId)) == true else { continue }
             await unregisterDirectRelayTokens(
                 client: client, accountId: accountId, defaults: defaults, offline: offline,
-                cache: cache, timeout: timeout, send: send)
+                shouldContinue: shouldContinue, cache: cache, timeout: timeout, send: send)
         }
     }
 
@@ -167,6 +170,7 @@ enum PushToken {
         address: String? = nil,
         defaults: UserDefaults = .standard,
         offline: Bool = SyncPause.shared.isOn,
+        shouldContinue: @escaping @MainActor () -> Bool = { true },
         cache: DirectTokenCache? = nil,
         timeout: TimeInterval = 5,
         send: @Sendable (String, String, String, String?, TimeInterval) async -> Bool = deleteOnPushRelay
@@ -174,19 +178,23 @@ enum PushToken {
         let suffix = "@\(ChatmailRelay.pushDomain)"
         let target = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let target, !target.hasSuffix(suffix) { return }
-        guard !offline, let token = defaults.string(forKey: "pushToken"), !token.isEmpty else { return }
+        guard !offline, shouldContinue(), let token = defaults.string(forKey: "pushToken"), !token.isEmpty else {
+            return
+        }
         guard let route = await relayRoute(client: client, accountId: accountId),
             let transports = try? await client.request(
                 "list_transports", [accountId], as: [RelayTransportCredential].self)
         else { return }
         let store = cache ?? directCache
         for transport in transports {
+            guard !Task.isCancelled, shouldContinue() else { return }
             let normalized = transport.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard normalized.hasSuffix(suffix), !transport.password.isEmpty else { continue }
             if let target, normalized != target { continue }
-            // Cleared first so a sync running during the request can't keep a stale entry; a failed DELETE re-registers next sync.
+            // Cleared before and after so a concurrent sync cannot keep a stale entry on the client.
             store.synced.removeValue(forKey: normalized)
             _ = await send(normalized, transport.password, token, route.proxy, timeout)
+            store.synced.removeValue(forKey: normalized)
         }
     }
 

@@ -23,6 +23,7 @@ struct NotificationSettingsView: View {
     @State private var pushRelayTransports: [String]?
     @State private var pushRelayPrimaryAddress: String?
     @State private var showPushRelaySheet = false
+    @State private var pushToggleTask: Task<Void, Never>?
 
     init(
         client: RPCClient,
@@ -175,16 +176,21 @@ struct NotificationSettingsView: View {
             )
         }
         .onChange(of: enabled) { _, isEnabled in
-            if isEnabled {
-                if model.notificationsAuthorized { UIApplication.shared.registerForRemoteNotifications() }
-                Task {
-                    await PushToken.registerCurrentTokenIfNeeded(
-                        client: client, authorized: model.notificationsAuthorized)
-                }
-            } else {
-                UIApplication.shared.unregisterForRemoteNotifications()
-                Task {
+            let previous = pushToggleTask
+            pushToggleTask = Task {
+                await previous?.value
+                if isEnabled {
+                    guard NotificationPreferences.isEnabled(), model.notificationsAuthorized else { return }
+                    PushToken.needsRelayReconnect = true
+                    UIApplication.shared.registerForRemoteNotifications()
+                } else {
+                    PushToken.needsRelayReconnect = false
+                    UIApplication.shared.unregisterForRemoteNotifications()
                     await PushToken.unregisterAllDirectRelayTokens(client: client)
+                    if NotificationPreferences.isEnabled(), model.notificationsAuthorized {
+                        PushToken.needsRelayReconnect = true
+                        UIApplication.shared.registerForRemoteNotifications()
+                    }
                 }
             }
         }

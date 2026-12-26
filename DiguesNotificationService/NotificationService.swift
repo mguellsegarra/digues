@@ -13,17 +13,23 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
 
     /// Thread-safe holder so `serviceExtensionTimeWillExpire` can release `CoreIOLock` before iOS suspends the process.
     final class LockHolder: Sendable {
-        private let descriptor = Mutex<Int32?>(nil)
+        private let state = Mutex<(fd: Int32?, released: Bool)>((nil, false))
 
         func hold(_ fd: Int32) {
-            descriptor.withLock { $0 = fd }
+            let releaseImmediately = state.withLock { state -> Bool in
+                if state.released { return true }
+                state.fd = fd
+                return false
+            }
+            if releaseImmediately { CoreIOLock.release(fd) }
         }
 
         func release() {
             guard
-                let fd = descriptor.withLock({ fd -> Int32? in
-                    defer { fd = nil }
-                    return fd
+                let fd = state.withLock({ state -> Int32? in
+                    state.released = true
+                    defer { state.fd = nil }
+                    return state.fd
                 })
             else { return }
             CoreIOLock.release(fd)
@@ -86,20 +92,21 @@ enum PushFetch {
     ) async -> UNNotificationContent {
         defer { lockHolder.release() }
         let started = ContinuousClock.now
-        let fallbackContent = fallback(for: push)
         await MessageNotification.removeQuiet()
         let nothing = MessageNotification.quiet()
         guard NotificationPreferences.isEnabled(), !NotificationPreferences.store.bool(forKey: SyncPause.key) else {
             return nothing
         }
         // Taken before asking the app: an app that starts its network meanwhile waits for it and already answers yes.
-        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return fallbackContent }
+        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return fallback(for: push) }
         lockHolder.hold(lock)
+        guard !Task.isCancelled else { return fallback(for: push) }
         // The app's network is running: it receives this message and posts its own banner.
         if await ShareHandoff.appIsSending() {
             lockHolder.release()
             return nothing
         }
+        guard !Task.isCancelled else { return fallback(for: push) }
         let elapsed = started.duration(to: .now)
         let elapsedSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         // Keep lock wait + fetch + drain under ~20 s so banner/avatar work finishes well before iOS's 30 s limit.
@@ -109,19 +116,27 @@ enum PushFetch {
             session = try await openCore()
         } catch {
             // The message stays on the relay; the app fetches it later, the generic banner tells the user meanwhile.
-            return fallbackContent
+            return fallback(for: push)
+        }
+        guard !Task.isCancelled else {
+            await session.close()
+            return fallback(for: push)
         }
         let messages: [IncomingMessage]
         do {
             await StockStrings.apply(to: session.client, language: MessageNotification.recordedAppLanguage())
+            guard !Task.isCancelled else {
+                await session.close()
+                return fallback(for: push)
+            }
             messages = try await fetch(session, timeout: fetchTimeout)
         } catch {
             await session.close()
-            return fallbackContent
+            return fallback(for: push)
         }
         guard !Task.isCancelled else {
             await session.close()
-            return fallbackContent
+            return fallback(for: push)
         }
         let center = UNUserNotificationCenter.current()
         // The app is not running to hear that a chat was read on another device, so its banners go at the next push.
@@ -145,7 +160,7 @@ enum PushFetch {
         }
         var contents: [(banner: PushBanner, content: UNNotificationContent)] = []
         for banner in banners {
-            guard !Task.isCancelled else { return fallbackContent }
+            guard !Task.isCancelled else { return fallback(for: push) }
             let shown: UNNotificationContent
             if banner.showsPreview {
                 let photo = await MessageNotification.avatarData(for: banner.chat, sender: banner.sender)
@@ -176,7 +191,7 @@ enum PushFetch {
             }
         }
         if !withdrawnIds.isEmpty { try? await INInteraction.delete(with: withdrawnIds) }
-        guard let newest = valid.last, !Task.isCancelled else { return valid.isEmpty ? nothing : fallbackContent }
+        guard let newest = valid.last, !Task.isCancelled else { return valid.isEmpty ? nothing : fallback(for: push) }
         // The push's banner shows the newest; the others become banners of their own in their chats' groups.
         for entry in valid.dropLast() {
             try? await center.add(UNNotificationRequest(identifier: entry.banner.id, content: entry.content, trigger: nil))
@@ -202,44 +217,41 @@ enum PushFetch {
         return try EphemeralCoreSession(directory: directory, writable: false)
     }
 
-    /// Runs core's network once while the caller holds the lock, draining events until `AccountsBackgroundFetchDone`.
+    /// Runs core's network once while the caller holds the lock, then drains buffered events until
+    /// `AccountsBackgroundFetchDone` (core buffers 10,000 events from `dc_jsonrpc_init`, so draining
+    /// afterwards never strands a background `get_next_event_batch` call on cancellation).
     private static func fetch(_ session: EphemeralCoreSession, timeout: Double) async throws -> [IncomingMessage] {
-        let collector = Task<[IncomingMessage], Never> {
-            var collected: [IncomingMessage] = []
-            while let events = try? await session.nextEventBatch() {
-                for event in events {
-                    switch event.kind {
-                    case .incomingMsg, .incomingCall:
-                        guard let chatId = event.chatId, let msgId = event.msgId else { continue }
-                        collected.append(
-                            IncomingMessage(
-                                accountId: event.contextId, chatId: chatId, msgId: msgId,
-                                isCall: event.kind == .incomingCall))
-                    case .incomingWebxdcNotify:
-                        guard let chatId = event.chatId, let msgId = event.msgId, let text = event.text, !text.isEmpty
-                        else { continue }
-                        collected.append(
-                            IncomingMessage(
-                                accountId: event.contextId, chatId: chatId, msgId: msgId,
-                                webxdcText: text, webxdcHref: event.href))
-                    case .unknown("AccountsBackgroundFetchDone"):
-                        return collected
-                    default:
-                        break
-                    }
-                }
-            }
-            return collected
-        }
         do {
             // About 30 s in all: the lock wait, this and the banners must fit.
             _ = try await session.client.request("background_fetch", [timeout], as: CoreNull.self)
         } catch {
-            // Cancelled at the deadline: stop_background_fetch emits AccountsBackgroundFetchDone so `collector` exits.
             _ = await Task { try? await session.client.request("stop_background_fetch", [], as: CoreNull.self) }.value
-            _ = await collector.value
             throw error
         }
-        return await collector.value
+        var collected: [IncomingMessage] = []
+        while !Task.isCancelled, let events = try await session.nextEventBatch() {
+            for event in events {
+                switch event.kind {
+                case .incomingMsg, .incomingCall:
+                    guard let chatId = event.chatId, let msgId = event.msgId else { continue }
+                    collected.append(
+                        IncomingMessage(
+                            accountId: event.contextId, chatId: chatId, msgId: msgId,
+                            isCall: event.kind == .incomingCall))
+                case .incomingWebxdcNotify:
+                    guard let chatId = event.chatId, let msgId = event.msgId, let text = event.text, !text.isEmpty
+                    else { continue }
+                    collected.append(
+                        IncomingMessage(
+                            accountId: event.contextId, chatId: chatId, msgId: msgId,
+                            webxdcText: text, webxdcHref: event.href))
+                case .unknown("AccountsBackgroundFetchDone"):
+                    return collected
+                default:
+                    break
+                }
+            }
+        }
+        return collected
     }
 }
