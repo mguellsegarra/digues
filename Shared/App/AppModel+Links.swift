@@ -115,10 +115,6 @@ extension AppModel {
         return true
     }
 
-    static func chatExists(_ client: any CoreClient, accountId: Int, chatId: Int) async -> Bool {
-        await existingChat(client, accountId: accountId, chatId: chatId) != nil
-    }
-
     static func existingChat(_ client: any CoreClient, accountId: Int, chatId: Int) async -> ChatInfo? {
         guard chatId > DeepLink.lastSpecialChatId,
             let accounts = try? await client.getAllAccountIds(), accounts.contains(accountId),

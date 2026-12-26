@@ -8,23 +8,11 @@ extension DiguesMetrics {
     }
 
     public enum Navigation {
-        public static let barHeight: CGFloat = 44
         public static let horizontalInset: CGFloat = 16
-        public static let capsuleHeight: CGFloat = 44
-        public static let capsuleCornerRadius: CGFloat = 22
-        public static let interCapsuleSpacing: CGFloat = 12
-        public static let edgeEffectDepth: CGFloat = 24
-        public static let tapDriftMinimum: CGFloat = 10
     }
 
     public enum TabBar {
-        public static let height: CGFloat = 62
-        public static let cornerRadius: CGFloat = 31
-        public static let itemHeight: CGFloat = 54
-        public static let innerVerticalInset: CGFloat = 4
         public static let sideMargin: CGFloat = 21
-        public static let bottomMarginMin: CGFloat = 21
-        public static let iconCanvasSize: CGFloat = 48
     }
 
     public enum ChatList {
@@ -34,11 +22,9 @@ extension DiguesMetrics {
         public static let avatarLeadingInset: CGFloat = 16
         public static let trailingInset: CGFloat = 16
         public static let separatorLeadingInset: CGFloat = 86
-        public static let separatorTrailingInset: CGFloat = 16
         public static let unreadBadgeHeight: CGFloat = 20
         public static let unreadBadgeHorizontalPadding: CGFloat = 5
         public static let trailingFirstBadgeGap: CGFloat = 5
-        public static let trailingBadgeGap: CGFloat = 4
         public static let onlineDotOuterSize: CGFloat = 14
         public static let onlineDotRingWidth: CGFloat = 2
     }
@@ -59,13 +45,10 @@ extension DiguesMetrics {
     public enum Composer {
         public static let rowHeight: CGFloat = 40
         public static let buttonSize: CGFloat = 40
-        public static let pillCornerRadius: CGFloat = 20
         public static let horizontalEdgeInset: CGFloat = 12
         /// Concentric with the bottom display corners when the keyboard is closed on rounded-corner iPhones.
         static let restingHorizontalEdgeInset: CGFloat = 28
         public static let elementGap: CGFloat = 12
-        public static let actionBarSideInset: CGFloat = 16
-        public static let actionBarButtonHeight: CGFloat = 44
         public static let readOnlyBarHeight: CGFloat = 40
 
         static func insets(keyboardPresented: Bool, safeBottom: CGFloat) -> (horizontal: CGFloat, bottom: CGFloat) {
@@ -88,10 +71,8 @@ extension DiguesMetrics {
     }
 
     public enum Onboarding {
-        public static let cardRadius: CGFloat = 26
         public static let primaryButtonHeight: CGFloat = 50
         public static let primaryButtonRadius: CGFloat = 14
-        public static let horizontalPadding: CGFloat = 16
     }
 }
 

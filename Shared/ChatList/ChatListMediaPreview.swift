@@ -71,18 +71,7 @@ enum ChatListThumbnailCache {
     }
 
     private static func still(_ path: String) -> CGImage? {
-        let url = URL(fileURLWithPath: path)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return nil
-        }
-        return CGImageSourceCreateThumbnailAtIndex(
-            source, 0,
-            [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-            ] as CFDictionary)
+        ImageThumbnail.cgImage(path: path, maxPixelSize: maxPixelSize)
     }
 }
 

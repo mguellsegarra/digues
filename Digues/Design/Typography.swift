@@ -87,7 +87,7 @@ public struct DiguesFont: Sendable {
 
     func uiFont(for dynamicTypeSize: DynamicTypeSize) -> UIFont {
         let scaled = pointSize(for: dynamicTypeSize)
-        let resolvedWeight = Self.uiWeight(weight)
+        let resolvedWeight = DiguesSystemFont.uiWeight(weight)
         guard design == .default else {
             var font: UIFont =
                 switch design {
@@ -126,10 +126,6 @@ public struct DiguesFont: Sendable {
             italic: italic,
             monospacedDigit: monospacedDigit
         )
-    }
-
-    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
-        DiguesSystemFont.uiWeight(weight)
     }
 }
 
@@ -178,31 +174,12 @@ public enum DiguesTypography {
         DiguesFont(size: base)
     }
 
-    /// Extra leading between message lines (0 matches native font metrics).
-    static func messageLineSpacing(for font: UIFont) -> CGFloat { 0 }
-
-    static func messageLineSpacing(size: CGFloat) -> CGFloat {
-        messageLineSpacing(for: .systemFont(ofSize: size))
-    }
-
     public static func messageBold(base: CGFloat = defaultBaseSize) -> DiguesFont {
         DiguesFont(size: base, weight: .bold)
     }
 
-    public static func messageItalic(base: CGFloat = defaultBaseSize) -> DiguesFont {
-        DiguesFont(size: base, italic: true)
-    }
-
-    public static func messageBoldItalic(base: CGFloat = defaultBaseSize) -> DiguesFont {
-        DiguesFont(size: base, weight: .semibold, italic: true)
-    }
-
     public static func messageCode(base: CGFloat = defaultBaseSize) -> DiguesFont {
         DiguesFont(size: base, design: .monospaced)
-    }
-
-    public static func messageBlockQuote(base: CGFloat = defaultBaseSize) -> DiguesFont {
-        DiguesFont(size: max(12, base - 1))
     }
 
     static func standaloneEmoji(count: Int) -> Font {
@@ -222,7 +199,6 @@ public enum DiguesTypography {
     public static let replyAuthor = DiguesFont(size: 13, weight: .semibold)
     public static let replySnippet = DiguesFont(size: 15)
     public static let forwardPrefix = DiguesFont(size: 14)
-    public static let forwardSender = DiguesFont(size: 14, weight: .medium)
     /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
     public static let panelSectionHeader: Font = DiguesSystemFont.font(size: 13, weight: .medium)
     public static let panelTab: Font = DiguesSystemFont.font(size: 14, weight: .medium)
@@ -238,19 +214,14 @@ public enum DiguesTypography {
     public static let navButton: Font = DiguesSystemFont.font(size: 17, weight: .medium)
     public static let navButtonPrimary: Font = DiguesSystemFont.font(size: 17, weight: .bold)
     public static let tabLabel: Font = DiguesSystemFont.font(size: 10, weight: .medium)
-    public static let tabLabelSelected: Font = DiguesSystemFont.font(size: 10, weight: .semibold)
-    public static let tabBadge: Font = DiguesSystemFont.font(size: 12, weight: .medium)
 
     // MARK: Chat List
 
     public static let chatListTitle = DiguesFont(size: 16, weight: .semibold)
-    public static let chatListSenderPrefix = DiguesFont(size: 15)
     public static let chatListPreview = DiguesFont(size: 15)
-    public static let chatListServicePreview = DiguesFont(size: 15, italic: true)
     public static let chatListTimestamp = DiguesFont(size: 14)
     public static let unreadBadge: Font = DiguesSystemFont.font(size: 12, weight: .semibold)
     public static let scrollBadge: Font = DiguesSystemFont.font(size: 13, weight: .regular)
-    public static let swipeActionLabel: Font = DiguesSystemFont.font(size: 11, weight: .regular)
 
     // MARK: Lists, Settings, Contacts & Onboarding
 
@@ -269,7 +240,6 @@ public enum DiguesTypography {
     public static let onboardingTitle = DiguesFont(size: 28, weight: .bold)
     public static let onboardingSubtitle = DiguesFont(size: 16)
     public static let stageTitle = DiguesFont(size: 20, weight: .semibold)
-    public static let recoveryKey = DiguesFont(size: 20, weight: .medium, design: .monospaced)
 
     // MARK: Calls
 
@@ -285,8 +255,6 @@ public enum DiguesTypography {
     public static func composerInput(base: CGFloat = defaultBaseSize) -> DiguesFont {
         DiguesFont(size: base)
     }
-
-    public static let composerTimer: Font = DiguesSystemFont.font(size: 15, weight: .regular, monospacedDigit: true)
 
     public static func avatarInitials(diameter: CGFloat) -> Font {
         // 26pt on a 60pt avatar. Chat avatars beside group bubbles use a larger fixed size than the ratio gives.

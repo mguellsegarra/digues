@@ -339,11 +339,6 @@ final class TranscriptionSettings {
             ttsOnServer: ttsOnServer, dictationStyle: dictationStyle)
     }
 
-    var languageDisplayName: String {
-        guard !language.isEmpty else { return String(localized: "Automatic") }
-        return Self.languages.first { $0.code == language }?.name ?? language
-    }
-
     var summaryDetail: String {
         switch engine {
         case .onDevice: String(localized: "On-Device")

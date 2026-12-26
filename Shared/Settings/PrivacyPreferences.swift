@@ -123,7 +123,7 @@ nonisolated enum NotificationPreferences {
     /// One instance, so every `@AppStorage` reading it hears a change made through another. UserDefaults is thread-safe.
     nonisolated(unsafe) static let store: UserDefaults = {
         #if os(iOS)
-            UserDefaults(suiteName: "group.dev.ondori.Digues") ?? .standard
+            AppGroup.defaults ?? .standard
         #else
             .standard
         #endif

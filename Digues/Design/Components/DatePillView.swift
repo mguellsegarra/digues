@@ -55,15 +55,6 @@ public struct DatePillView: View {
         }
     }
 
-    /// Formats chat dates (`Today`, `Yesterday`, `November 29`, `November 29, 2025`).
-    public static func formatDate(
-        _ date: Date,
-        now: Date = .now,
-        calendar: Calendar = .current
-    ) -> String {
-        HistoryItem.dateLabel(date, now: now, calendar: calendar)
-    }
-
     /// Formats Modern-style chat dates (`Today`, `Yesterday`, `Thu, 5 Nov`, `Thu, 5 Nov 2025`).
     public static func formatModernDate(
         _ date: Date,

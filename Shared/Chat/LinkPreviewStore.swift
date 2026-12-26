@@ -365,15 +365,7 @@ enum LinkPreviewStore {
     }
 
     private nonisolated static func downsampled(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(
-                source, 0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 1000,
-                ] as CFDictionary)
-        else { return nil }
-        return image
+        ImageThumbnail.cgImage(data: data, maxPixelSize: 1000)
     }
 }
 

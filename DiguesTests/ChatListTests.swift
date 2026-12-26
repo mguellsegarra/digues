@@ -1,29 +1,63 @@
 import Chatmail
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Digues
 
 @MainActor
 struct ChatListTests {
-    private func chat(_ id: Int, pinned: Bool, updated: Int = 0, fresh: Int = 0) throws -> ChatListStore.Row {
+    private func chat(_ id: Int, pinned: Bool, updated: Int = 0, fresh: Int = 0, archived: Bool = false) throws
+        -> ChatListStore.Row
+    {
         let json = """
             {"id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single","summaryText1":"","summaryText2":"",
              "summaryStatus":0,"freshMessageCounter":\(fresh),"lastUpdated":\(updated),"isGroup":false,"isDeviceTalk":false,"isSelfTalk":false,
-             "isArchived":false,"isPinned":\(pinned),"isMuted":false,"isContactRequest":false}
+             "isArchived":\(archived),"isPinned":\(pinned),"isMuted":false,"isContactRequest":false}
             """
         return .chat(try JSONDecoder().decode(ChatListItem.self, from: Data(json.utf8)))
     }
 
-    @Test(arguments: [(true, [true, false, true, false, true]), (false, [false, false, true, false, true])])
-    func fullWidthSeparators(archiveHidden: Bool, expected: [Bool]) throws {
-        let rows: [ChatListStore.Row] = [
-            .archive(unread: 0, names: []), try chat(1, pinned: true),
-            try chat(2, pinned: true), try chat(3, pinned: false), try chat(4, pinned: false),
-        ]
-        let full = rows.indices.map { ChatListContent.fullWidthSeparator(rows: rows, index: $0, archiveHidden: archiveHidden) }
-        // A hidden archive, the last pinned row and the last row run full width; a shown archive joins the pinned rows.
-        #expect(full == expected)
+    @Test func archivedChatsViewDoesNotOverwriteChatsTabReselectHandler() throws {
+        let model = AppModel()
+        let router = TabRouter(model: model, appearance: AppearanceStore())
+        var homeReselectCalls = 0
+        router.onReselect = {
+            homeReselectCalls += 1
+            return true
+        }
+
+        let store = ChatListStore(client: ListCore(ids: [], failing: 0), accountId: 1, archived: true)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "reselect-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let session = try CoreSession(directory: dir)
+        let host = UIHostingController(
+            rootView: ArchivedChatsView(session: session, store: store)
+                .environment(\.tabRouter, router)
+                .environment(model)
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        #expect(router.onReselect?() == true)
+        #expect(homeReselectCalls == 1)
+    }
+
+    @Test func unarchiveSwipeUsesUnifiedTrayIcon() throws {
+        let store = ChatListStore(client: ListCore(ids: [], failing: 0), accountId: 1)
+        let active = try #require(chat(1, pinned: false, archived: false).chat)
+        let archived = try #require(chat(2, pinned: false, archived: true).chat)
+
+        let activeSwipes = ChatListRowMenuBuilder.trailingSwipes(for: active, store: store, theme: .classic) { _ in }
+        let archivedSwipes = ChatListRowMenuBuilder.trailingSwipes(for: archived, store: store, theme: .classic) { _ in }
+
+        #expect(activeSwipes.first?.systemImage == "archivebox.fill")
+        #expect(archivedSwipes.first?.systemImage == "tray.and.arrow.up.fill")
     }
 
     @Test(

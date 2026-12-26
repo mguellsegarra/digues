@@ -194,8 +194,7 @@ enum PushFetch {
 
     /// The profiles in the shared container, opened read-only (`writable = 0`) so the NSE never rewrites `accounts.toml`.
     @concurrent private static func openCore() async throws -> EphemeralCoreSession {
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
-        else { throw CocoaError(.fileNoSuchFile) }
+        guard let group = AppGroup.containerURL else { throw CocoaError(.fileNoSuchFile) }
         let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
         guard FileManager.default.fileExists(atPath: directory.appending(path: "accounts.toml").path) else {
             throw CocoaError(.fileNoSuchFile)

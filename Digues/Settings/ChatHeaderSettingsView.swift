@@ -3,20 +3,14 @@ import SwiftUI
 /// Settings → Personalization → Chat Header: configures the chat header style and optional trailing buttons.
 struct ChatHeaderSettingsView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
-    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settings = ChatHeaderSettings.shared
-
-    private var reduceMotion: Bool {
-        systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects)
-    }
 
     private var styleBinding: Binding<ChatHeaderStyle> {
         Binding(
             get: { settings.style },
             set: { newStyle in
-                let apply = { settings.style = newStyle }
-                if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                DiguesMotion.animate(reduceMotion: reduceMotion) { settings.style = newStyle }
                 DiguesHaptics.tap()
             }
         )
@@ -26,8 +20,7 @@ struct ChatHeaderSettingsView: View {
         Binding(
             get: { settings.isEnabled(action) },
             set: { enabled in
-                let apply = { settings.setEnabled(enabled, for: action) }
-                if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                DiguesMotion.animate(reduceMotion: reduceMotion) { settings.setEnabled(enabled, for: action) }
                 DiguesHaptics.tap()
             }
         )
@@ -41,14 +34,7 @@ struct ChatHeaderSettingsView: View {
                         style: settings.style,
                         actions: settings.resolvedActions(canCall: true, canSearch: true, canMute: true)
                     )
-                    .chatPreviewTheme()
-                    .overlay {
-                        ConcentricRectangle()
-                            .stroke(theme.list.separator, lineWidth: hairline * 2)
-                    }
-                    .clipShape(ConcentricRectangle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                    .settingsPreviewCardChrome()
                 }
 
                 Section {
@@ -95,8 +81,7 @@ struct ChatHeaderSettingsView: View {
 
                 Section {
                     Button("Reset to Default") {
-                        let apply = { settings.reset() }
-                        if reduceMotion { apply() } else { withAnimation(.snappy(duration: 0.24), apply) }
+                        DiguesMotion.animate(reduceMotion: reduceMotion) { settings.reset() }
                         DiguesHaptics.tap()
                     }
                     .font(DiguesTypography.listRowTitle)

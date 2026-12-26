@@ -168,15 +168,7 @@ struct InlineResultCell: View {
     @concurrent private nonisolated static func decode(_ data: Data, animated: Bool) async -> UIImage? {
         guard animated else {
             // Decoded straight to a thumbnail: a huge picture never lands in memory at full size.
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                let thumbnail = CGImageSourceCreateThumbnailAtIndex(
-                    source, 0,
-                    [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 300,
-                    ] as CFDictionary)
-            else { return nil }
-            return UIImage(cgImage: thumbnail)
+            return ImageThumbnail.cgImage(data: data, maxPixelSize: 300).map(UIImage.init(cgImage:))
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("inline-\(UUID().uuidString).gif")
         guard (try? data.write(to: file)) != nil else { return nil }

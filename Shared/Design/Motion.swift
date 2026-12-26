@@ -9,19 +9,6 @@ public enum DiguesMotion {
         damping: 47.118
     )
 
-    /// Legacy slide spring (`mass: 3.0, stiffness: 1000.0, damping: 500.0`).
-    public static let legacySlideSpring: Animation = .interpolatingSpring(
-        mass: 3.0,
-        stiffness: 1000.0,
-        damping: 500.0
-    )
-
-    /// Chat list swipe-action reveal spring (`stiffness: 420.0, damping: 40.0`).
-    public static let swipeActions: Animation = .interpolatingSpring(
-        stiffness: 420.0,
-        damping: 40.0
-    )
-
     /// Tab bar Liquid Lens selection spring (`duration: 0.40, bounce: 0.15`).
     public static let tabLiquidLens: Animation = .spring(duration: 0.40, bounce: 0.15)
 

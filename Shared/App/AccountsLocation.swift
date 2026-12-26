@@ -17,7 +17,7 @@ enum AccountsLocation {
         }
         let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         #if os(iOS)
-            let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+            let group = AppGroup.containerURL
         #else
             // The Mac app keeps its profiles in its own sandbox container.
             let group: URL? = nil

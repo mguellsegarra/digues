@@ -79,9 +79,28 @@ enum PushRelayPrompt {
 
     @concurrent static func isPushRelayReachable(proxy: String? = nil) async -> Bool {
         guard let url = URL(string: "https://\(ChatmailRelay.pushDomain)/") else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 8
+        let code = await URLSession.withProxy(proxy) { session in
+            let response = try? await session.data(for: request).1 as? HTTPURLResponse
+            return response?.statusCode
+        }
+        guard let code else { return false }
+        return (200..<500).contains(code)
+    }
+}
+
+extension URLSession {
+    /// Runs `body` with an ephemeral proxied session when `proxy` is set, or `.shared` otherwise, and invalidates
+    /// any ephemeral session on exit. Returns `nil` when `proxy` is non-nil but unsupported.
+    @concurrent static func withProxy<T: Sendable>(
+        _ proxy: String?,
+        _ body: (URLSession) async -> T?
+    ) async -> T? {
         let session: URLSession
         if let proxy {
-            guard let proxyConfig = PushToken.proxyConfiguration(proxy) else { return false }
+            guard let proxyConfig = PushToken.proxyConfiguration(proxy) else { return nil }
             let config = URLSessionConfiguration.ephemeral
             config.proxyConfigurations = [proxyConfig]
             session = URLSession(configuration: config)
@@ -89,12 +108,7 @@ enum PushRelayPrompt {
             session = .shared
         }
         defer { if proxy != nil { session.finishTasksAndInvalidate() } }
-        var request = URLRequest(url: url)
-        request.httpMethod = "HEAD"
-        request.timeoutInterval = 8
-        let response = try? await session.data(for: request).1 as? HTTPURLResponse
-        guard let code = response?.statusCode else { return false }
-        return (200..<500).contains(code)
+        return await body(session)
     }
 }
 

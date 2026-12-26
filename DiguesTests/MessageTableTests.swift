@@ -29,8 +29,7 @@ struct MessageTableTests {
                     cell: header ? .header : .body)
             ).sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
             let measure = MessageTextStyle.measure(inline, base: base, cell: header ? .header : .body)
-            let measured = TableMetrics.textHeight(
-                measure, width: width, lineSpacing: DiguesTypography.messageLineSpacing(size: base))
+            let measured = TableMetrics.textHeight(measure, width: width, lineSpacing: 0)
             #expect(abs(drawn.height - measured) < 1, "\(text) at \(base): drawn \(drawn.height), measured \(measured)")
             // A column at the measured natural width keeps the cell on one line.
             let natural = TableMetrics.lineWidth(measure)
@@ -112,9 +111,7 @@ struct MessageTableTests {
             #expect((preview.metrics.markInset > 0) == !(cutBottom || cutSide))
             #expect(preview.height == (cutBottom ? preview.visible + preview.footer : preview.metrics.height + preview.footer))
             if cutBottom {
-                let line =
-                    MessageTextStyle.uiFont([], base: base, cell: .body).lineHeight
-                    + DiguesTypography.messageLineSpacing(size: base)
+                let line = MessageTextStyle.uiFont([], base: base, cell: .body).lineHeight
                 #expect(preview.visible == (TableMetrics.previewLines * line).rounded())
             }
             let view = MessageTableView(

@@ -98,12 +98,7 @@ enum MediaSpoiler {
         let geoMean = (width * height).squareRoot()
         let scale = min(1.0, limit.maxGeoMean / geoMean)
         let maxPixel = max(1, Int((max(width, height) * scale).rounded()))
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-        ]
-        guard let scaled = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let scaled = ImageThumbnail.cgImage(from: source, maxPixelSize: maxPixel) else { return nil }
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "clean/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -184,17 +179,6 @@ enum SpoilerCoverCache {
     }
 
     private static func thumbnail(_ path: String) -> CGImage? {
-        let url = URL(fileURLWithPath: path)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return nil
-        }
-        return CGImageSourceCreateThumbnailAtIndex(
-            source, 0,
-            [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize),
-            ] as CFDictionary)
+        ImageThumbnail.cgImage(path: path, maxPixelSize: Int(maxPixelSize))
     }
 }

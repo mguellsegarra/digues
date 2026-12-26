@@ -155,15 +155,7 @@ import UIKit
 
     /// Decoded at 216 px, the largest icon (72 pt) at 3x.
     @concurrent private static func decodeIcon(_ data: Data) async -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(
-                source, 0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 216,
-                ] as CFDictionary)
-        else { return nil }
-        return UIImage(cgImage: image)
+        ImageThumbnail.cgImage(data: data, maxPixelSize: 216).map(UIImage.init(cgImage:))
     }
 
     /// A relative name inside the catalogue, never a path out of it.

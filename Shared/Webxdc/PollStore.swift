@@ -7,7 +7,6 @@ import Observation
     static let shared = PollStore()
 
     private var states: [WebxdcStore.Key: PollState] = [:]
-    private var loaded: Set<WebxdcStore.Key> = []
     @ObservationIgnored private var loads: [WebxdcStore.Key: Coalescer] = [:]
     @ObservationIgnored private var client: (any CoreClient)?
     @ObservationIgnored private var events: EventDispatcher?
@@ -19,7 +18,6 @@ import Observation
         guard self.events !== events else { return }
         if let token { self.events?.unregister(token) }
         states.removeAll()
-        loaded.removeAll()
         loads.removeAll()
         self.client = client
         self.events = events
@@ -28,16 +26,11 @@ import Observation
 
     func forget(accountId: Int) {
         states = states.filter { $0.key.accountId != accountId }
-        loaded = loaded.filter { $0.accountId != accountId }
         loads = loads.filter { $0.key.accountId != accountId }
     }
 
     func state(accountId: Int, messageId: Int) -> PollState? {
         states[WebxdcStore.Key(accountId: accountId, messageId: messageId)]
-    }
-
-    func hasLoaded(accountId: Int, messageId: Int) -> Bool {
-        loaded.contains(WebxdcStore.Key(accountId: accountId, messageId: messageId))
     }
 
     /// Stable anonymous voter identifier per (account, poll message), kept only on this device.
@@ -65,7 +58,6 @@ import Observation
             else { return }
             let updates = PollReducer.decodeUpdates(from: json)
             let reduced = PollReducer.reduce(updates)
-            loaded.insert(key)
             if states[key] != reduced {
                 states[key] = reduced
             }
@@ -83,7 +75,6 @@ import Observation
         PollReducer.apply(payload, to: &optimistic)
         if let optimistic {
             states[key] = optimistic
-            loaded.insert(key)
         }
         _ = try? await client.request(
             "send_webxdc_status_update", [accountId, messageId, encoded, nil as String?], as: CoreNull.self)

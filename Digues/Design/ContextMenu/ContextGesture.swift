@@ -23,6 +23,19 @@ final class ContextGesture: UIGestureRecognizer {
         }
     }
 
+    private final class DisplayLinkProxy: NSObject {
+        weak var owner: ContextGesture?
+
+        init(owner: ContextGesture) {
+            self.owner = owner
+        }
+
+        @objc func tick() {
+            guard let owner else { return }
+            owner.tickDisplayLink()
+        }
+    }
+
     private let internalDelegate = InternalDelegate()
 
     var beginDelay: TimeInterval = 0.12
@@ -51,6 +64,13 @@ final class ContextGesture: UIGestureRecognizer {
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
         delegate = internalDelegate
+    }
+
+    deinit {
+        MainActor.assumeIsolated {
+            delayTimer?.invalidate()
+            displayLink?.invalidate()
+        }
     }
 
     // Gestures inside the pressed view (a SwiftUI tap in a cell) wait for this one, so a lift never also taps the row.
@@ -151,15 +171,14 @@ final class ContextGesture: UIGestureRecognizer {
         isValidated = true
         activationProgress?(currentProgress, .begin)
         rampStartTime = CACurrentMediaTime()
-        let link = CADisplayLink(target: self, selector: #selector(tickDisplayLink))
+        let link = CADisplayLink(target: DisplayLinkProxy(owner: self), selector: #selector(DisplayLinkProxy.tick))
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
-    @objc private func tickDisplayLink() {
-        guard isValidated else {
-            displayLink?.invalidate()
-            displayLink = nil
+    private func tickDisplayLink() {
+        guard isValidated, view?.window != nil else {
+            cancel()
             return
         }
         let elapsed = CACurrentMediaTime() - rampStartTime

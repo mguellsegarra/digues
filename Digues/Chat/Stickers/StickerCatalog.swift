@@ -399,13 +399,7 @@ struct StickerCatalogUpdate: Decodable, Sendable {
             return StickerPackInstall.Preview(id: path, emoji: "", content: .lottie(bytes))
         }
         guard StickerPackInstall.accepts(bytes, name: path),
-            let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-            let cgImage = CGImageSourceCreateThumbnailAtIndex(
-                source, 0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: previewPixelSize,
-                ] as CFDictionary)
+            let cgImage = ImageThumbnail.cgImage(data: bytes, maxPixelSize: previewPixelSize)
         else { return nil }
         return StickerPackInstall.Preview(id: path, emoji: "", content: .image(UIImage(cgImage: cgImage)))
     }

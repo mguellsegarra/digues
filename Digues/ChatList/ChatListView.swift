@@ -9,190 +9,287 @@ enum ChatListRoute {
     case archive
 }
 
-/// The list shared by Chats and Archived Chats: rows, swipe actions, long-press preview and menu.
+/// Shared swipe actions and long-press context menu builders used by both `ModernHomeViewController` and `ArchivedChatsView`.
+@MainActor
+enum ChatListRowMenuBuilder {
+    static func leadingSwipes(
+        for item: ChatListItem,
+        store: ChatListStore,
+        theme: DiguesTheme
+    ) -> [RowSwipeAction] {
+        let unread = item.freshMessageCounter > 0
+        return [
+            RowSwipeAction(
+                title: unread ? String(localized: "Read") : String(localized: "Unread"),
+                systemImage: unread ? "checkmark.message.fill" : "message.badge.fill",
+                tint: theme.chatList.swipeUnread
+            ) { [store] in store.toggleRead(item) },
+            RowSwipeAction(
+                title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill",
+                tint: theme.chatList.swipePin
+            ) { [store] in store.setPinned(item, !item.isPinned) },
+        ]
+    }
+
+    static func trailingSwipes(
+        for item: ChatListItem,
+        store: ChatListStore,
+        theme: DiguesTheme,
+        onDelete: @escaping @MainActor (Int) -> Void
+    ) -> [RowSwipeAction] {
+        let isArchived = item.isArchived
+        return [
+            RowSwipeAction(
+                title: isArchived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                systemImage: isArchived ? "tray.and.arrow.up.fill" : "archivebox.fill",
+                tint: theme.chatList.swipeArchive
+            ) { [store] in store.setArchived(item.id, !isArchived) },
+            RowSwipeAction(
+                title: String(localized: "Delete"),
+                systemImage: "trash.fill",
+                tint: theme.chatList.swipeDelete,
+                isDestructive: true
+            ) {
+                onDelete(item.id)
+            },
+            RowSwipeAction(
+                title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
+                systemImage: item.isMuted ? "bell.fill" : "bell.slash.fill",
+                tint: theme.chatList.swipeMute
+            ) { [store] in store.setMuted(item, !item.isMuted) },
+        ]
+    }
+
+    static func contextMenu(
+        for item: ChatListItem,
+        store: ChatListStore,
+        session: CoreSession,
+        model: AppModel,
+        appearance: AppearanceStore? = nil,
+        folderStore: ChatFolderStore? = nil,
+        activeTab: ChatFolderTabId = .allChats,
+        selectAction: UIAction? = nil,
+        onBlock: @escaping @MainActor (ChatListItem) -> Void,
+        onDelete: @escaping @MainActor (Int) -> Void,
+        onCommit: @escaping @MainActor () -> Void
+    ) -> RowContextMenu {
+        let unread = item.freshMessageCounter > 0
+        let folderElements: [UIMenuElement]
+        if let folderStore, folderStore.hasFolders, !store.archived {
+            switch activeTab {
+            case .allChats:
+                let folderActions = folderStore.orderedTabs.compactMap { tab -> UIAction? in
+                    guard case .folder(let id) = tab, let folder = folderStore.folder(id: id) else { return nil }
+                    let included = folder.matches(item)
+                    return UIAction(
+                        title: folder.title,
+                        image: UIImage(systemName: "folder"),
+                        state: included ? .on : .off
+                    ) { [folderStore] _ in
+                        folderStore.toggleChat(item, in: id)
+                    }
+                }
+                folderElements =
+                    folderActions.isEmpty
+                    ? []
+                    : [
+                        UIMenu(
+                            title: String(localized: "Add to Folder"),
+                            image: UIImage(systemName: "folder.badge.plus"),
+                            children: folderActions)
+                    ]
+            case .folder(let folderId):
+                folderElements = [
+                    UIAction(
+                        title: String(localized: "Remove from Folder"),
+                        image: UIImage(systemName: "folder.badge.minus")
+                    ) { [folderStore] _ in
+                        folderStore.removeChat(item, from: folderId)
+                    }
+                ]
+            }
+        } else {
+            folderElements = []
+        }
+
+        let requestElements: [UIMenuElement] =
+            item.isContactRequest
+            ? [
+                UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { [store] _ in
+                    DiguesHaptics.success()
+                    store.acceptContactRequest(item.id)
+                },
+                UIAction(
+                    title: String(localized: "Block"),
+                    image: UIImage(systemName: "hand.raised"),
+                    attributes: .destructive
+                ) { _ in
+                    onBlock(item)
+                },
+            ] : []
+
+        let leadingElements: [UIMenuElement] = selectAction.map { [$0] } ?? []
+
+        return RowContextMenu(
+            menu: { [store, model] in
+                let notificationMenu: [UIMenuElement]
+                if !item.isSelfTalk && !item.isDeviceTalk {
+                    let silent = NotificationPreferences.isSilent(accountId: store.accountId, chatId: item.id)
+                    var sections: [UIMenuElement] = []
+                    if item.isMuted {
+                        sections.append(
+                            UIAction(title: String(localized: "Unmute"), image: UIImage(systemName: "bell")) { _ in
+                                store.setMuted(item, seconds: 0)
+                            })
+                    } else {
+                        let soundAction =
+                            silent
+                            ? UIAction(
+                                title: String(localized: "Turn Sound On"), image: UIImage(systemName: "speaker.wave.2")
+                            ) { _ in
+                                NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: item.id)
+                            }
+                            : UIAction(
+                                title: String(localized: "Turn Sound Off"), image: UIImage(systemName: "speaker.slash")
+                            ) { _ in
+                                NotificationPreferences.setSilent(true, accountId: store.accountId, chatId: item.id)
+                            }
+                        sections.append(UIMenu(options: .displayInline, children: [soundAction]))
+                    }
+                    let durations = UIMenu(
+                        options: .displayInline,
+                        children: [
+                            UIAction(title: String(localized: "Mute for 1 Hour"), image: UIImage(systemName: "clock")) { _ in
+                                store.setMuted(item, seconds: 3600)
+                            },
+                            UIAction(title: String(localized: "Mute for 8 Hours"), image: UIImage(systemName: "moon")) { _ in
+                                store.setMuted(item, seconds: 8 * 3600)
+                            },
+                            UIAction(title: String(localized: "Mute for 2 Days"), image: UIImage(systemName: "calendar")) { _ in
+                                store.setMuted(item, seconds: 2 * 86400)
+                            },
+                            UIAction(title: String(localized: "Mute Forever"), image: UIImage(systemName: "bell.slash")) { _ in
+                                store.setMuted(item, seconds: nil)
+                            },
+                        ])
+                    sections.append(durations)
+                    let menuIcon = item.isMuted ? "bell.slash" : (silent ? "speaker.slash" : "bell")
+                    notificationMenu = [
+                        UIMenu(
+                            title: String(localized: "Notifications"),
+                            image: UIImage(systemName: menuIcon),
+                            children: sections)
+                    ]
+                } else {
+                    notificationMenu = []
+                }
+
+                let isLocked = ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                let lockMenu: [UIMenuElement] =
+                    !item.isDeviceTalk
+                    ? [
+                        UIAction(
+                            title: isLocked ? String(localized: "Unlock Chat") : String(localized: "Lock Chat"),
+                            image: UIImage(systemName: isLocked ? "lock.open" : "lock")
+                        ) { _ in
+                            let targetLocked = !isLocked
+                            let accountId = store.accountId
+                            let chatId = item.id
+                            Task {
+                                if await model.setChatLocked(targetLocked, accountId: accountId, chatId: chatId) {
+                                    DiguesHaptics.tap()
+                                }
+                            }
+                        }
+                    ] : []
+
+                let isArchived = item.isArchived
+                return UIMenu(
+                    children: leadingElements + folderElements + requestElements + [
+                        UIAction(
+                            title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
+                            image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
+                        ) { _ in store.toggleRead(item) },
+                        UIAction(
+                            title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                            image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
+                        ) { _ in store.setPinned(item, !item.isPinned) },
+                    ] + notificationMenu + lockMenu + [
+                        UIAction(
+                            title: isArchived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                            image: UIImage(systemName: isArchived ? "tray.and.arrow.up" : "archivebox")
+                        ) { _ in
+                            store.setArchived(item.id, !isArchived)
+                        },
+                        UIAction(
+                            title: String(localized: "Delete"),
+                            image: UIImage(systemName: "trash"),
+                            attributes: .destructive
+                        ) { _ in
+                            onDelete(item.id)
+                        },
+                    ])
+            },
+            preview: { [session, store, model, appearance] environment, onReady in
+                if ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id) {
+                    let card = LockedChatPreviewCard(item: item)
+                    let controller: UIViewController =
+                        if let appearance {
+                            UIHostingController(rootView: card.appEnvironment(model, appearance: appearance))
+                        } else {
+                            UIHostingController(rootView: card.environment(\.self, environment))
+                        }
+                    controller.view.backgroundColor = .clear
+                    onReady()
+                    return controller
+                }
+                let card = ChatPreviewCard(
+                    session: session, accountId: store.accountId, chatId: item.id, title: item.displayName, onReady: onReady)
+                let controller: UIViewController =
+                    if let appearance {
+                        UIHostingController(rootView: card.appEnvironment(model, appearance: appearance))
+                    } else {
+                        UIHostingController(rootView: card.environment(\.self, environment))
+                    }
+                controller.view.backgroundColor = .clear
+                return controller
+            },
+            waitsForReady: !ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id),
+            preferredPreviewHeight: ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
+                ? LockedChatPreviewCard.preferredHeight : nil,
+            commit: onCommit
+        )
+    }
+}
+
+/// The chat list used by Archived Chats: rows, swipe actions, long-press preview and menu.
 struct ChatListContent: View {
     let store: ChatListStore
     let session: CoreSession
     @Binding var selection: Set<String>
     @Binding var pendingDelete: [Int]
-    /// Non-nil shows the search band above the rows.
-    var searchActive: Binding<Bool>? = nil
-    var search: ChatListSearch? = nil
-    /// Non-nil enables the folder tab bar, horizontal paging, folder tags, and folder context actions.
-    var folderStore: ChatFolderStore? = nil
-    /// The profile's own name for `/me` previews; core calls the self contact "Me".
-    var selfName: String? = nil
-    var swipeResetToken = 0
     let open: (ChatListRoute, (@MainActor () -> Void)?) -> Void
-    @Environment(\.tabRouter) private var router
     @Environment(AppModel.self) private var model
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Distance scrolled from the top of the content (0 at rest, negative while pulled down).
-    @State private var scrollOffset: CGFloat = 0
-    /// The list's top safe area (status bar + navigation bar), to pin the active field under the status bar.
-    @State private var safeTop: CGFloat = 0
-    @State private var keyboardHold = KeyboardHold()
-    /// A hidden archive shows after a pull past the top, until it scrolls out of sight.
-    @State private var archiveRevealed = false
-    @State private var toast: ArchiveToast?
-    @State private var toastDismissal: Task<Void, Never>?
     @State private var pendingBlock: ChatListItem?
-    @State private var pager = ChatFolderPagerState()
-    @State private var editingFolder: ChatFolder?
-    @State private var sheetResetToken = 0
     @AppStorage(ChatLockPreferences.lockedChatsKey, store: ChatLockPreferences.store) private var lockedChats = ""
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
 
-    private static let archiveRevealPull: CGFloat = 60
-
-    /// A hidden archive is left out of the rows until a pull reveals it.
-    private var archiveCollapsed: Bool { store.archiveHidden && !archiveRevealed }
-    private var showsFolderBar: Bool { folderStore?.hasFolders == true && !store.archived }
-    private var combinedSwipeResetToken: Int { swipeResetToken + sheetResetToken }
-
     var body: some View {
-        ZStack {
-            list
-        }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.safeAreaInsets.top
-        } action: {
-            safeTop = $0
-        }
-        .overlay(alignment: .top) {
-            if let searchActive, let search { searchBand(searchActive, search: search) }
-        }
-        .overlay(alignment: .top) {
-            if let folderStore, showsFolderBar, searchActive?.wrappedValue != true {
-                folderBarOverlay(folderStore)
-                    .transition(.opacity)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if searchActive?.wrappedValue != true, let toast {
-                ArchiveToastView(toast: toast)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
-        .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
-        .onChange(of: folderStore?.orderedTabs ?? []) { _, tabs in
-            pager.syncSelection(tabs: tabs)
-        }
-        .onChange(of: editingFolder != nil) { _, presented in
-            if presented { sheetResetToken += 1 }
-        }
-        .onAppear {
-            let scrollOffset = $scrollOffset
-            router?.onReselect = { [pager, folderStore] in
-                let tabs = folderStore?.hasFolders == true ? folderStore?.orderedTabs ?? [] : []
-                switch ChatListReselect.action(
-                    isSettling: pager.isSettling,
-                    scrollOffset: scrollOffset.wrappedValue,
-                    searchBandHeight: SearchPill.bandHeight,
-                    selectedTab: pager.selectedTab,
-                    tabs: tabs
-                ) {
-                case .ignore:
-                    return true
-                case .selectFirstFolder(let first):
-                    pager.select(first, tabs: tabs)
-                    return true
-                case .scrollToTop:
-                    return false
-                }
-            }
-        }
-        .sheet(item: $editingFolder) { folder in
-            if let folderStore {
-                ChatFolderEditorSheet(folderStore: folderStore, chatListStore: store, editing: folder)
-            }
-        }
-    }
-
-    private func folderBarOverlay(_ folderStore: ChatFolderStore) -> some View {
-        let tabs = folderStore.orderedTabs
-        return ChatFolderTabBar(
-            tabs: tabs,
-            folderStore: folderStore,
+        ChatListCollection(
             rows: store.rows,
-            archivedChats: store.archivedChats,
-            pager: pager,
-            onEditFolder: { editingFolder = $0 },
-            onReorderFolders: {
-                router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: store, startEditing: true))
-            },
-            onDeleteFolder: { folder in
-                withAnimation(DiguesMotion.standardSpring) {
-                    folderStore.delete(folder.id)
-                }
-            }
+            showsSearchBand: false,
+            archiveHidden: false,
+            isEditing: editMode?.wrappedValue.isEditing == true,
+            tagsProvider: { _ in [] },
+            mediaPreviewProvider: { store.mediaPreview(for: $0.id) },
+            swipeResetToken: 0,
+            silentRevision: "\(silentChats)|\(lockedChats)".hashValue,
+            selection: $selection,
+            actions: rowActions()
         )
-        .offset(y: ChatFolderTabBar.top(scrollOffset: scrollOffset))
-        .opacity(editMode?.wrappedValue.isEditing == true ? 0.5 : 1)
-        .allowsHitTesting(editMode?.wrappedValue.isEditing != true)
-    }
-
-    private func searchBand(_ active: Binding<Bool>, search: ChatListSearch) -> some View {
-        @Bindable var search = search
-        let layout = SearchPillScroll.layout(offset: active.wrappedValue ? 0 : scrollOffset)
-        return SearchPill(
-            query: $search.query, isActive: active, visibleHeight: active.wrappedValue ? SearchPill.fieldHeight : layout.height,
-            isEnabled: editMode?.wrappedValue.isEditing != true
-        )
-        .offset(y: active.wrappedValue ? activeTop : layout.top)
-        .allowsHitTesting(layout.height > 0)
-    }
-
-    /// The active field sits 8pt under the status bar, inside the emptied navigation bar.
-    private var activeTop: CGFloat {
-        let statusBar = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0
-        return statusBar + SearchPill.activeTopInset - safeTop
-    }
-
-    private var list: some View {
-        let baseRows = archiveCollapsed ? store.rows.filter { $0.chat != nil } : store.rows
-        let tagsProvider: (ChatListItem) -> [ChatFolder] = { item in
-            folderStore?.tags(for: item) ?? []
-        }
-        let mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { item in
-            store.mediaPreview(for: item.id)
-        }
-        return Group {
-            if let folderStore, showsFolderBar {
-                ChatFolderPager(
-                    tabs: folderStore.orderedTabs,
-                    rowsForTab: { tab in
-                        folderStore.filteredRows(from: baseRows, archivedChats: store.archivedChats, for: tab)
-                    },
-                    showsSearchBand: searchActive != nil,
-                    extraTopBandHeight: ChatFolderTabBar.bandHeight,
-                    archiveHidden: store.archiveHidden,
-                    isEditing: editMode?.wrappedValue.isEditing == true,
-                    tagsProvider: tagsProvider,
-                    mediaPreviewProvider: mediaPreviewProvider,
-                    swipeResetToken: combinedSwipeResetToken,
-                    selection: $selection,
-                    pager: pager,
-                    actionsForTab: { tab in rowActions(for: tab) },
-                    onActiveScrollOffset: { offset, dragging in
-                        scrollOffset = offset
-                        updateArchiveReveal(offset: offset, dragging: dragging)
-                    }
-                )
-            } else {
-                ChatListCollection(
-                    rows: baseRows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
-                    isEditing: editMode?.wrappedValue.isEditing == true, tagsProvider: tagsProvider,
-                    mediaPreviewProvider: mediaPreviewProvider,
-                    swipeResetToken: combinedSwipeResetToken,
-                    silentRevision: "\(silentChats)|\(lockedChats)".hashValue,
-                    selection: $selection, actions: rowActions(for: .allChats)
-                )
-            }
-        }
         .ignoresSafeArea(.container, edges: .vertical)
         .scrollEdgeEffectHidden(true, for: .top)
         .background(theme.chatList.background)
@@ -203,14 +300,8 @@ struct ChatListContent: View {
                 } actions: {
                     Button("Retry") { store.reload() }
                 }
-            } else if store.isLoaded, baseRows.isEmpty, !showsFolderBar || pager.selectedTab == .allChats {
-                if store.archived {
-                    ContentUnavailableView("No archived chats", systemImage: "archivebox")
-                } else {
-                    InviteEmptyState(title: "No chats yet", systemImage: "bubble.left.and.bubble.right") {
-                        router?.push(AddContactView(client: session.client, accountId: store.accountId))
-                    }
-                }
+            } else if store.isLoaded, store.rows.isEmpty {
+                ContentUnavailableView("No archived chats", systemImage: "archivebox")
             }
         }
         .alert(
@@ -255,316 +346,47 @@ struct ChatListContent: View {
         return String(localized: "Delete \(pendingDelete.count) chats?")
     }
 
-    /// Full-width separators go under a hidden Archived Chats row, the last pinned row (a shown archive counts as
-    /// pinned) and the last row.
-    static func fullWidthSeparator(rows: [ChatListStore.Row], index: Int, archiveHidden: Bool) -> Bool {
-        guard index + 1 < rows.count else { return true }
-        let nextIsPinned = rows[index + 1].chat?.isPinned == true
-        switch rows[index] {
-        case .archive: return archiveHidden || !nextIsPinned
-        case .chat(let item): return item.isPinned && !nextIsPinned
-        }
-    }
-
-    private func rowActions(for tab: ChatFolderTabId) -> ChatListRowActions {
-        ChatListRowActions(
+    private func rowActions() -> ChatListRowActions {
+        let store = store
+        let session = session
+        let model = model
+        let theme = theme
+        let open = open
+        let pendingDelete = $pendingDelete
+        let pendingBlock = $pendingBlock
+        return ChatListRowActions(
             accountId: store.accountId,
-            selfName: selfName,
+            selfName: nil,
             open: { row, clearSelection in
-                switch row {
-                case .chat(let item): open(.chat(item.id), clearSelection)
-                case .archive: open(.archive, clearSelection)
+                if case .chat(let item) = row {
+                    open(.chat(item.id), clearSelection)
                 }
             },
-            leading: { row in row.chat.map(leadingSwipes) ?? [] },
+            leading: { row in
+                row.chat.map { ChatListRowMenuBuilder.leadingSwipes(for: $0, store: store, theme: theme) } ?? []
+            },
             trailing: { row in
-                switch row {
-                case .chat(let item): return trailingSwipes(item)
-                case .archive:
-                    let hidden = store.archiveHidden
-                    return [
-                        RowSwipeAction(
-                            title: hidden ? String(localized: "Pin") : String(localized: "Hide"),
-                            systemImage: hidden ? "arrow.down.to.line" : "arrow.up.to.line",
-                            tint: hidden ? theme.chatList.swipePin : theme.chatList.swipeArchive
-                        ) { setArchiveHidden(!hidden) }
-                    ]
-                }
+                row.chat.map {
+                    ChatListRowMenuBuilder.trailingSwipes(for: $0, store: store, theme: theme) {
+                        pendingDelete.wrappedValue = [$0]
+                    }
+                } ?? []
             },
             menu: { row in
-                switch row {
-                case .chat(let item): rowMenu(item, activeTab: tab)
-                case .archive(let unread, _): archiveMenu(unread: unread)
+                row.chat.map { item in
+                    ChatListRowMenuBuilder.contextMenu(
+                        for: item,
+                        store: store,
+                        session: session,
+                        model: model,
+                        onBlock: { pendingBlock.wrappedValue = $0 },
+                        onDelete: { pendingDelete.wrappedValue = [$0] },
+                        onCommit: { open(.chat(item.id), nil) }
+                    )
                 }
             },
-            scrolled: { offset, dragging in
-                scrollOffset = offset
-                updateArchiveReveal(offset: offset, dragging: dragging)
-            },
-            archiveScrolledAway: { if archiveRevealed { archiveRevealed = false } },
-            reorderPinned: { store.reorderPinned($0) })
-    }
-
-    private func leadingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
-        let unread = item.freshMessageCounter > 0
-        return [
-            RowSwipeAction(
-                title: unread ? String(localized: "Read") : String(localized: "Unread"),
-                systemImage: unread ? "checkmark.message.fill" : "message.badge.fill", tint: theme.chatList.swipeUnread
-            ) { store.toggleRead(item) },
-            RowSwipeAction(
-                title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
-                systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill", tint: theme.chatList.swipePin
-            ) { store.setPinned(item, !item.isPinned) },
-        ]
-    }
-
-    private func trailingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
-        [
-            RowSwipeAction(
-                title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
-                systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill", tint: theme.chatList.swipeArchive
-            ) { store.setArchived(item.id, !store.archived) },
-            RowSwipeAction(
-                title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete,
-                isDestructive: true
-            ) {
-                pendingDelete = [item.id]
-            },
-            RowSwipeAction(
-                title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                systemImage: item.isMuted ? "bell.fill" : "bell.slash.fill", tint: theme.chatList.swipeMute
-            ) { store.setMuted(item, !item.isMuted) },
-        ]
-    }
-
-    /// Long-press: the chat's latest messages over a menu; tapping the preview opens the chat.
-    private func rowMenu(_ item: ChatListItem, activeTab: ChatFolderTabId) -> RowContextMenu {
-        let unread = item.freshMessageCounter > 0
-        let store = store, session = session, open = open, pendingDelete = $pendingDelete, pendingBlock = $pendingBlock
-        let folderStore = folderStore
-        let folderElements: [UIMenuElement]
-        if let folderStore, folderStore.hasFolders, !store.archived {
-            switch activeTab {
-            case .allChats:
-                let folderActions = folderStore.orderedTabs.compactMap { tab -> UIAction? in
-                    guard case .folder(let id) = tab, let folder = folderStore.folder(id: id) else { return nil }
-                    let included = folder.matches(item)
-                    return UIAction(
-                        title: folder.title,
-                        image: UIImage(systemName: "folder"),
-                        state: included ? .on : .off
-                    ) { _ in
-                        folderStore.toggleChat(item, in: id)
-                    }
-                }
-                folderElements =
-                    folderActions.isEmpty
-                    ? []
-                    : [
-                        UIMenu(
-                            title: String(localized: "Add to Folder"),
-                            image: UIImage(systemName: "folder.badge.plus"),
-                            children: folderActions
-                        )
-                    ]
-            case .folder(let folderId):
-                folderElements = [
-                    UIAction(
-                        title: String(localized: "Remove from Folder"),
-                        image: UIImage(systemName: "folder.badge.minus")
-                    ) { _ in
-                        folderStore.removeChat(item, from: folderId)
-                    }
-                ]
-            }
-        } else {
-            folderElements = []
-        }
-        let request: [UIMenuElement] =
-            item.isContactRequest
-            ? [
-                UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { _ in
-                    DiguesHaptics.success()
-                    store.acceptContactRequest(item.id)
-                },
-                UIAction(title: String(localized: "Block"), image: UIImage(systemName: "hand.raised"), attributes: .destructive) {
-                    _ in pendingBlock.wrappedValue = item
-                },
-            ] : []
-        return RowContextMenu(
-            menu: {
-                let notificationMenu: [UIMenuElement]
-                if !item.isSelfTalk && !item.isDeviceTalk {
-                    let silent = NotificationPreferences.isSilent(accountId: store.accountId, chatId: item.id)
-                    var sections: [UIMenuElement] = []
-                    if item.isMuted {
-                        sections.append(
-                            UIAction(title: String(localized: "Unmute"), image: UIImage(systemName: "bell")) { _ in
-                                store.setMuted(item, seconds: 0)
-                            })
-                    } else {
-                        let soundAction =
-                            silent
-                            ? UIAction(
-                                title: String(localized: "Turn Sound On"), image: UIImage(systemName: "speaker.wave.2")
-                            ) { _ in
-                                NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: item.id)
-                            }
-                            : UIAction(
-                                title: String(localized: "Turn Sound Off"), image: UIImage(systemName: "speaker.slash")
-                            ) { _ in
-                                NotificationPreferences.setSilent(true, accountId: store.accountId, chatId: item.id)
-                            }
-                        sections.append(UIMenu(options: .displayInline, children: [soundAction]))
-                    }
-                    let durations = UIMenu(
-                        options: .displayInline,
-                        children: [
-                            UIAction(
-                                title: String(localized: "Mute for 1 Hour"), image: UIImage(systemName: "clock")
-                            ) { _ in
-                                store.setMuted(item, seconds: 3600)
-                            },
-                            UIAction(title: String(localized: "Mute for 8 Hours"), image: UIImage(systemName: "moon")) { _ in
-                                store.setMuted(item, seconds: 8 * 3600)
-                            },
-                            UIAction(
-                                title: String(localized: "Mute for 2 Days"), image: UIImage(systemName: "calendar")
-                            ) { _ in
-                                store.setMuted(item, seconds: 2 * 86400)
-                            },
-                            UIAction(
-                                title: String(localized: "Mute Forever"),
-                                image: UIImage(systemName: "bell.slash")
-                            ) { _ in
-                                store.setMuted(item, seconds: nil)
-                            },
-                        ])
-                    sections.append(durations)
-                    let menuIcon = item.isMuted ? "bell.slash" : (silent ? "speaker.slash" : "bell")
-                    notificationMenu = [
-                        UIMenu(
-                            title: String(localized: "Notifications"),
-                            image: UIImage(systemName: menuIcon),
-                            children: sections)
-                    ]
-                } else {
-                    notificationMenu = []
-                }
-                let isLocked = ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
-                let lockMenu: [UIMenuElement] =
-                    !item.isDeviceTalk
-                    ? [
-                        UIAction(
-                            title: isLocked ? String(localized: "Unlock Chat") : String(localized: "Lock Chat"),
-                            image: UIImage(systemName: isLocked ? "lock.open" : "lock")
-                        ) { _ in
-                            let targetLocked = !isLocked
-                            let accountId = store.accountId
-                            let chatId = item.id
-                            Task {
-                                if await model.setChatLocked(targetLocked, accountId: accountId, chatId: chatId) {
-                                    DiguesHaptics.tap()
-                                }
-                            }
-                        }
-                    ] : []
-                return UIMenu(
-                    children: folderElements + request + [
-                        UIAction(
-                            title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
-                            image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
-                        ) { _ in store.toggleRead(item) },
-                        UIAction(
-                            title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
-                            image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
-                        ) { _ in store.setPinned(item, !item.isPinned) },
-                    ] + notificationMenu + lockMenu + [
-                        UIAction(
-                            title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
-                            image: UIImage(systemName: "archivebox")
-                        ) { _ in store.setArchived(item.id, !store.archived) },
-                        UIAction(
-                            title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive
-                        ) {
-                            _ in
-                            pendingDelete.wrappedValue = [item.id]
-                        },
-                    ])
-            },
-            preview: { environment, onReady in
-                if ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id) {
-                    let card = LockedChatPreviewCard(item: item)
-                    let controller = UIHostingController(rootView: card.environment(\.self, environment))
-                    controller.view.backgroundColor = .clear
-                    onReady()
-                    return controller
-                }
-                let card = ChatPreviewCard(
-                    session: session, accountId: store.accountId, chatId: item.id, title: item.name, onReady: onReady)
-                let controller = UIHostingController(rootView: card.environment(\.self, environment))
-                controller.view.backgroundColor = .clear
-                return controller
-            },
-            waitsForReady: !ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id),
-            preferredPreviewHeight: ChatLockPreferences.isLocked(accountId: store.accountId, chatId: item.id)
-                ? LockedChatPreviewCard.preferredHeight : nil,
-            commit: { open(.chat(item.id), nil) })
-    }
-
-    /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
-    private func archiveMenu(unread: Int) -> RowContextMenu {
-        let store = store, open = open, hidden = store.archiveHidden
-        let setHidden = { (hidden: Bool) in setArchiveHidden(hidden) }
-        return RowContextMenu(
-            menu: {
-                UIMenu(children: [
-                    UIAction(
-                        title: String(localized: "Mark All as Read"), image: UIImage(systemName: "checkmark.message"),
-                        attributes: unread == 0 ? .disabled : []
-                    ) { _ in store.markArchiveRead() },
-                    UIAction(
-                        title: hidden ? String(localized: "Pin in Chat List") : String(localized: "Hide from Chat List"),
-                        image: UIImage(systemName: hidden ? "pin" : "pin.slash")
-                    ) { _ in setHidden(!hidden) },
-                ])
-            },
-            preview: { environment, onReady in
-                let card = ArchivePreviewCard(
-                    items: store.archivedTop, accountId: store.accountId, mediaPreviews: store.mediaPreviews)
-                let controller = UIHostingController(rootView: card.environment(\.self, environment))
-                controller.view.backgroundColor = .clear
-                onReady()
-                return controller
-            }, waitsForReady: false, preferredPreviewHeight: ArchivePreviewCard.height(forCount: store.archivedTop.count),
-            commit: { open(.archive, nil) })
-    }
-
-    private func setArchiveHidden(_ hidden: Bool) {
-        withAnimation(DiguesMotion.standardSpring) {
-            store.archiveHidden = hidden
-            archiveRevealed = false
-        }
-        showToast(hidden ? .hidden : .pinned)
-    }
-
-    /// Pulling a hidden archive into view inserts its row; scrolling it out of sight hides it again.
-    private func updateArchiveReveal(offset: CGFloat, dragging: Bool) {
-        guard store.archiveHidden, searchActive?.wrappedValue == false, case .archive? = store.rows.first else { return }
-        if !archiveRevealed, dragging, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
-            DiguesHaptics.impact(.medium)
-            withAnimation(DiguesMotion.standardSpring) { archiveRevealed = true }
-        }
-    }
-
-    private func showToast(_ kind: ArchiveToast) {
-        toastDismissal?.cancel()
-        withAnimation(DiguesMotion.standardSpring) { toast = kind }
-        toastDismissal = Task {
-            do { try await Task.sleep(for: .seconds(4)) } catch { return }
-            withAnimation(DiguesMotion.standardSpring) { toast = nil }
-        }
+            reorderPinned: { store.reorderPinned($0) }
+        )
     }
 }
 

@@ -295,14 +295,7 @@ extension UIImage {
     }()
 
     private static func downsampled(_ source: CGImageSource, _ index: Int, maxSide: Int) -> CGImage? {
-        CGImageSourceCreateThumbnailAtIndex(
-            source, index,
-            [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxSide,
-            ] as CFDictionary)
+        ImageThumbnail.cgImage(from: source, at: index, maxPixelSize: maxSide, cacheImmediately: true)
     }
 }
 
