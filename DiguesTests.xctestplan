@@ -1,0 +1,25 @@
+{
+  "configurations" : [
+    {
+      "id" : "5B0E0F5C-6E0B-4B7E-9C52-6A2D3C1F7A10",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : false,
+    "diagnosticCollectionPolicy" : "Never"
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Digues.xcodeproj",
+        "identifier" : "A10000000000000000000160",
+        "name" : "DiguesTests"
+      }
+    }
+  ],
+  "version" : 1
+}
