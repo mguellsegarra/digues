@@ -2154,7 +2154,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             menu.show(over: self)
             DiguesHaptics.prepareTap()
         }
-        DiguesHaptics.impact(.medium)
+        DiguesHaptics.menuLift()
         menuRequest += 1
         let isMultiUser = actions.isMultiUser()
         let needsReceipts = message.isOutgoing && (isMultiUser ? message.state >= 26 : message.state == 28)

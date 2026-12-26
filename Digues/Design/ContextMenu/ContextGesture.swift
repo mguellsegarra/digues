@@ -1,5 +1,6 @@
 // Adapted from Telegram for iOS (GPL-2.0-or-later), see NOTICE
 
+import AudioToolbox
 import UIKit
 
 enum ContextGestureTransition {
@@ -169,6 +170,8 @@ final class ContextGesture: UIGestureRecognizer {
         displayLink?.invalidate()
         displayLink = nil
         isValidated = true
+        // Both context menus fire .medium on activation; the ramp gives the Taptic Engine time to wake.
+        DiguesHaptics.prepareImpact(.medium)
         activationProgress?(currentProgress, .begin)
         rampStartTime = CACurrentMediaTime()
         let link = CADisplayLink(target: DisplayLinkProxy(owner: self), selector: #selector(DisplayLinkProxy.tick))
@@ -367,5 +370,18 @@ enum ContextPressTransform {
     static func resetImmediately(_ layer: CALayer) {
         layer.removeAnimation(forKey: "contextPressScale")
         layer.sublayerTransform = CATransform3DIdentity
+    }
+}
+
+extension DiguesHaptics {
+    /// Face ID leaves the app inactive for seconds after it succeeds, and UIKit drops haptics until then.
+    static func menuLift() {
+        guard isEnabled else { return }
+        if UIApplication.shared.applicationState == .active {
+            impact(.medium)
+        } else {
+            // shortcut: undocumented system haptic ID, move to CHHapticEngine if it stops playing
+            AudioServicesPlaySystemSound(1519)
+        }
     }
 }

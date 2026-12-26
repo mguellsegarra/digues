@@ -648,7 +648,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             pressedRowId = nil
 
             let cellFrameInWindow = cell.convert(cell.bounds, to: window)
-            DiguesHaptics.impact(.medium)
+            DiguesHaptics.menuLift()
 
             weak var peekMenu: ChatPeekMenu?
             let previewController = menuConfig.preview(environment) {
