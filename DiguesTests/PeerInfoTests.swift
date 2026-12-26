@@ -63,13 +63,87 @@ struct PeerInfoTests {
         let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
         await store.loadNow(isGroup: false)
         try #require(store.media[.files]?.map(\.id) == [7])
-        await core.setState(.failedRead)
+        await core.setFiles([7], readable: false)
+        store.handle(try Self.msgsChanged(7))
         await store.loadNow(isGroup: false)
         #expect(store.panes == [.files])
         #expect(store.media[.files]?.map(\.id) == [7])
-        await core.setState(.empty)
+        await core.setFiles([7])
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[7], [7]], "the failed read is retried")
+        await core.setFiles([])
         await store.loadNow(isGroup: false)
         #expect(store.panes.isEmpty)
+    }
+
+    private static func msgsChanged(_ id: Int, chatId: Int = 10) throws -> CoreEvent {
+        try JSONDecoder().decode(CoreEvent.self, from: Data(ProfileFilesCore.msgsChanged(id, chatId: chatId).utf8))
+    }
+
+    @MainActor @Test func aReloadReadsOnlyTheMessagesItLacksOrAnEventNamed() async throws {
+        let core = ProfileFilesCore()
+        await core.setFiles([5, 6, 7])
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: false)
+        await store.loadNow(isGroup: false)
+        store.handle(try Self.msgsChanged(6, chatId: 11))
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[5, 6, 7]])
+
+        core.messages.setText(6, "edited", summary: "")
+        store.handle(try Self.msgsChanged(6))
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[5, 6, 7], [6]])
+        #expect(store.media[.files]?.map(\.text) == ["m7", "edited", "m5"])
+
+        await core.setFiles([5, 7, 8])
+        await store.loadNow(isGroup: false)
+        #expect(store.media[.files]?.map(\.id) == [8, 7, 5])
+        store.handle(try Self.msgsChanged(0))
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[5, 6, 7], [6], [8], [5, 7, 8]])
+    }
+
+    @MainActor @Test func aMessageChangedWhileNoScreenShowsTheProfileIsReadAgain() async throws {
+        let core = ProfileFilesCore()
+        await core.setFiles([6, 7])
+        let events = EventDispatcher(client: core)
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10, events: events)
+        await store.loadNow(isGroup: false)
+        await withCheckedContinuation { continuation in
+            events.register { _ in continuation.resume() }
+            events.start()
+        }
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[6, 7], [7]])
+    }
+
+    @MainActor @Test func aMessageEditedFromTheExtensionIsReadAgainOnceTheNetworkRestarts() async throws {
+        let core = ProfileFilesCore()
+        await core.setFiles([6, 7])
+        let events = EventDispatcher(client: core)
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10, events: events)
+        await store.loadNow(isGroup: false)
+        core.messages.setText(7, "edited", summary: "")
+        NotificationCenter.default.post(name: AppModel.networkStarted, object: events)
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[6, 7], [6, 7]])
+        #expect(store.media[.files]?.map(\.text) == ["edited", "m6"])
+    }
+
+    @MainActor
+    @Test(arguments: [
+        (#""kind":"ContactsChanged","contactId":5"#, 1, true), (#""kind":"ContactsChanged","contactId":5"#, 2, false),
+        (#""kind":"ChatlistItemChanged","chatId":null"#, 1, true), (#""kind":"ChatlistItemChanged","chatId":10"#, 1, false),
+    ])
+    func aChangeThatCanRenameASenderReadsTheKeptMessagesAgain(event: String, account: Int, readsAgain: Bool) async throws {
+        let core = ProfileFilesCore()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: false)
+        let json = #"{"contextId":\#(account),"event":{\#(event)}}"#
+        store.handle(try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8)))
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == (readsAgain ? [[7], [7]] : [[7]]))
     }
 
     @MainActor @Test func aContactsProfileListsTheSharedGroupsAndTheDisappearingTimer() async {
@@ -273,18 +347,34 @@ struct PeerInfoTests {
 }
 
 private actor ProfileFilesCore: CoreClient {
-    enum State { case file, failedRead, empty }
-    private var state: State = .file
-    private let messages = FakeChatCore()
+    private var files = [7]
+    private var readable = true
+    private(set) var reads: [[Int]] = []
+    private var sentEvent = false
+    nonisolated let messages = FakeChatCore()
 
-    func setState(_ state: State) { self.state = state }
+    static func msgsChanged(_ id: Int, chatId: Int = 10) -> String {
+        #"{"contextId":1,"event":{"kind":"MsgsChanged","chatId":\#(chatId),"msgId":\#(id)}}"#
+    }
+
+    func setFiles(_ files: [Int], readable: Bool = true) {
+        self.files = files
+        self.readable = readable
+    }
 
     func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
         if method == "get_chat_media" {
-            let listing = state != .empty && params[2] as? String == "File" ? "[7]" : "[]"
-            return try JSONDecoder().decode(R.self, from: Data(listing.utf8))
+            let listing = params[2] as? String == "File" ? files : []
+            return try JSONDecoder().decode(R.self, from: JSONEncoder().encode(listing))
         }
-        if method == "get_messages", state == .failedRead { throw CoreError.rpc(code: -1, message: "Read failed") }
+        if method == "get_next_event_batch" {
+            defer { sentEvent = true }
+            return try JSONDecoder().decode(R.self, from: Data((sentEvent ? "[]" : "[\(Self.msgsChanged(7))]").utf8))
+        }
+        if method == "get_messages" {
+            if !readable { throw CoreError.rpc(code: -1, message: "Read failed") }
+            reads.append(params[1] as? [Int] ?? [])
+        }
         return try await messages.request(method, params, as: R.self)
     }
 }

@@ -719,6 +719,10 @@ final class AppModel {
         return paused ? false : scenePhase.map { $0 != .background }
     }
 
+    /// Posted with the session's `EventDispatcher` when the network starts, once no extension is still writing to the
+    /// profiles: what one wrote meanwhile brought no events here.
+    static let networkStarted = Notification.Name("DiguesNetworkStarted")
+
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
     func reconcileIO() {
         guard let client else { return }
@@ -730,6 +734,7 @@ final class AppModel {
             else { return }
             if runsIO {
                 // From here an extension that asks leaves its fetch or sending to this process.
+                let wasRunning = isIORunning
                 isIORunning = true
                 #if os(iOS)
                     guard await CoreIOLock.waitUntilFree(within: .seconds(25)) else {
@@ -743,6 +748,7 @@ final class AppModel {
                 let ids = reconnecting
                 reconnecting = []
                 for id in ids { _ = try? await client.request("stop_io", [id], as: CoreNull.self) }
+                if !wasRunning { NotificationCenter.default.post(name: Self.networkStarted, object: session?.events) }
                 try? await client.startIOForAllAccounts()
                 if !showsWelcome { requestNotificationPermission() }
             } else {
