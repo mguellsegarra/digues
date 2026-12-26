@@ -344,41 +344,7 @@ final class ShareModel {
     private static func deliver(
         _ client: RPCClient, accountId: Int, messageIds: [Int], onProgress: @MainActor (Double) -> Void
     ) async -> Bool {
-        // A notification fetch runs core's network for a few seconds at most. Taken before asking the app: an app that
-        // starts its network meanwhile waits for it and already answers yes.
-        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return false }
-        defer { CoreIOLock.release(lock) }
-        if await ShareHandoff.appIsSending() {
-            onProgress(1.0)
-            return true
-        }
-        do { try await client.startIOForAllAccounts() } catch { return false }
-        var finished = false
-        let started = ContinuousClock.now
-        let deadline = started + .seconds(20)
-        while ContinuousClock.now < deadline {
-            if Task.isCancelled { break }
-            if (try? await client.request("is_sending_finished", [], as: Bool.self)) == true {
-                onProgress(1.0)
-                finished = true
-                break
-            }
-            let elapsed = ContinuousClock.now - started
-            let elapsedSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-            var fraction = 0.85 * (1.0 - exp(-elapsedSeconds / 4.0))
-            if !messageIds.isEmpty, let messages = try? await client.getMessages(accountId: accountId, messageIds: messageIds) {
-                let deliveredCount = messageIds.filter { id in
-                    // 26: DC_STATE_OUT_DELIVERED
-                    if case .message(let message) = messages[id] { return message.state >= 26 }
-                    return false
-                }.count
-                fraction = max(fraction, Double(deliveredCount) / Double(messageIds.count))
-            }
-            onProgress(min(0.95, fraction))
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { break }
-        }
-        try? await client.stopIOForAllAccounts()
-        return finished
+        await ShareHandoff.deliver(client, accountId: accountId, messageIds: messageIds, onProgress: onProgress)
     }
 
     // MARK: - Items

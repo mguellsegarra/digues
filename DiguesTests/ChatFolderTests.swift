@@ -187,6 +187,90 @@ struct ChatFolderTests {
         #expect(storeB.folders.first?.color == .blue)
     }
 
+    @Test func iCloudSyncStripsDeviceLocalChatIdsOnPushAndPull() async throws {
+        let deviceADir = tempDir()
+        let deviceBDir = tempDir()
+        let deviceCDir = tempDir()
+        let cloudDir = tempDir()
+        defer {
+            try? FileManager.default.removeItem(at: deviceADir)
+            try? FileManager.default.removeItem(at: deviceBDir)
+            try? FileManager.default.removeItem(at: deviceCDir)
+            try? FileManager.default.removeItem(at: cloudDir)
+        }
+        let defaultsA = try #require(UserDefaults(suiteName: "testStripA-\(UUID().uuidString)"))
+        let defaultsB = try #require(UserDefaults(suiteName: "testStripB-\(UUID().uuidString)"))
+        let defaultsC = try #require(UserDefaults(suiteName: "testStripC-\(UUID().uuidString)"))
+
+        let martaOnA = try makeChat(id: 14, name: "Marta", chatType: "Single")
+        let spamGroupOnA = try makeChat(id: 22, name: "Spam", chatType: "Group")
+
+        let storeA = ChatFolderStore(
+            accountId: 1, profileAddress: "marc@example.org", defaults: defaultsA,
+            localDirectory: deviceADir, cloudDirectoryProvider: { cloudDir })
+        var folder = ChatFolder(title: "Work", includeCategories: [.groups])
+        folder.include(martaOnA)
+        folder.exclude(spamGroupOnA)
+        storeA.create(folder)
+        storeA.syncWithICloud = true
+        for _ in 0..<40 where storeA.cloudStatus == .syncing {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        // Cloud file must not store device-local chat IDs, while Device A keeps its own local IDs.
+        let cloudFiles = try FileManager.default.contentsOfDirectory(at: cloudDir, includingPropertiesForKeys: nil)
+        let cloudFile = try #require(cloudFiles.first)
+        let writtenCloud = try JSONDecoder().decode(ChatFolderSnapshot.self, from: Data(contentsOf: cloudFile))
+        let cloudFolder = try #require(writtenCloud.folders.first)
+        #expect(cloudFolder.includedChatIds.isEmpty)
+        #expect(cloudFolder.excludedChatIds.isEmpty)
+        #expect(cloudFolder.includedChatKeys == [martaOnA.folderSyncKey])
+        #expect(cloudFolder.excludedChatKeys == [spamGroupOnA.folderSyncKey])
+        #expect(storeA.folders.first?.includedChatIds == [14])
+        #expect(storeA.folders.first?.excludedChatIds == [22])
+
+        // Device B pulls and matches only by sync key, never by Device A's colliding numeric IDs.
+        let storeB = ChatFolderStore(
+            accountId: 2, profileAddress: "marc@example.org", defaults: defaultsB,
+            localDirectory: deviceBDir, cloudDirectoryProvider: { cloudDir })
+        storeB.syncWithICloud = true
+        for _ in 0..<40 where storeB.cloudStatus == .syncing {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let pulledB = try #require(storeB.folders.first)
+        #expect(pulledB.includedChatIds.isEmpty)
+        #expect(pulledB.excludedChatIds.isEmpty)
+
+        let unrelatedCollidingInclude = try makeChat(id: 14, name: "Unrelated", chatType: "Single")
+        let martaOnB = try makeChat(id: 99, name: "Marta", chatType: "Single")
+        let legitGroupCollidingExclude = try makeChat(id: 22, name: "Design Team", chatType: "Group")
+        let spamGroupOnB = try makeChat(id: 88, name: "Spam", chatType: "Group")
+        #expect(!pulledB.matches(unrelatedCollidingInclude))
+        #expect(pulledB.matches(martaOnB))
+        #expect(pulledB.matches(legitGroupCollidingExclude))
+        #expect(!pulledB.matches(spamGroupOnB))
+
+        // Legacy cloud snapshot written by an older client with local IDs intact: Device C strips them on pull.
+        var legacySnapshot = storeA.snapshot
+        legacySnapshot.updatedAt = Date().addingTimeInterval(60)
+        try JSONEncoder().encode(legacySnapshot).write(to: cloudFile, options: .atomic)
+
+        let storeC = ChatFolderStore(
+            accountId: 3, profileAddress: "marc@example.org", defaults: defaultsC,
+            localDirectory: deviceCDir, cloudDirectoryProvider: { cloudDir })
+        storeC.syncWithICloud = true
+        for _ in 0..<40 where storeC.cloudStatus == .syncing {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let pulledC = try #require(storeC.folders.first)
+        #expect(pulledC.includedChatIds.isEmpty)
+        #expect(pulledC.excludedChatIds.isEmpty)
+        #expect(!pulledC.matches(unrelatedCollidingInclude))
+        #expect(pulledC.matches(martaOnB))
+        #expect(pulledC.matches(legitGroupCollidingExclude))
+        #expect(!pulledC.matches(spamGroupOnB))
+    }
+
     @Test func unreadBadgeReflectsUnmutedAndMutedChats() throws {
         let dir = tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

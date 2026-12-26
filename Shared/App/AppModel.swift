@@ -230,7 +230,7 @@ final class AppModel {
                 try await ICloudProfile.restore(saved, into: accountId, client: client)
             } catch {
                 // The half-restored account holds the old keys; a new profile made next must not reuse them.
-                try? await client.removeAccount(accountId: accountId)
+                try? await CoreIOLock.holding { try await client.removeAccount(accountId: accountId) }
                 pendingAccountId = nil
                 throw error
             }
@@ -282,7 +282,7 @@ final class AppModel {
             _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
             await RecoveryKey.adopt(secret, client: client, accountId: accountId)
         }
-        try await client.selectAccount(accountId: accountId)
+        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         await show(accountId, client: client)

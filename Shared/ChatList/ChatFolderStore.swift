@@ -412,7 +412,7 @@ final class ChatFolderStore {
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(snap)
+            let data = try JSONEncoder().encode(snap.strippingLocalChatIds())
             try data.write(to: url, options: .atomic)
         } catch {
             // Local cache write failed; in-memory state stays intact for this session.
@@ -426,7 +426,7 @@ final class ChatFolderStore {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let target = directory.appendingPathComponent(fileName)
-            let data = try JSONEncoder().encode(snap)
+            let data = try JSONEncoder().encode(snap.strippingLocalChatIds())
             var coordinatorError: NSError?
             var writeError: (any Error)?
             // A cancelled sync must not leave a thread waiting on iCloud; `cancel()` is documented as thread-safe.
@@ -481,7 +481,7 @@ final class ChatFolderStore {
             return .downloading
         }
         switch merge(local: local, remote: remote) {
-        case .pull: if let remote { return .pulled(remote) }
+        case .pull: if let remote { return .pulled(remote.strippingLocalChatIds()) }
         case .keep: return .pushed(local.updatedAt)
         case .push: break
         }
