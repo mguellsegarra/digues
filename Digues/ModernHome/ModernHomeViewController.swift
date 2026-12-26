@@ -80,6 +80,8 @@ final class ModernHomeViewController: UIViewController {
     private var openingArchive = false
 
     private static let archiveRevealPull: CGFloat = 58
+    private static let topEdgeLength: CGFloat = 32
+    private static let topEdgeOverhang: CGFloat = 24
 
     init(
         session: CoreSession,
@@ -203,6 +205,7 @@ final class ModernHomeViewController: UIViewController {
 
     private func setupTopBar() {
         topEdgeEffect.translatesAutoresizingMaskIntoConstraints = false
+        topEdgeEffect.edgeLength = Self.topEdgeLength
         view.addSubview(topEdgeEffect)
 
         topBar.translatesAutoresizingMaskIntoConstraints = false
@@ -272,9 +275,9 @@ final class ModernHomeViewController: UIViewController {
         view.addSubview(filterBar)
 
         topEdgeBottomToFilter = topEdgeEffect.bottomAnchor.constraint(
-            equalTo: filterBar.bottomAnchor, constant: HeaderEdgeEffectView.overhang)
+            equalTo: filterBar.bottomAnchor, constant: Self.topEdgeOverhang)
         topEdgeBottomToTopBar = topEdgeEffect.bottomAnchor.constraint(
-            equalTo: topBar.bottomAnchor, constant: HeaderEdgeEffectView.overhang)
+            equalTo: topBar.bottomAnchor, constant: Self.topEdgeOverhang)
 
         let statusLeadingAfterDone = statusLabel.leadingAnchor.constraint(
             greaterThanOrEqualTo: doneGlass.trailingAnchor, constant: 8)

@@ -27,6 +27,14 @@ final class HeaderEdgeEffectView: UIView {
         (0.697, 0.139), (0.791, 0.056), (1, 0),
     ]
 
+    /// Length of the ease-out gradient tail at the bottom of the view.
+    var edgeLength: CGFloat = HeaderEdgeEffectView.edgeLength {
+        didSet {
+            guard edgeLength != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+
     private let fillLayer = CALayer()
     private let gradientLayer = CAGradientLayer()
     private let maskLayer = CALayer()
@@ -49,7 +57,7 @@ final class HeaderEdgeEffectView: UIView {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let edge = min(Self.edgeLength, bounds.height)
+        let edge = min(edgeLength, bounds.height)
         maskLayer.frame = bounds
         fillLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - edge)
         gradientLayer.frame = CGRect(x: 0, y: bounds.height - edge, width: bounds.width, height: edge)
