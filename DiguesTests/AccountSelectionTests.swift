@@ -117,6 +117,32 @@ struct AccountSelectionTests {
         }
         #expect(await core.selections.isEmpty)
     }
+
+    @MainActor @Test func disabledLocationSharingStopsAndClearsSavedSessions() async throws {
+        guard !LocationSharing.isEnabled else { return }
+        let suiteName = "digues.tests.locationDisabled.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let saved =
+            [
+                [
+                    "key": ["accountId": 4, "chatId": 99],
+                    "until": Date.now.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                ]
+            ] as [[String: Any]]
+        defaults.set(try JSONSerialization.data(withJSONObject: saved), forKey: "liveLocationSessions")
+
+        let sharing = LocationSharing(defaults: defaults, followsGPS: false)
+        #expect(sharing.until(accountId: 4, chatId: 99) == nil)
+        #expect(!sharing.sessions.isEmpty)
+
+        let core = Accounts(ids: [4], selected: 4, configured: [4: true])
+        await sharing.attach(core)
+
+        #expect(sharing.sessions.isEmpty)
+        #expect(await core.stoppedLocationChats == [[4, 99, 0]])
+    }
 }
 
 private actor Accounts: CoreClient {
@@ -126,6 +152,7 @@ private actor Accounts: CoreClient {
     private var selected: Int?
     private var configured: [Int: Bool]
     private(set) var selections: [Int] = []
+    private(set) var stoppedLocationChats: [[Int]] = []
 
     init(ids: [Int], selected: Int?, configured: [Int: Bool]) {
         self.ids = ids
@@ -162,6 +189,10 @@ private actor Accounts: CoreClient {
             let id = try #require(params.first as? Int)
             ids.removeAll { $0 == id }
             if selected == id { selected = ids.first }
+            data = Data("null".utf8)
+        case "send_locations_to_chat":
+            let args = params.compactMap { $0 as? Int }
+            stoppedLocationChats.append(args)
             data = Data("null".utf8)
         default:
             throw Failure.unexpectedRequest

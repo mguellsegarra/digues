@@ -13,6 +13,7 @@ import System
 /// synced through iCloud Keychain, so a new device on the same Apple Account can restore the whole profile.
 nonisolated enum ICloudProfile {
     static let keychainService = "dev.ondori.Digues.icloud-backup-keys.v1"
+    static let legacyKeychainService = "dev.ondori.Digues.icloud-profiles"
     static let containerIdentifier = "iCloud.dev.ondori.Digues"
     static let backgroundTaskIdentifier = "dev.ondori.Digues.icloud-backup"
 
@@ -205,6 +206,11 @@ nonisolated enum ICloudProfile {
         return .uploaded
     }
 
+    private struct LegacySaved: Decodable {
+        let address: String
+        let name: String
+    }
+
     static func backupFileName(for address: String, secret: Data = Data(), version: String? = nil) -> String {
         let addrHash = SHA256.hash(data: Data(address.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
         guard !secret.isEmpty else { return addrHash + ".aea" }
@@ -225,14 +231,26 @@ nonisolated enum ICloudProfile {
 
     // MARK: Keychain
 
-    /// Every profile saved under this Apple Account.
-    static func all(service: String = keychainService) -> [Saved] {
-        readItems(service: service) { data in
+    /// Every profile saved under this Apple Account (complete v1 encrypted backups first, then any unmigrated legacy entries).
+    static func all(
+        service: String = keychainService,
+        legacyService: String? = legacyKeychainService
+    ) -> [Saved] {
+        let current = readItems(service: service) { data in
             guard let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.hasValidBackupDate else {
                 return nil
             }
             return saved
         }
+        guard let legacyService else { return current }
+        let seen = Set(current.map(\.id))
+        let legacy = readItems(service: legacyService) { data in
+            guard let old = try? JSONDecoder().decode(LegacySaved.self, from: data) else { return nil }
+            let id = old.address.lowercased()
+            guard !seen.contains(id) else { return nil }
+            return Saved(address: old.address, name: old.name, secret: Data(), updatedAt: .distantPast, isLegacy: true)
+        }
+        return current + legacy
     }
 
     static func load(_ address: String, service: String = keychainService) -> Saved? {
@@ -257,6 +275,12 @@ nonisolated enum ICloudProfile {
     }
 
     static func isSaved(_ address: String, service: String = keychainService) -> Bool {
+        var query = item(address, service: service)
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func hasLegacy(_ address: String, service: String = legacyKeychainService) -> Bool {
         var query = item(address, service: service)
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
@@ -299,6 +323,7 @@ nonisolated enum ICloudProfile {
     static func remove(
         _ address: String,
         service: String = keychainService,
+        legacyService: String? = legacyKeychainService,
         backupDirectory: URL? = nil,
         deleteFile: Bool = true,
         defaults: UserDefaults = .standard
@@ -306,6 +331,9 @@ nonisolated enum ICloudProfile {
         let existing = load(address, service: service)
         let fileName = existing?.fileName ?? backupFileName(for: address)
         SecItemDelete(item(address, service: service) as CFDictionary)
+        if let legacyService {
+            SecItemDelete(item(address, service: legacyService) as CFDictionary)
+        }
         clearStatus(for: address, in: defaults)
         if deleteFile {
             Task(priority: .utility) {
@@ -369,6 +397,7 @@ nonisolated enum ICloudProfile {
         _ client: any CoreClient,
         accountId: Int,
         service: String = keychainService,
+        legacyService: String? = legacyKeychainService,
         backupDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
         deviceName: String? = nil
@@ -478,6 +507,9 @@ nonisolated enum ICloudProfile {
             if let oldFileName = existing?.fileName, oldFileName != newFileName {
                 await deleteBackupFile(fileName: oldFileName, directory: targetDirectory)
             }
+            if let legacyService {
+                SecItemDelete(item(address, service: legacyService) as CFDictionary)
+            }
             recordSuccess(for: address, in: defaults)
             await removeItem(tempDirectory)
             return true
@@ -493,12 +525,13 @@ nonisolated enum ICloudProfile {
         }
     }
 
-    /// Refreshes opted-in profiles at most once per `minimumInterval`.
+    /// Refreshes opted-in profiles at most once per `minimumInterval` and migrates legacy Keychain-only entries.
     static func refreshIfNeeded(
         _ client: any CoreClient,
         minimumInterval: TimeInterval = 24 * 60 * 60,
         retryBackoff: TimeInterval = 60 * 60,
         service: String = keychainService,
+        legacyService: String? = legacyKeychainService,
         backupDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
         performSave: ((Int) async throws -> Bool)? = nil
@@ -513,14 +546,21 @@ nonisolated enum ICloudProfile {
             {
                 continue
             }
-            guard let saved = load(address, service: service),
-                Date.now.timeIntervalSince(saved.updatedAt) >= minimumInterval
-            else { continue }
+            let needsSave: Bool
+            if let saved = load(address, service: service) {
+                needsSave = Date.now.timeIntervalSince(saved.updatedAt) >= minimumInterval
+            } else if let legacyService, hasLegacy(address, service: legacyService) {
+                needsSave = true
+            } else {
+                needsSave = false
+            }
+            guard needsSave else { continue }
             if let performSave {
                 _ = try? await performSave(id)
             } else {
                 _ = try? await save(
-                    client, accountId: id, service: service, backupDirectory: backupDirectory, defaults: defaults)
+                    client, accountId: id, service: service, legacyService: legacyService, backupDirectory: backupDirectory,
+                    defaults: defaults)
             }
         }
     }

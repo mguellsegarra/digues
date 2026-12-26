@@ -311,7 +311,8 @@ enum RecommendedChatFolder: String, CaseIterable, Identifiable, Sendable {
 
 /// Serializable snapshot stored locally and optionally synced via iCloud Drive.
 struct ChatFolderSnapshot: Codable, Equatable, Sendable {
-    var version: Int = 1
+    static let currentVersion = 2
+    var version: Int = currentVersion
     var updatedAt: Date
     var folders: [ChatFolder]
     var tabOrder: [ChatFolderTabId]

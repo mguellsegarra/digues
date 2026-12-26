@@ -225,27 +225,202 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         return Set(files)
     }
 
-    // MARK: - Codable
+    // MARK: - Codable & Legacy Migrations
 
     private enum CodingKeys: String, CodingKey {
+        // Clean schema
         case mode, accentId, customAccentHex, wallpaper, chatStyles
+        // Pre-cleanup New Design schema
+        case designMode, newDesign, newDesignChats, newDesignCustomColors
+        // Legacy Classic schema
+        case followsSystem, lightTheme, darkTheme, fixedTheme
+        case accents, backgrounds, chats, selectedStyle, savedStyles, messageColors
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
-        self.mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
-        if let rawAccent = try? container.decodeIfPresent(String.self, forKey: .accentId),
-            NewDesignThemeCatalog.accentOption(id: rawAccent) != nil
-        {
-            self.accentId = rawAccent
-        } else {
-            self.accentId = nil
+
+        let hasCleanRootKey =
+            container.contains(.mode)
+            || container.contains(.accentId)
+            || container.contains(.customAccentHex)
+            || container.contains(.wallpaper)
+            || container.contains(.chatStyles)
+
+        if hasCleanRootKey {
+            let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
+            if modeRaw == "oled" {
+                self.mode = .dark
+            } else {
+                self.mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
+            }
+            if let rawAccent = try? container.decodeIfPresent(String.self, forKey: .accentId) {
+                self.accentId = NewDesignThemeCatalog.migratedAccentId(fromLegacyId: rawAccent)
+            } else {
+                self.accentId = nil
+            }
+            self.customAccentHex =
+                self.accentId == nil ? (try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)) : nil
+            self.wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
+            self.chatStyles = (try? container.decodeIfPresent([String: NewDesignChatStyle].self, forKey: .chatStyles)) ?? [:]
+            return
         }
-        self.customAccentHex =
-            self.accentId == nil ? (try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)) : nil
-        self.wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
-        self.chatStyles = (try? container.decodeIfPresent([String: NewDesignChatStyle].self, forKey: .chatStyles)) ?? [:]
+
+        let designModeRaw = try? container.decodeIfPresent(String.self, forKey: .designMode)
+        let customColorMap = Self.decodeCustomColorMap(from: container)
+        let legacyNewDesign = try? container.decodeIfPresent(LegacyNewDesignAppearance.self, forKey: .newDesign)
+        let legacyNewDesignChats = try? container.decodeIfPresent(
+            [String: LegacyNewDesignChatStyle].self, forKey: .newDesignChats)
+        let legacyClassicChats = try? container.decodeIfPresent([String: LegacyClassicChatStyle].self, forKey: .chats)
+
+        if designModeRaw != "classic", legacyNewDesign != nil || legacyNewDesignChats != nil {
+            let nd = legacyNewDesign ?? LegacyNewDesignAppearance()
+            self.mode = nd.mode
+            let resolvedColor = Self.resolveLegacyNewDesignColor(
+                chatColor: nd.chatColor,
+                inlineCustomColor: nd.inlineCustomColor,
+                accentId: nd.accentId,
+                customAccentHex: nd.customAccentHex,
+                accentHex: nd.accentHex,
+                legacyFamily: nd.legacyFamily,
+                includeDiguesDefault: false,
+                customColorMap: customColorMap
+            )
+            self.accentId = resolvedColor.accentId
+            self.customAccentHex = resolvedColor.customAccentHex
+            self.wallpaper = nd.wallpaper
+
+            var styles: [String: NewDesignChatStyle] = [:]
+            for (key, raw) in legacyNewDesignChats ?? [:] {
+                let chatColor = Self.resolveLegacyNewDesignColor(
+                    chatColor: raw.chatColor,
+                    inlineCustomColor: raw.inlineCustomColor,
+                    accentId: raw.accentId,
+                    customAccentHex: raw.customAccentHex,
+                    accentHex: raw.accentHex,
+                    legacyFamily: raw.legacyFamily,
+                    includeDiguesDefault: true,
+                    customColorMap: customColorMap
+                )
+                let migrated = NewDesignChatStyle(
+                    accentId: chatColor.accentId,
+                    customAccentHex: chatColor.customAccentHex,
+                    wallpaper: raw.wallpaper
+                )
+                if migrated != NewDesignChatStyle() {
+                    styles[key] = migrated
+                }
+            }
+            // Merge Classic per-chat overrides for any chat without a New Design override.
+            Self.mergeClassicChats(legacyClassicChats, into: &styles)
+            self.chatStyles = styles
+            return
+        }
+
+        // Classic schema migration (preserves custom photo wallpapers, built-in/custom themes, accents, and chat styles).
+        let hasLegacyClassicKey =
+            container.contains(.followsSystem)
+            || container.contains(.lightTheme)
+            || container.contains(.darkTheme)
+            || container.contains(.fixedTheme)
+            || container.contains(.accents)
+            || container.contains(.backgrounds)
+            || container.contains(.chats)
+            || container.contains(.selectedStyle)
+            || container.contains(.savedStyles)
+            || container.contains(.messageColors)
+        guard hasLegacyClassicKey || designModeRaw != nil || legacyNewDesign != nil || legacyNewDesignChats != nil else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unrecognized appearance payload"))
+        }
+        let followsSystem = (try? container.decodeIfPresent(Bool.self, forKey: .followsSystem)) ?? true
+        let lightTheme = (try? container.decodeIfPresent(String.self, forKey: .lightTheme)) ?? "classic"
+        let darkTheme = (try? container.decodeIfPresent(String.self, forKey: .darkTheme)) ?? "night"
+        let fixedTheme = (try? container.decodeIfPresent(String.self, forKey: .fixedTheme)) ?? "classic"
+        let accents = (try? container.decodeIfPresent([String: UInt32].self, forKey: .accents)) ?? [:]
+        let backgrounds = (try? container.decodeIfPresent([String: LegacyChatBackground].self, forKey: .backgrounds)) ?? [:]
+        let messageColors = (try? container.decodeIfPresent([String: [UInt32]].self, forKey: .messageColors)) ?? [:]
+        let selectedStyle = try? container.decodeIfPresent(String.self, forKey: .selectedStyle)
+        let savedStyles = (try? container.decodeIfPresent([LegacySavedStyle].self, forKey: .savedStyles)) ?? []
+
+        if !followsSystem {
+            self.mode = (fixedTheme == "night" || fixedTheme == "nightBlue") ? .dark : .light
+        } else {
+            self.mode = .system
+        }
+
+        let currentStyleID = selectedStyle ?? "home"
+        let baseStyle = savedStyles.first { $0.id == currentStyleID }?.base ?? currentStyleID
+        let prefix = currentStyleID == "home" ? "" : "\(currentStyleID)/"
+
+        var presetOrder: [String] = []
+        let candidates =
+            followsSystem
+            ? [lightTheme, darkTheme, "classic", "day", "night", "nightBlue"]
+            : [fixedTheme, lightTheme, darkTheme, "classic", "day", "night", "nightBlue"]
+        for preset in candidates where !presetOrder.contains(preset) {
+            presetOrder.append(preset)
+        }
+
+        // Global wallpaper: scan active preset keys for a custom photo first so it is never lost.
+        var migratedWallpaper: NewDesignWallpaperChoice?
+        for preset in presetOrder {
+            if case .photo(let file, let blurred, let dimmed) = backgrounds[prefix + preset] {
+                migratedWallpaper = .photo(file: file, blurred: blurred, dimmed: dimmed)
+                break
+            }
+        }
+        if migratedWallpaper == nil {
+            for preset in presetOrder {
+                if let bg = backgrounds[prefix + preset], let mapped = bg.migratedWallpaper() {
+                    migratedWallpaper = mapped
+                    break
+                }
+            }
+        }
+        if migratedWallpaper == nil, baseStyle != "home" {
+            migratedWallpaper = Self.defaultWallpaper(forClassicStyle: baseStyle)
+        }
+        self.wallpaper = migratedWallpaper
+
+        // Global accent / custom theme color priority: messageColors -> accents -> built-in baseStyle.
+        var migratedAccentId: String?
+        var migratedCustomHex: UInt32?
+        let wallpaperHasPairedAccent = NewDesignWallpaperCatalog.defaultAccentId(for: migratedWallpaper) != nil
+        if let colors = presetOrder.lazy.compactMap({ messageColors[prefix + $0] }).first(where: { !$0.isEmpty }) {
+            let target = colors[0]
+            if target == 0xA9309A || target == 0xD860C4 {
+                if wallpaperHasPairedAccent {
+                    migratedAccentId = NewDesignThemeCatalog.defaultAccentOption.id
+                }
+            } else if let matched = NewDesignThemeCatalog.classicAccentId(forHex: target)
+                ?? NewDesignThemeCatalog.matchingAccentId(forLegacyHex: target)
+            {
+                migratedAccentId = matched
+            } else {
+                migratedCustomHex = target
+            }
+        } else if let hex = presetOrder.lazy.compactMap({ accents[prefix + $0] }).first {
+            if hex == 0xA9309A || hex == 0xD860C4 {
+                if wallpaperHasPairedAccent {
+                    migratedAccentId = NewDesignThemeCatalog.defaultAccentOption.id
+                }
+            } else if let matched = NewDesignThemeCatalog.classicAccentId(forHex: hex)
+                ?? NewDesignThemeCatalog.matchingAccentId(forLegacyHex: hex)
+            {
+                migratedAccentId = matched
+            } else {
+                migratedCustomHex = hex
+            }
+        } else if baseStyle == "studio" || baseStyle == "arcade" || !wallpaperHasPairedAccent {
+            migratedAccentId = Self.defaultAccent(forClassicStyle: baseStyle)
+        }
+        self.accentId = migratedAccentId
+        self.customAccentHex = migratedCustomHex
+
+        var styles: [String: NewDesignChatStyle] = [:]
+        Self.mergeClassicChats(legacyClassicChats, into: &styles)
+        self.chatStyles = styles
     }
 
     func encode(to encoder: Encoder) throws {
@@ -257,6 +432,148 @@ struct AppearanceSettings: Codable, Hashable, Sendable {
         if !chatStyles.isEmpty {
             try container.encode(chatStyles, forKey: .chatStyles)
         }
+    }
+
+    private static func defaultWallpaper(forClassicStyle baseStyle: String) -> NewDesignWallpaperChoice? {
+        switch baseStyle {
+        case "spring": .preset("sage-dust")
+        case "snow": .preset("ocean-mist")
+        case "gem": .preset("synthwave-dusk")
+        case "studio": .preset("ocean-mist")
+        case "tulip": .preset("terracotta-dust")
+        case "heart": .preset("plum-dust")
+        case "forest": .preset("ochre-dust")
+        case "arcade": .preset("rose-dust")
+        default: nil
+        }
+    }
+
+    private static func defaultAccent(forClassicStyle baseStyle: String) -> String? {
+        switch baseStyle {
+        case "spring": "green"
+        case "snow": "teal"
+        case "gem": "purple"
+        case "studio": "teal"
+        case "tulip": "amber"
+        case "heart": "purple"
+        case "forest": "amber"
+        case "arcade": "purple"
+        default: nil
+        }
+    }
+
+    private static func mergeClassicChats(
+        _ legacyChats: [String: LegacyClassicChatStyle]?,
+        into styles: inout [String: NewDesignChatStyle]
+    ) {
+        guard let legacyChats else { return }
+        for (key, style) in legacyChats where styles[key] == nil {
+            let accentId = style.accent.flatMap(NewDesignThemeCatalog.migratedAccentId(fromLegacyId:))
+            let wallpaper = style.background?.migratedWallpaper()
+            let migrated = NewDesignChatStyle(accentId: accentId, customAccentHex: nil, wallpaper: wallpaper)
+            if migrated != NewDesignChatStyle() {
+                styles[key] = migrated
+            }
+        }
+    }
+
+    private struct ResolvedLegacyColor {
+        var accentId: String?
+        var customAccentHex: UInt32?
+
+        init(accentId: String? = nil, customAccentHex: UInt32? = nil) {
+            self.accentId = accentId
+            self.customAccentHex = customAccentHex
+        }
+
+        init(from setting: LegacyColorOrGradientSetting) {
+            switch setting {
+            case .solidColor(let hex):
+                self.init(customAccentHex: hex)
+            case .gradient(let c1, _, _):
+                self.init(customAccentHex: c1)
+            }
+        }
+    }
+
+    private static func decodeCustomColorMap(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> [String: LegacyColorOrGradientSetting] {
+        guard let customColors = try? container.decodeIfPresent([LegacyCustomChatColor].self, forKey: .newDesignCustomColors)
+        else { return [:] }
+        var map: [String: LegacyColorOrGradientSetting] = [:]
+        for item in customColors {
+            map[item.id] = item.setting
+        }
+        return map
+    }
+
+    private static func resolveLegacyNewDesignColor(
+        chatColor: LegacyChatColorSetting?,
+        inlineCustomColor: LegacyColorOrGradientSetting?,
+        accentId: String?,
+        customAccentHex: UInt32?,
+        accentHex: UInt32?,
+        legacyFamily: String?,
+        includeDiguesDefault: Bool,
+        customColorMap: [String: LegacyColorOrGradientSetting]
+    ) -> ResolvedLegacyColor {
+        if let chatColor {
+            switch chatColor {
+            case .auto:
+                if let inlineCustomColor {
+                    return ResolvedLegacyColor(from: inlineCustomColor)
+                }
+            case .builtIn(let id):
+                if let mapped = NewDesignThemeCatalog.migratedAccentId(fromLegacyId: id) {
+                    return ResolvedLegacyColor(accentId: mapped)
+                }
+            case .custom(let id):
+                if let setting = customColorMap[id] {
+                    return ResolvedLegacyColor(from: setting)
+                }
+            }
+        }
+        if let inlineCustomColor {
+            return ResolvedLegacyColor(from: inlineCustomColor)
+        }
+        if let accentId, let mapped = NewDesignThemeCatalog.migratedAccentId(fromLegacyId: accentId) {
+            return ResolvedLegacyColor(accentId: mapped)
+        }
+        if let customAccentHex {
+            return ResolvedLegacyColor(customAccentHex: customAccentHex)
+        }
+        if let accentHex {
+            if accentHex == 0xA9309A || accentHex == 0xD860C4 {
+                return ResolvedLegacyColor(accentId: includeDiguesDefault ? "magenta" : nil)
+            }
+            if let matched = NewDesignThemeCatalog.classicAccentId(forHex: accentHex)
+                ?? NewDesignThemeCatalog.matchingAccentId(forLegacyHex: accentHex)
+            {
+                return ResolvedLegacyColor(accentId: matched)
+            }
+            return ResolvedLegacyColor(customAccentHex: accentHex)
+        }
+        if let legacyFamily {
+            let mapped: String? =
+                switch legacyFamily {
+                case "tokyoNight": "blue"
+                case "catppuccin": "purple"
+                case "gruvbox": "amber"
+                case "monokai", "cyberpunk": "rose"
+                case "digues": includeDiguesDefault ? "magenta" : nil
+                default: nil
+                }
+            return ResolvedLegacyColor(accentId: mapped)
+        }
+        return ResolvedLegacyColor()
+    }
+
+    /// True when the stored JSON already uses the current schema (no legacy migration needed).
+    nonisolated static func isCleanSchema(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        let cleanKeys: Set<String> = ["mode", "accentId", "customAccentHex", "wallpaper", "chatStyles"]
+        return !object.isEmpty && Set(object.keys).isSubset(of: cleanKeys)
     }
 }
 
@@ -359,6 +676,220 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
     }
 }
 
+// MARK: - Legacy Decoders (Migration Only)
+
+private struct LegacySavedStyle: Decodable {
+    let id: String
+    let base: String
+}
+
+private struct LegacyClassicChatStyle: Decodable {
+    let accent: String?
+    let background: LegacyChatBackground?
+}
+
+private enum LegacyChatBackground: Decodable {
+    case scenery(String, blurred: Bool, dimmed: Bool)
+    case pattern(id: String, colors: [UInt32], intensity: Double)
+    case gradient(colors: [UInt32])
+    case solid(UInt32)
+    case photo(file: String, blurred: Bool, dimmed: Bool)
+
+    private enum CodingKeys: String, CodingKey {
+        case scenery, pattern, gradient, solid, photo
+    }
+    private enum SceneryKeys: String, CodingKey { case _0, blurred, dimmed }
+    private enum PatternKeys: String, CodingKey { case id, colors, intensity }
+    private enum GradientKeys: String, CodingKey { case colors }
+    private enum SolidKeys: String, CodingKey { case _0 }
+    private enum PhotoKeys: String, CodingKey { case file, blurred, dimmed }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try? container.nestedContainer(keyedBy: PhotoKeys.self, forKey: .photo),
+            let file = try? nested.decode(String.self, forKey: .file)
+        {
+            self = .photo(
+                file: file,
+                blurred: (try? nested.decode(Bool.self, forKey: .blurred)) ?? false,
+                dimmed: (try? nested.decode(Bool.self, forKey: .dimmed)) ?? false
+            )
+        } else if let nested = try? container.nestedContainer(keyedBy: SceneryKeys.self, forKey: .scenery),
+            let scene = try? nested.decode(String.self, forKey: ._0)
+        {
+            self = .scenery(
+                scene,
+                blurred: (try? nested.decode(Bool.self, forKey: .blurred)) ?? false,
+                dimmed: (try? nested.decode(Bool.self, forKey: .dimmed)) ?? false
+            )
+        } else if let nested = try? container.nestedContainer(keyedBy: SolidKeys.self, forKey: .solid),
+            let hex = try? nested.decode(UInt32.self, forKey: ._0)
+        {
+            self = .solid(hex)
+        } else if let nested = try? container.nestedContainer(keyedBy: GradientKeys.self, forKey: .gradient),
+            let colors = try? nested.decode([UInt32].self, forKey: .colors)
+        {
+            self = .gradient(colors: colors)
+        } else if let nested = try? container.nestedContainer(keyedBy: PatternKeys.self, forKey: .pattern),
+            let id = try? nested.decode(String.self, forKey: .id),
+            let colors = try? nested.decode([UInt32].self, forKey: .colors)
+        {
+            self = .pattern(id: id, colors: colors, intensity: (try? nested.decode(Double.self, forKey: .intensity)) ?? 0)
+        } else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "Unknown legacy background"))
+        }
+    }
+
+    func migratedWallpaper() -> NewDesignWallpaperChoice? {
+        switch self {
+        case .photo(let file, let blurred, let dimmed):
+            .photo(file: file, blurred: blurred, dimmed: dimmed)
+        case .scenery(let scene, _, _):
+            switch scene {
+            case "nebula": .preset("synthwave-dusk")
+            case "forest": .preset("sage-dust")
+            case "coffee": .preset("warm-sand")
+            default: nil
+            }
+        case .solid(let hex):
+            if hex == 0xFFFFFF || hex == 0x000000 {
+                .plain
+            } else {
+                .preset(NewDesignWallpaperCatalog.nearestFixedWallpaperId(to: hex))
+            }
+        case .gradient(let colors), .pattern(_, let colors, _):
+            colors.isEmpty ? nil : .preset(NewDesignWallpaperCatalog.nearestFixedWallpaperId(toAverageOf: colors))
+        }
+    }
+}
+
+private enum LegacyColorOrGradientSetting: Decodable {
+    case solidColor(UInt32)
+    case gradient(color1: UInt32, color2: UInt32, angleRadians: Double)
+
+    private enum CodingKeys: String, CodingKey {
+        case solidColor, gradient
+    }
+    private enum SolidKeys: String, CodingKey { case _0 }
+    private enum GradientKeys: String, CodingKey { case color1, color2, angleRadians }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try? container.nestedContainer(keyedBy: SolidKeys.self, forKey: .solidColor),
+            let hex = try? nested.decode(UInt32.self, forKey: ._0)
+        {
+            self = .solidColor(hex)
+        } else if let nested = try? container.nestedContainer(keyedBy: GradientKeys.self, forKey: .gradient),
+            let c1 = try? nested.decode(UInt32.self, forKey: .color1),
+            let c2 = try? nested.decode(UInt32.self, forKey: .color2)
+        {
+            self = .gradient(
+                color1: c1, color2: c2, angleRadians: (try? nested.decode(Double.self, forKey: .angleRadians)) ?? 0)
+        } else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "Unknown color setting"))
+        }
+    }
+}
+
+private struct LegacyCustomChatColor: Decodable {
+    let id: String
+    let setting: LegacyColorOrGradientSetting
+}
+
+private enum LegacyChatColorSetting: Decodable {
+    case auto
+    case builtIn(String)
+    case custom(String)
+
+    private enum CodingKeys: String, CodingKey { case type, id }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let type = try? container.decode(String.self, forKey: .type)
+        let id = try? container.decodeIfPresent(String.self, forKey: .id)
+        switch type {
+        case "builtIn":
+            if let id, !id.isEmpty { self = .builtIn(id) } else { self = .auto }
+        case "custom":
+            if let id, !id.isEmpty { self = .custom(id) } else { self = .auto }
+        default:
+            self = .auto
+        }
+    }
+}
+
+private struct LegacyNewDesignAppearance: Decodable {
+    var mode: NewDesignMode = .system
+    var chatColor: LegacyChatColorSetting?
+    var inlineCustomColor: LegacyColorOrGradientSetting?
+    var accentId: String?
+    var customAccentHex: UInt32?
+    var accentHex: UInt32?
+    var legacyFamily: String?
+    var wallpaper: NewDesignWallpaperChoice?
+
+    private enum CodingKeys: String, CodingKey {
+        case family, mode, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper, wallpaperId
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        legacyFamily = try? container.decodeIfPresent(String.self, forKey: .family)
+        let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
+        if modeRaw == "oled" {
+            mode = .dark
+        } else {
+            mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
+        }
+        chatColor = try? container.decodeIfPresent(LegacyChatColorSetting.self, forKey: .chatColor)
+        inlineCustomColor = try? container.decodeIfPresent(LegacyColorOrGradientSetting.self, forKey: .inlineCustomColor)
+        accentId = try? container.decodeIfPresent(String.self, forKey: .accentId)
+        customAccentHex = try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)
+        accentHex = try? container.decodeIfPresent(UInt32.self, forKey: .accentHex)
+
+        if let decodedWallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper) {
+            wallpaper = decodedWallpaper
+        } else if let legacyWallpaperId = try? container.decodeIfPresent(String.self, forKey: .wallpaperId) {
+            let canonical = NewDesignWallpaperCatalog.canonicalId(legacyWallpaperId)
+            wallpaper =
+                (canonical == NewDesignWallpaperCatalog.noneId || !NewDesignWallpaperCatalog.isKnownPresetId(canonical))
+                ? .plain
+                : .preset(canonical)
+        } else {
+            wallpaper = nil
+        }
+    }
+}
+
+private struct LegacyNewDesignChatStyle: Decodable {
+    var chatColor: LegacyChatColorSetting?
+    var inlineCustomColor: LegacyColorOrGradientSetting?
+    var accentId: String?
+    var customAccentHex: UInt32?
+    var accentHex: UInt32?
+    var legacyFamily: String?
+    var wallpaper: NewDesignWallpaperChoice?
+
+    private enum CodingKeys: String, CodingKey {
+        case family, chatColor, inlineCustomColor, accentId, customAccentHex, accentHex, wallpaper
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        legacyFamily = try? container.decodeIfPresent(String.self, forKey: .family)
+        chatColor = try? container.decodeIfPresent(LegacyChatColorSetting.self, forKey: .chatColor)
+        inlineCustomColor = try? container.decodeIfPresent(LegacyColorOrGradientSetting.self, forKey: .inlineCustomColor)
+        accentId = try? container.decodeIfPresent(String.self, forKey: .accentId)
+        customAccentHex = try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)
+        accentHex = try? container.decodeIfPresent(UInt32.self, forKey: .accentHex)
+        wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
+    }
+}
+
 // MARK: - Store
 
 /// Owns the persisted `AppearanceSettings` and the photos chat backgrounds use.
@@ -391,10 +922,15 @@ final class AppearanceStore {
     init(defaults: UserDefaults = .standard, photoDirectory: URL = AppearanceStore.photoDirectory) {
         self.defaults = defaults
         self.photoDirectory = photoDirectory
-        let decoded = defaults.data(forKey: Self.defaultsKey)
-            .flatMap { try? JSONDecoder().decode(AppearanceSettings.self, from: $0) }
+        let storedData = defaults.data(forKey: Self.defaultsKey)
+        let decoded = storedData.flatMap { try? JSONDecoder().decode(AppearanceSettings.self, from: $0) }
         settings = decoded ?? AppearanceSettings()
         canPruneOrphanedPhotos = decoded != nil
+        if let decoded, let storedData, !AppearanceSettings.isCleanSchema(storedData),
+            let migrated = try? JSONEncoder().encode(decoded)
+        {
+            defaults.set(migrated, forKey: Self.defaultsKey)
+        }
         if canPruneOrphanedPhotos {
             Task { [weak self] in
                 await self?.pruneOrphanedPhotos()

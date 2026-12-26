@@ -276,7 +276,10 @@ final class ChatFolderStore {
         guard let data = try? Data(contentsOf: localFileURL),
             let decoded = try? JSONDecoder().decode(ChatFolderSnapshot.self, from: data)
         else { return }
-        apply(decoded)
+        // v1 files synced on 1.1.4 or earlier may hold another device's numeric chat IDs.
+        let needsForeignIdCleanup = syncWithICloud && decoded.version < ChatFolderSnapshot.currentVersion
+        apply(needsForeignIdCleanup ? decoded.strippingLocalChatIds() : decoded)
+        if needsForeignIdCleanup { saveLocal() }
     }
 
     private func apply(_ snap: ChatFolderSnapshot) {
@@ -347,7 +350,7 @@ final class ChatFolderStore {
         case .unavailable:
             cloudStatus = .unavailable
         case .pulled(let remote):
-            apply(remote)
+            apply(Self.preservingLocalChatIds(in: remote, from: folders))
             saveLocal()
             cloudStatus = .synced(remote.updatedAt)
             startCloudQuery()
@@ -412,7 +415,7 @@ final class ChatFolderStore {
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(snap.strippingLocalChatIds())
+            let data = try JSONEncoder().encode(snap)
             try data.write(to: url, options: .atomic)
         } catch {
             // Local cache write failed; in-memory state stays intact for this session.
@@ -486,6 +489,34 @@ final class ChatFolderStore {
         case .push: break
         }
         return await writeCloud(local, fileName: fileName, provider: provider)
+    }
+
+    /// Keeps this device's local chat IDs on pulled folders when the remote copy did not remove any of those keys.
+    nonisolated static func preservingLocalChatIds(
+        in remote: ChatFolderSnapshot, from localFolders: [ChatFolder]
+    ) -> ChatFolderSnapshot {
+        let byId = Dictionary(localFolders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let merged = remote.folders.map { folder -> ChatFolder in
+            guard let local = byId[folder.id] else { return folder }
+            var copy = folder
+            if !local.includedChatIds.isEmpty,
+                Set(local.includedChatKeys).isSubset(of: Set(folder.includedChatKeys))
+            {
+                copy.includedChatIds = local.includedChatIds
+            }
+            if !local.excludedChatIds.isEmpty,
+                Set(local.excludedChatKeys).isSubset(of: Set(folder.excludedChatKeys))
+            {
+                copy.excludedChatIds = local.excludedChatIds
+            }
+            return copy
+        }
+        return ChatFolderSnapshot(
+            updatedAt: remote.updatedAt,
+            folders: merged,
+            tabOrder: remote.tabOrder,
+            showFolderTags: remote.showFolderTags
+        )
     }
 
     nonisolated static func normalizedOrder(_ order: [ChatFolderTabId], folders: [ChatFolder]) -> [ChatFolderTabId] {

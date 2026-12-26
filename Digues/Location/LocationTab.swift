@@ -14,7 +14,11 @@ struct LocationTab: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
-    @State private var camera = MapCameraPosition.userLocation(fallback: .automatic)
+    #if DIGUES_LOCATION_SHARING
+        @State private var camera = MapCameraPosition.userLocation(fallback: .automatic)
+    #else
+        @State private var camera = MapCameraPosition.automatic
+    #endif
     @State private var center: CLLocationCoordinate2D?
     @State private var isPanning = false
     @State private var current: CLLocation?
@@ -64,7 +68,9 @@ struct LocationTab: View {
 
     private var map: some View {
         Map(position: $camera) {
-            UserAnnotation()
+            #if DIGUES_LOCATION_SHARING
+                UserAnnotation()
+            #endif
         }
         .mapControls {}
         .onMapCameraChange(frequency: .continuous) { context in
@@ -87,7 +93,9 @@ struct LocationTab: View {
         }
         .overlay(alignment: .bottomTrailing) {
             Button {
-                withAnimation { camera = .userLocation(fallback: camera) }
+                #if DIGUES_LOCATION_SHARING
+                    withAnimation { camera = .userLocation(fallback: camera) }
+                #endif
             } label: {
                 Image(systemName: picksPlace ? "location" : "location.fill")
                     .font(.system(size: 18, weight: .medium))
@@ -209,14 +217,16 @@ struct LocationTab: View {
 
     /// Follows the GPS while the tab is open; the first request asks for permission.
     private func followUser() async {
-        do {
-            for try await update in CLLocationUpdate.liveUpdates() {
-                isDenied = update.authorizationDenied || update.authorizationDeniedGlobally
-                if let location = update.location { current = location }
+        #if DIGUES_LOCATION_SHARING
+            do {
+                for try await update in CLLocationUpdate.liveUpdates() {
+                    isDenied = update.authorizationDenied || update.authorizationDeniedGlobally
+                    if let location = update.location { current = location }
+                }
+            } catch {
+                // Updates stopped: the rows keep the last fix, or offer only a picked place.
             }
-        } catch {
-            // Updates stopped: the rows keep the last fix, or offer only a picked place.
-        }
+        #endif
     }
 
     private func sendPlace() {

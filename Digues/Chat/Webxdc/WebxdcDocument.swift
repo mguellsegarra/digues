@@ -30,7 +30,6 @@ struct WebxdcDocument: Identifiable {
     }
 
     private nonisolated func validate(_ url: URL) throws {
-        let files = FileManager.default
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         func inside(_ folder: URL) -> Bool {
             path.hasPrefix(folder.resolvingSymlinksInPath().standardizedFileURL.path + "/")

@@ -159,8 +159,8 @@ final class AppModel {
             }
             if LocationSharing.isEnabled {
                 LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
-                await LocationSharing.shared.attach(session.client)
             }
+            await LocationSharing.shared.attach(session.client)
             events.start()
             if let accountId {
                 // Before the first screen: Settings lists the profiles in its first frame.

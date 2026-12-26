@@ -560,4 +560,79 @@ struct ChatFolderTests {
         #expect(saved.announcement.contains(String(localized: "Saved Messages")))
         #expect(!saved.announcement.contains("Ignored"))
     }
+
+    @Test func localPersistenceKeepsChatIdsAcrossRename() async throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+
+        let original = try makeChat(id: 77, name: "Marta", chatType: "Single")
+        let renamed = try makeChat(id: 77, name: "Marta Nova", chatType: "Single")
+
+        let store = ChatFolderStore(accountId: 21, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+        var folder = ChatFolder(title: "Família")
+        folder.include(original)
+        store.create(folder)
+
+        let localFile = dir.appendingPathComponent("folders-21.json")
+        for _ in 0..<40 where !FileManager.default.fileExists(atPath: localFile.path) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        let reopened = ChatFolderStore(accountId: 21, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+        let savedFolder = try #require(reopened.folders.first)
+        #expect(savedFolder.includedChatIds == [77])
+        #expect(savedFolder.matches(renamed))
+    }
+
+    @Test func cloudPullPreservesLocalChatIdsForExistingFolders() throws {
+        let chat = try makeChat(id: 88, name: "Equip", chatType: "Group")
+        var local = ChatFolder(title: "Feina")
+        local.include(chat)
+
+        var remoteSame = local
+        remoteSame.title = "Feina 2"
+        let kept = ChatFolderStore.preservingLocalChatIds(
+            in: ChatFolderSnapshot(
+                updatedAt: .now, folders: [remoteSame], tabOrder: [.allChats, .folder(local.id)], showFolderTags: false
+            ).strippingLocalChatIds(),
+            from: [local]
+        )
+        #expect(kept.folders.first?.includedChatIds == [88])
+
+        var remoteRemoved = local
+        remoteRemoved.includedChatKeys = []
+        let dropped = ChatFolderStore.preservingLocalChatIds(
+            in: ChatFolderSnapshot(
+                updatedAt: .now, folders: [remoteRemoved], tabOrder: [.allChats, .folder(local.id)], showFolderTags: false
+            ).strippingLocalChatIds(),
+            from: [local]
+        )
+        #expect(dropped.folders.first?.includedChatIds.isEmpty == true)
+    }
+
+    @Test func syncedV1LocalFileStripsForeignChatIdsOnUpgrade() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+        defaults.set(true, forKey: ChatFolderStore.iCloudSyncKey(31))
+
+        let foreignChat = try makeChat(id: 99, name: "Alice on Device A", chatType: "Single")
+        let collidingLocalChat = try makeChat(id: 99, name: "Unrelated Local Chat", chatType: "Single")
+        var folder = ChatFolder(title: "Work")
+        folder.include(foreignChat)
+        let v1 = ChatFolderSnapshot(
+            version: 1,
+            updatedAt: .now,
+            folders: [folder],
+            tabOrder: [.allChats, .folder(folder.id)],
+            showFolderTags: false
+        )
+        try JSONEncoder().encode(v1).write(to: dir.appendingPathComponent("folders-31.json"))
+
+        let store = ChatFolderStore(accountId: 31, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+        let loaded = try #require(store.folders.first)
+        #expect(loaded.includedChatIds.isEmpty)
+        #expect(!loaded.matches(collidingLocalChat))
+    }
 }
