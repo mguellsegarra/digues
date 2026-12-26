@@ -14,7 +14,7 @@ Digues already covers the development workflow (`AGENTS.md`, `PRE_TESTFLIGHT_REV
 
 ### 2. App Store launch prep (graduating from TestFlight)
 
-- **Automated screenshots across all app languages:** `fastlane snapshot` + `frameit` (leveraging a realistic demo mode similar to `-DiguesOfflineDemo` on Mac), with one short headline per screenshot answering a concrete strength ("No phone number", "Encrypted over email", "Native speed", "Clean links & no EXIF").
+- **Automated screenshots across all app languages:** implemented in `scripts/appstore-screenshots/` (`README.md`, `locales.json`, `prepare_locale_db.py`, `mock_transcribe.py`, `render_slides.py`, `upload_asc_screenshots.py`) for all 13 App Store locales across `APP_IPHONE_67` (`1290x2796`) and `APP_IPHONE_DUO` (`2853x2007`), using the Valls demo seed in `build/appstore-screenshots-seed/`.
 - **Free ASO:** fill all 10 locale slots indexed by the US App Store and set up Custom Product Pages tied to concrete search intents (native Delta Chat client vs. private messaging without a phone number).
 - **App Store Connect CLI (`asc`):** manage metadata, screenshots, and TestFlight notes while strictly keeping the `whatsNew` upload order documented in `AGENTS.md`.
 - **Production App Review checklist:** extend `PRE_TESTFLIGHT_REVIEW.md` with permission strings, legal links, account deletion, and a clear reviewer note explaining how to test a chat over `chatmail` in 30 seconds.

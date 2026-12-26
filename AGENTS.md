@@ -205,6 +205,12 @@ python3 scripts/check-strings.py
 - Before uploading to external testers (especially after a large batch of commits), run the dual-model security,
   concurrency, architecture and dead-code review playbook in `PRE_TESTFLIGHT_REVIEW.md`.
 - Product, App Store launch, ASO and post-launch growth notes live in `APP_STORE_GROWTH.md`.
+- **App Store screenshots (13 locales, iPhone 6.7" + iPhone Duo):** the full reproducible pipeline lives in
+  `scripts/appstore-screenshots/` (`README.md`, `locales.json`, `prepare_locale_db.py`, `mock_transcribe.py`,
+  `render_slides.py`, `upload_asc_screenshots.py`), backed by the git-ignored Valls demo seed in
+  `build/appstore-screenshots-seed/` and simulators `Digues AppStore shots` (`A60FFC28-34BB-436B-8B0E-A1CC9ECC467B`)
+  and `iPhone Duo` (`4F46064C-E460-4D8E-BAF3-4887AD6A14F0`). Always validate `ca` and `en-US` first before running all
+  13 locales, and never submit an App Store version for review without Marc's explicit approval.
 - **Release notes ("What to Test"):** always write them in English, short, informal and human-sounding (no AI filler,
   no intro sentence, no marketing tone, no bold labels, no emojis, no trailing periods, straight ASCII quotes and
   apostrophes). One brief bullet per change.

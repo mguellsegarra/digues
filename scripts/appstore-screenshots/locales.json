@@ -1,0 +1,1641 @@
+{
+  "en-US": {
+    "apple_langs": [
+      "en"
+    ],
+    "apple_locale": "en_US",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "No phone",
+        "number needed",
+        "No email either. Free, open source, no ads"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Only on",
+        "your devices",
+        "No central server. Relays delete messages once delivered"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Folders",
+        "and profiles",
+        "Keep work, family and friends apart"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots and apps",
+        "inside your chats",
+        "Games, reminders and shared lists"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Hear it",
+        "or read it",
+        "On your iPhone or your own server"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Plan it",
+        "together",
+        "Groups with polls, replies and reactions"
+      ]
+    ],
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Walk back toward Plaça del Pati under the plane trees, I grabbed us a sunny table right by the corner bakery",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Pick up two coffees and a sparkling water on your way over, I already put our names down for lunch"
+    }
+  },
+  "ca": {
+    "apple_langs": [
+      "ca",
+      "en"
+    ],
+    "apple_locale": "ca_ES",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Sense número",
+        "de telèfon",
+        "Ni correu. Gratuït, codi obert i sense anuncis"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Només als",
+        "teus dispositius",
+        "Sense servidor central. Els relés esborren els missatges en lliurar-los"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Carpetes",
+        "i perfils",
+        "Separa feina, família i amics"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots i apps",
+        "dins els xats",
+        "Jocs, recordatoris i llistes compartides"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Escolta-ho",
+        "o llegeix-ho",
+        "Al teu iPhone o al teu propi servidor"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Plans",
+        "en grup",
+        "Grups amb enquestes, respostes i reaccions"
+      ]
+    ],
+    "folders": {
+      "Family": "Família",
+      "Castells": "Castells",
+      "Work": "Feina"
+    },
+    "chats": {
+      "12": "Tieta Rosa",
+      "16": "Mama",
+      "19": "Feina",
+      "20": "Bot ajudant",
+      "21": "Castells",
+      "22": "Dissabte a Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Tieta Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot ajudant",
+        "/weather - Previsió per a un poble\n/list - Comença una llista compartida\n/remind - Crea un recordatori"
+      ],
+      "19": [
+        "",
+        "Mama",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Torna cap a la Plaça del Pati per sota els plàtans, ens he agafat una taula al sol just al costat del forn de la cantonada",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Agafa dos cafès i una aigua amb gas de camí, ja ens he apuntat per dinar"
+    },
+    "msgs": {
+      "49": "No us perdeu el Call Jueu quan hi aneu",
+      "51": "Ja teniu les diapositives de dilluns",
+      "52": "M'ha arribat la postal 💜",
+      "69": "Hola Oriol! Soc el Bot ajudant. Puc mirar el temps, portar llistes compartides i recordar-te coses. Escriu / per veure què puc fer",
+      "70": "/remind dissabte 9:45 agafar el tren de Valls",
+      "71": "Fet. T'ho recordaré dissabte a les 9:45",
+      "72": "/remind diumenge 13:30 dinar a casa la mama",
+      "73": "Fet. T'ho recordaré diumenge a les 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, cel serè, brisa suau. Bona visibilitat des del campanar",
+      "76": "/list valls",
+      "79": "/remind divendres 21:30 assaig de castells",
+      "80": "Fet. T'ho recordaré divendres a les 21:30",
+      "83": "Valls: 16°, cel serè, brisa suau",
+      "84": "Envia'm una foto des del campanar!",
+      "86": "Assaig divendres a les 10, Plaça del Blat",
+      "90": "Al final anem a Valls aquest dissabte?",
+      "91": "Ja he reservat la pujada al campanar de Sant Joan",
+      "92": "Espera, el de 74 metres? Sort per a l'Oriol",
+      "96": "Que graciós, a veure qui arriba abans a dalt",
+      "97": "On anem just després del campanar?",
+      "99": "Voteu abans que en Marc ens arrossegui a dinar 😂",
+      "104": "Capella del Roser, vull veure els rajols de Lepant",
+      "107": "Primer Museu Casteller i després cafè a la Plaça del Pati",
+      "110": "Guanya el Museu Casteller, la Plaça del Blat és al costat",
+      "131": "Acabo de baixar del tren, pujo caminant des de l'estació",
+      "132": "Genial, m'he pres un cafè ràpid a la Plaça del Pati",
+      "134": "Vaig directe a la Plaça del Blat?",
+      "214": "Ja hi soc, mira amunt quan giris la cantonada",
+      "217": "El campanar de Sant Joan en persona impressiona molt 😳",
+      "219": "Espera, quant fa d'alt això?",
+      "220": "74 metres. El més alt de Catalunya",
+      "222": "Ja em fan mal les cames 😂",
+      "223": "Val, la vista des del cim octogonal ha valgut cada graó",
+      "224": "T'ho vaig dir. Fins i tot el Museu Casteller sembla petit des d'allà dalt",
+      "226": "Encara estic recuperant l'alè sincerament",
+      "227": "Baixa pel Carrer de la Cort, estic fent una ullada a la Capella del Roser",
+      "229": "La dels murals de rajols de Lepant? Ara vinc",
+      "230": "Acabo de sortir del Call Jueu, on ets?",
+      "233": "Dos minuts",
+      "236": "Cafès i aigua amb gas, ara vinc ☕️"
+    },
+    "checklist": "Entrades campanar Sant Joan ✓ · Museu Casteller · Capella del Roser · Passeig Call Jueu · Tren tornada 18:10",
+    "poll_q": "Pròxima parada a Valls?",
+    "poll_opt3": "Cafè a la Plaça del Pati",
+    "poll_summary": "4 vots"
+  },
+  "es-ES": {
+    "apple_langs": [
+      "es",
+      "en"
+    ],
+    "apple_locale": "es_ES",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Sin número",
+        "de teléfono",
+        "Ni correo. Gratis, código abierto y sin anuncios"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Solo en",
+        "tus dispositivos",
+        "Sin servidor central. Los relés borran los mensajes al entregarlos"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Carpetas",
+        "y perfiles",
+        "Separa trabajo, familia y amigos"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots y apps",
+        "en tus chats",
+        "Juegos, recordatorios y listas compartidas"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Escúchalo",
+        "o léelo",
+        "En tu iPhone o en tu propio servidor"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Planes",
+        "en grupo",
+        "Grupos con encuestas, respuestas y reacciones"
+      ]
+    ],
+    "folders": {
+      "Family": "Familia",
+      "Castells": "Castells",
+      "Work": "Trabajo"
+    },
+    "chats": {
+      "12": "Tía Rosa",
+      "16": "Mamá",
+      "19": "Trabajo",
+      "20": "Bot ayudante",
+      "21": "Castells",
+      "22": "Sábado en Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Tía Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot ayudante",
+        "/weather - El tiempo en un pueblo\n/list - Crea una lista compartida\n/remind - Pon un recordatorio"
+      ],
+      "19": [
+        "",
+        "Mamá",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Vuelve hacia la Plaça del Pati por debajo de los plátanos, nos he cogido una mesa al sol junto a la panadería de la esquina",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Pilla dos cafés y un agua con gas de camino, ya nos he apuntado para comer"
+    },
+    "msgs": {
+      "49": "No os perdáis el Call Jueu cuando vayáis",
+      "51": "Ya tenéis las diapositivas del lunes",
+      "52": "Me ha llegado la postal 💜",
+      "69": "¡Hola Oriol! Soy el Bot ayudante. Puedo mirar el tiempo, llevar listas compartidas y recordarte cosas. Escribe / para ver qué puedo hacer",
+      "70": "/remind sábado 9:45 coger el tren de Valls",
+      "71": "Hecho. Te lo recordaré el sábado a las 9:45",
+      "72": "/remind domingo 13:30 comida en casa de mamá",
+      "73": "Hecho. Te lo recordaré el domingo a las 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, cielo despejado, brisa suave. Buena visibilidad desde el campanario",
+      "76": "/list valls",
+      "79": "/remind viernes 21:30 ensayo de castells",
+      "80": "Hecho. Te lo recordaré el viernes a las 21:30",
+      "83": "Valls: 16°, cielo despejado, brisa suave",
+      "84": "¡Envíame una foto desde el campanario!",
+      "86": "Ensayo viernes a las 10, Plaça del Blat",
+      "90": "¿Al final vamos a Valls este sábado?",
+      "91": "Ya he reservado la subida al campanario de Sant Joan",
+      "92": "Espera, ¿el de 74 metros? Suerte para Oriol",
+      "96": "Qué gracioso, a ver quién llega antes arriba",
+      "97": "¿Dónde vamos justo después del campanario?",
+      "99": "Votad antes de que Marc nos arrastre a comer 😂",
+      "104": "Capella del Roser, quiero ver los azulejos de Lepanto",
+      "107": "Primero Museu Casteller y luego café en la Plaça del Pati",
+      "110": "Gana el Museu Casteller, la Plaça del Blat está al lado",
+      "131": "Acabo de bajar del tren, subo caminando desde la estación",
+      "132": "Genial, me he tomado un café rápido en la Plaça del Pati",
+      "134": "¿Voy directo a la Plaça del Blat?",
+      "214": "Ya estoy aquí, mira hacia arriba al doblar la esquina",
+      "217": "El campanario de Sant Joan en persona impresiona mucho 😳",
+      "219": "Espera, ¿cuánto mide esto?",
+      "220": "74 metros. El más alto de Cataluña",
+      "222": "Ya me duelen las piernas 😂",
+      "223": "Vale, las vistas desde arriba han merecido cada escalón",
+      "224": "Te lo dije. Hasta el Museu Casteller parece pequeño desde allí",
+      "226": "Todavía estoy recuperando el aliento la verdad",
+      "227": "Baja por Carrer de la Cort, estoy echando un vistazo a la Capella del Roser",
+      "229": "¿La de los murales de azulejos de Lepanto? Ya voy",
+      "230": "Acabo de salir del Call Jueu, ¿dónde estás?",
+      "233": "Dos minutos",
+      "236": "Cafés y agua con gas, voy para allá ☕️"
+    },
+    "checklist": "Entradas campanario Sant Joan ✓ · Museu Casteller · Capella del Roser · Paseo Call Jueu · Tren vuelta 18:10",
+    "poll_q": "¿Próxima parada en Valls?",
+    "poll_opt3": "Café en la Plaça del Pati",
+    "poll_summary": "4 votos"
+  },
+  "fr-FR": {
+    "apple_langs": [
+      "fr",
+      "en"
+    ],
+    "apple_locale": "fr_FR",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Sans numéro",
+        "de téléphone",
+        "Ni e-mail. Gratuit, open source et sans pub"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Uniquement sur",
+        "vos appareils",
+        "Sans serveur central. Les relais effacent les messages après livraison"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Dossiers",
+        "et profils",
+        "Séparez travail, famille et amis"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots et apps",
+        "dans vos chats",
+        "Jeux, rappels et listes partagées"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Écoutez-le",
+        "ou lisez-le",
+        "Sur votre iPhone ou votre propre serveur"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Plans",
+        "en groupe",
+        "Groupes avec sondages, réponses et réactions"
+      ]
+    ],
+    "folders": {
+      "Family": "Famille",
+      "Castells": "Castells",
+      "Work": "Travail"
+    },
+    "chats": {
+      "12": "Tante Rosa",
+      "16": "Maman",
+      "19": "Travail",
+      "20": "Bot assistant",
+      "21": "Castells",
+      "22": "Samedi à Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Tante Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot assistant",
+        "/weather - Météo d'une ville\n/list - Créer une liste partagée\n/remind - Définir un rappel"
+      ],
+      "19": [
+        "",
+        "Maman",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Reviens vers la Plaça del Pati sous les platanes, j'ai pris une table au soleil juste à côté de la boulangerie du coin",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Prends deux cafés et une eau gazeuse en chemin, j'ai déjà donné nos noms pour déjeuner"
+    },
+    "msgs": {
+      "49": "Ne manquez pas le Call Jueu quand vous irez",
+      "51": "Les diapos pour lundi sont prêtes",
+      "52": "J'ai bien reçu ta carte postale 💜",
+      "69": "Salut Oriol ! Je suis le Bot assistant. Je peux vérifier la météo, gérer des listes partagées et te rappeler des trucs. Tape / pour voir",
+      "70": "/remind samedi 9:45 prendre le train pour Valls",
+      "71": "C'est noté. Je te le rappellerai samedi à 9 h 45",
+      "72": "/remind dimanche 13:30 déjeuner chez maman",
+      "73": "C'est noté. Je te le rappellerai dimanche à 13 h 30",
+      "74": "/weather Valls",
+      "75": "Valls : 16°, ciel dégagé, brise légère. Super visibilité depuis le clocher",
+      "76": "/list valls",
+      "79": "/remind vendredi 21:30 répétition de castells",
+      "80": "C'est noté. Je te le rappellerai vendredi à 21 h 30",
+      "83": "Valls : 16°, ciel dégagé, brise légère",
+      "84": "Envoie-moi une photo depuis le clocher !",
+      "86": "Répétition vendredi à 10 h, Plaça del Blat",
+      "90": "On va vraiment à Valls ce samedi ?",
+      "91": "J'ai déjà réservé la montée au clocher de Sant Joan",
+      "92": "Attends, celui de 74 mètres ? Bon courage Oriol",
+      "96": "Très drôle, on fait la course jusqu'en haut",
+      "97": "On va où juste après le clocher ?",
+      "99": "Votez avant que Marc nous traîne au resto 😂",
+      "104": "Capella del Roser, je veux voir les faïences de Lépante",
+      "107": "Museu Casteller d'abord, puis café à la Plaça del Pati",
+      "110": "Museu Casteller gagne, la Plaça del Blat est juste à côté",
+      "131": "Je viens de descendre du train, je monte à pied depuis la gare",
+      "132": "Top, j'ai pris un café rapide à la Plaça del Pati",
+      "134": "Je vais direct à la Plaça del Blat ?",
+      "214": "J'y suis déjà, lève les yeux en tournant le coin",
+      "217": "Le clocher de Sant Joan en vrai est impressionnant 😳",
+      "219": "Attends, il fait quelle hauteur ?",
+      "220": "74 mètres. Le plus haut de Catalogne",
+      "222": "J'ai déjà mal aux jambes 😂",
+      "223": "Bon, la vue d'en haut valait chaque marche",
+      "224": "Je te l'avais dit. Même le Museu Casteller a l'air minuscule d'ici",
+      "226": "Je reprends encore mon souffle honnêtement",
+      "227": "Descends Carrer de la Cort, je jette un œil à la Capella del Roser",
+      "229": "Celle avec les fresques de Lépante ? J'arrive",
+      "230": "Je sors tout juste du Call Jueu, tu es où ?",
+      "233": "Deux minutes",
+      "236": "Cafés et eau gazeuse, j'arrive ☕️"
+    },
+    "checklist": "Billets clocher Sant Joan ✓ · Museu Casteller · Capella del Roser · Balade Call Jueu · Train retour 18:10",
+    "poll_q": "Prochain arrêt à Valls ?",
+    "poll_opt3": "Café à la Plaça del Pati",
+    "poll_summary": "4 votes"
+  },
+  "de-DE": {
+    "apple_langs": [
+      "de",
+      "en"
+    ],
+    "apple_locale": "de_DE",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Ohne",
+        "Telefonnummer",
+        "Auch ohne E-Mail. Kostenlos, Open Source, keine Werbung"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Nur auf",
+        "deinen Geräten",
+        "Kein zentraler Server. Relays löschen Nachrichten nach Zustellung"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Ordner",
+        "und Profile",
+        "Trenne Arbeit, Familie und Freunde"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots und Apps",
+        "direkt im Chat",
+        "Spiele, Erinnerungen und gemeinsame Listen"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Anhören",
+        "oder mitlesen",
+        "Auf deinem iPhone oder eigenem Server"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Gemeinsam",
+        "planen",
+        "Gruppen mit Umfragen, Antworten und Reaktionen"
+      ]
+    ],
+    "folders": {
+      "Family": "Familie",
+      "Castells": "Castells",
+      "Work": "Arbeit"
+    },
+    "chats": {
+      "12": "Tante Rosa",
+      "16": "Mama",
+      "19": "Arbeit",
+      "20": "Helfer-Bot",
+      "21": "Castells",
+      "22": "Samstag in Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Tante Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Helfer-Bot",
+        "/weather - Wetter für einen Ort\n/list - Gemeinsame Liste starten\n/remind - Erinnerung setzen"
+      ],
+      "19": [
+        "",
+        "Mama",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Komm zurück zur Plaça del Pati unter die Platanen, ich habe uns einen sonnigen Tisch direkt bei der Bäckerei an der Ecke geschnappt",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Bring auf dem Weg zwei Kaffee und ein Sprudelwasser mit, ich habe uns schon fürs Mittagessen eingetragen"
+    },
+    "msgs": {
+      "49": "Verpasst das Call Jueu nicht, wenn ihr dort seid",
+      "51": "Folien für Montag sind hochgeladen",
+      "52": "Deine Postkarte ist angekommen 💜",
+      "69": "Hi Oriol! Ich bin der Helfer-Bot. Ich prüfe das Wetter, führe Listen und erinnere dich an Termine. Tipp / ein",
+      "70": "/remind Samstag 9:45 Zug nach Valls",
+      "71": "Erledigt. Ich erinnere dich am Samstag um 9:45",
+      "72": "/remind Sonntag 13:30 Mittagessen bei Mama",
+      "73": "Erledigt. Ich erinnere dich am Sonntag um 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, klarer Himmel, leichte Brise. Super Sicht vom Glockenturm",
+      "76": "/list valls",
+      "79": "/remind Freitag 21:30 Castells-Probe",
+      "80": "Erledigt. Ich erinnere dich am Freitag um 21:30",
+      "83": "Valls: 16°, klarer Himmel, leichte Brise",
+      "84": "Schick mir ein Foto vom Glockenturm!",
+      "86": "Probe Freitag um 10, Plaça del Blat",
+      "90": "Fahren wir diesen Samstag wirklich nach Valls?",
+      "91": "Hab den Aufstieg auf den Sant-Joan-Turm schon gebucht",
+      "92": "Moment, den 74-Meter-Turm? Viel Glück, Oriol",
+      "96": "Sehr witzig, wer zuerst oben ist",
+      "97": "Wohin gehen wir direkt nach dem Turm?",
+      "99": "Stimmt ab, bevor Marc uns direkt zum Essen schleppt 😂",
+      "104": "Capella del Roser, ich will die Lepanto-Kacheln sehen",
+      "107": "Erst Museu Casteller, dann Kaffee an der Plaça del Pati",
+      "110": "Museu Casteller gewinnt, Plaça del Blat ist direkt nebenan",
+      "131": "Gerade aus dem Zug gestiegen, laufe vom Bahnhof hoch",
+      "132": "Super, hab mir kurz einen Kaffee an der Plaça del Pati geholt",
+      "134": "Direkt zur Plaça del Blat?",
+      "214": "Bin schon da, schau nach oben, wenn du um die Ecke biegst",
+      "217": "Der Glockenturm von Sant Joan ist in echt riesig 😳",
+      "219": "Moment, wie hoch ist das Ding?",
+      "220": "74 Meter. Der höchste in Katalonien",
+      "222": "Meine Beine tun jetzt schon weh 😂",
+      "223": "Okay, der Blick von oben war jede Stufe wert",
+      "224": "Sag ich doch. Selbst das Museu Casteller wirkt winzig von dort",
+      "226": "Schnappe ehrlich gesagt noch nach Luft",
+      "227": "Komm die Carrer de la Cort runter, schau kurz in die Capella del Roser",
+      "229": "Die mit den Lepanto-Kacheln? Bin gleich da",
+      "230": "Komme gerade aus dem Call Jueu, wo steckst du?",
+      "233": "Zwei Minuten",
+      "236": "Kaffee und Sprudel sind unterwegs ☕️"
+    },
+    "checklist": "Tickets Sant-Joan-Turm ✓ · Museu Casteller · Capella del Roser · Call Jueu · Rückzug 18:10",
+    "poll_q": "Nächster Halt in Valls?",
+    "poll_opt3": "Kaffee an der Plaça del Pati",
+    "poll_summary": "4 Stimmen"
+  },
+  "it": {
+    "apple_langs": [
+      "it",
+      "en"
+    ],
+    "apple_locale": "it_IT",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Senza numero",
+        "di telefono",
+        "Né e-mail. Gratis, open source e senza pubblicità"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Solo sui",
+        "tuoi dispositivi",
+        "Nessun server centrale. I relay eliminano i messaggi dopo la consegna"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Cartelle",
+        "e profili",
+        "Separa lavoro, famiglia e amici"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bot e app",
+        "nelle tue chat",
+        "Giochi, promemoria e liste condivise"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Ascoltalo",
+        "o leggilo",
+        "Sul tuo iPhone o sul tuo server"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Piani",
+        "di gruppo",
+        "Gruppi con sondaggi, risposte e reazioni"
+      ]
+    ],
+    "folders": {
+      "Family": "Famiglia",
+      "Castells": "Castells",
+      "Work": "Lavoro"
+    },
+    "chats": {
+      "12": "Zia Rosa",
+      "16": "Mamma",
+      "19": "Lavoro",
+      "20": "Bot assistente",
+      "21": "Castells",
+      "22": "Sabato a Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Zia Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot assistente",
+        "/weather - Meteo di una città\n/list - Crea una lista condivisa\n/remind - Imposta un promemoria"
+      ],
+      "19": [
+        "",
+        "Mamma",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Torna verso Plaça del Pati sotto i platani, ho preso un tavolo al sole proprio accanto al forno all'angolo",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Prendi due caffè e un'acqua frizzante passando, ho già lasciato i nostri nomi per pranzo"
+    },
+    "msgs": {
+      "49": "Non perdetevi il Call Jueu quando ci andate",
+      "51": "Le slide per lunedì sono pronte",
+      "52": "Ho ricevuto la tua cartolina 💜",
+      "69": "Ciao Oriol! Sono il Bot assistente. Posso controllare il meteo, tenere liste condivise e ricordarti cose. Scrivi / per iniziare",
+      "70": "/remind sabato 9:45 prendere il treno per Valls",
+      "71": "Fatto. Te lo ricorderò sabato alle 9:45",
+      "72": "/remind domenica 13:30 pranzo da mamma",
+      "73": "Fatto. Te lo ricorderò domenica alle 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, cielo sereno, brezza leggera. Ottima visibilità dal campanile",
+      "76": "/list valls",
+      "79": "/remind venerdì 21:30 prove di castells",
+      "80": "Fatto. Te lo ricorderò venerdì alle 21:30",
+      "83": "Valls: 16°, cielo sereno, brezza leggera",
+      "84": "Mandami una foto dal campanile!",
+      "86": "Prove venerdì alle 10, Plaça del Blat",
+      "90": "Allora sabato andiamo davvero a Valls?",
+      "91": "Ho già prenotato la salita al campanile di Sant Joan",
+      "92": "Aspetta, quello da 74 metri? Buona fortuna Oriol",
+      "96": "Simpatico, vediamo chi arriva prima in cima",
+      "97": "Dove andiamo subito dopo il campanile?",
+      "99": "Votate prima che Marc ci trascini a pranzo 😂",
+      "104": "Capella del Roser, voglio vedere le maioliche di Lepanto",
+      "107": "Prima Museu Casteller, poi caffè a Plaça del Pati",
+      "110": "Vince il Museu Casteller, Plaça del Blat è lì accanto",
+      "131": "Appena sceso dal treno, salgo a piedi dalla stazione",
+      "132": "Ottimo, ho preso un caffè al volo a Plaça del Pati",
+      "134": "Vado dritto a Plaça del Blat?",
+      "214": "Sono già qui, guarda in alto appena giri l'angolo",
+      "217": "Il campanile di Sant Joan dal vivo impressiona davvero 😳",
+      "219": "Aspetta, quanto è alto?",
+      "220": "74 metri. Il più alto della Catalogna",
+      "222": "Mi fanno già male le gambe 😂",
+      "223": "Ok, la vista da lassù è valsa ogni scalino",
+      "224": "Te l'avevo detto. Perfino il Museu Casteller sembra minuscolo",
+      "226": "Sto ancora riprendendo fiato sinceramente",
+      "227": "Scendi per Carrer de la Cort, do un'occhiata alla Capella del Roser",
+      "229": "Quella con le maioliche di Lepanto? Arrivo",
+      "230": "Appena uscito dal Call Jueu, dove sei finito?",
+      "233": "Due minuti",
+      "236": "Caffè e acqua frizzante, arrivo subito ☕️"
+    },
+    "checklist": "Biglietti campanile Sant Joan ✓ · Museu Casteller · Capella del Roser · Giro Call Jueu · Treno ritorno 18:10",
+    "poll_q": "Prossima tappa a Valls?",
+    "poll_opt3": "Caffè a Plaça del Pati",
+    "poll_summary": "4 voti"
+  },
+  "pt-PT": {
+    "apple_langs": [
+      "pt-PT",
+      "pt",
+      "en"
+    ],
+    "apple_locale": "pt_PT",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Sem número",
+        "de telemóvel",
+        "Nem e-mail. Grátis, código aberto e sem anúncios"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Apenas nos",
+        "teus dispositivos",
+        "Sem servidor central. Os relés apagam as mensagens após a entrega"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Pastas",
+        "e perfis",
+        "Separa trabalho, família e amigos"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Bots e apps",
+        "nos teus chats",
+        "Jogos, lembretes e listas partilhadas"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Ouve",
+        "ou lê",
+        "No teu iPhone ou no teu próprio servidor"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Planos",
+        "em grupo",
+        "Grupos com sondagens, respostas e reações"
+      ]
+    ],
+    "folders": {
+      "Family": "Família",
+      "Castells": "Castells",
+      "Work": "Trabalho"
+    },
+    "chats": {
+      "12": "Tia Rosa",
+      "16": "Mãe",
+      "19": "Trabalho",
+      "20": "Bot ajudante",
+      "21": "Castells",
+      "22": "Sábado em Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Tia Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot ajudante",
+        "/weather - Tempo numa localidade\n/list - Criar lista partilhada\n/remind - Definir um lembrete"
+      ],
+      "19": [
+        "",
+        "Mãe",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Volta para a Plaça del Pati por baixo dos plátanos, arranjei-nos uma mesa ao sol mesmo ao lado da padaria da esquina",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Traz dois cafés e uma água com gás pelo caminho, já deixei os nossos nomes para almoçar"
+    },
+    "msgs": {
+      "49": "Não percam o Call Jueu quando lá forem",
+      "51": "Os diapositivos para segunda já estão prontos",
+      "52": "Recebi o teu postal 💜",
+      "69": "Olá Oriol! Sou o Bot ajudante. Posso ver o tempo, gerir listas partilhadas e lembrar-te de coisas. Escreve / para ver",
+      "70": "/remind sábado 9:45 apanhar o comboio para Valls",
+      "71": "Feito. Vou lembrar-te sábado às 9:45",
+      "72": "/remind domingo 13:30 almoço em casa da mãe",
+      "73": "Feito. Vou lembrar-te domingo às 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, céu limpo, brisa suave. Ótima visibilidade da torre",
+      "76": "/list valls",
+      "79": "/remind sexta 21:30 ensaio de castells",
+      "80": "Feito. Vou lembrar-te sexta às 21:30",
+      "83": "Valls: 16°, céu limpo, brisa suave",
+      "84": "Manda-me uma foto do campanário!",
+      "86": "Ensaio sexta às 10, Plaça del Blat",
+      "90": "Vamos mesmo a Valls este sábado?",
+      "91": "Já reservei a subida ao campanário de Sant Joan",
+      "92": "Espera, o de 74 metros? Boa sorte, Oriol",
+      "96": "Que piada, vamos ver quem chega primeiro lá acima",
+      "97": "Onde vamos logo a seguir ao campanário?",
+      "99": "Votem antes que o Marc nos arraste para almoçar 😂",
+      "104": "Capella del Roser, quero ver os azulejos de Lepanto",
+      "107": "Primeiro Museu Casteller, depois café na Plaça del Pati",
+      "110": "Ganha o Museu Casteller, a Plaça del Blat é mesmo ao lado",
+      "131": "Acabei de sair do comboio, vou a subir a pé da estação",
+      "132": "Ótimo, tomei um café rápido na Plaça del Pati",
+      "134": "Vou direto para a Plaça del Blat?",
+      "214": "Já cá estou, olha para cima quando virares a esquina",
+      "217": "O campanário de Sant Joan ao vivo impressiona mesmo 😳",
+      "219": "Espera, que altura tem aquilo?",
+      "220": "74 metros. O mais alto da Catalunha",
+      "222": "Já me doem as pernas 😂",
+      "223": "Ok, a vista lá de cima valeu cada degrau",
+      "224": "Bem te disse. Até o Museu Casteller parece minúsculo",
+      "226": "Ainda estou a recuperar o fôlego sinceramente",
+      "227": "Desce pela Carrer de la Cort, estou a espreitar a Capella del Roser",
+      "229": "A dos azulejos de Lepanto? Já aí vou",
+      "230": "Acabei de sair do Call Jueu, onde estás?",
+      "233": "Dois minutos",
+      "236": "Cafés e água com gás, já vou ☕️"
+    },
+    "checklist": "Bilhetes torre Sant Joan ✓ · Museu Casteller · Capella del Roser · Passeio Call Jueu · Comboio regresso 18:10",
+    "poll_q": "Próxima paragem em Valls?",
+    "poll_opt3": "Café na Plaça del Pati",
+    "poll_summary": "4 votos"
+  },
+  "ro": {
+    "apple_langs": [
+      "ro",
+      "en"
+    ],
+    "apple_locale": "ro_RO",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Fără număr",
+        "de telefon",
+        "Nici e-mail. Gratuit, open source și fără reclame"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Doar pe",
+        "dispozitivele tale",
+        "Fără server central. Releele șterg mesajele după livrare"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Dosare",
+        "și profiluri",
+        "Separă munca, familia și prietenii"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Boți și aplicații",
+        "în conversații",
+        "Jocuri, mementouri și liste partajate"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Ascultă",
+        "sau citește",
+        "Pe iPhone sau pe propriul tău server"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Planifică",
+        "în grup",
+        "Grupuri cu sondaje, răspunsuri și reacții"
+      ]
+    ],
+    "folders": {
+      "Family": "Familie",
+      "Castells": "Castells",
+      "Work": "Muncă"
+    },
+    "chats": {
+      "12": "Mătușa Rosa",
+      "16": "Mama",
+      "19": "Muncă",
+      "20": "Bot asistent",
+      "21": "Castells",
+      "22": "Sâmbătă la Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Mătușa Rosa",
+        null
+      ],
+      "17": [
+        "",
+        "Bot asistent",
+        "/weather - Prognoza pentru un oraș\n/list - Pornește o listă partajată\n/remind - Setează un memento"
+      ],
+      "19": [
+        "",
+        "Mama",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Întoarce-te spre Plaça del Pati pe sub platani, am prins o masă la soare chiar lângă brutăria din colț",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Ia două cafele și o apă minerală pe drum, am lăsat deja numele noastre pentru prânz"
+    },
+    "msgs": {
+      "49": "Să nu ratați Call Jueu când mergeți",
+      "51": "Slide-urile pentru luni sunt gata",
+      "52": "Am primit cartea ta poștală 💜",
+      "69": "Salut Oriol! Sunt Bot asistent. Pot verifica vremea, ține liste partajate și să-ți amintesc lucruri. Scrie / să vezi",
+      "70": "/remind sâmbătă 9:45 să prind trenul spre Valls",
+      "71": "Gata. Îți amintesc sâmbătă la 9:45",
+      "72": "/remind duminică 13:30 prânz la mama",
+      "73": "Gata. Îți amintesc duminică la 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, cer senin, briză ușoară. Vizibilitate excelentă din clopotniță",
+      "76": "/list valls",
+      "79": "/remind vineri 21:30 repetiție castells",
+      "80": "Gata. Îți amintesc vineri la 21:30",
+      "83": "Valls: 16°, cer senin, briză ușoară",
+      "84": "Trimite-mi o poză din clopotniță!",
+      "86": "Repetiție vineri la 10, Plaça del Blat",
+      "90": "Deci chiar mergem la Valls sâmbăta asta?",
+      "91": "Am rezervat deja urcarea în clopotnița Sant Joan",
+      "92": "Stai, cea de 74 de metri? Baftă, Oriol",
+      "96": "Foarte amuzant, ne întrecem până sus",
+      "97": "Unde mergem imediat după clopotniță?",
+      "99": "Votați înainte să ne tragă Marc direct la prânz 😂",
+      "104": "Capella del Roser, vreau să văd plăcile de la Lepanto",
+      "107": "Întâi Museu Casteller, apoi cafea în Plaça del Pati",
+      "110": "Câștigă Museu Casteller, Plaça del Blat e chiar acolo",
+      "131": "Tocmai am coborât din tren, urc pe jos de la gară",
+      "132": "Super, am luat o cafea rapidă în Plaça del Pati",
+      "134": "Merg direct în Plaça del Blat?",
+      "214": "Sunt deja aici, uită-te în sus când dai colțul",
+      "217": "Clopotnița Sant Joan e incredibilă pe viu 😳",
+      "219": "Stai, cât de înaltă e?",
+      "220": "74 de metri. Cea mai înaltă din Catalonia",
+      "222": "Deja mă dor picioarele 😂",
+      "223": "Bine, priveliștea de sus a meritat fiecare treaptă",
+      "224": "Ți-am zis. Chiar și Museu Casteller pare minuscul de sus",
+      "226": "Încă îmi trag sufletul sincer",
+      "227": "Coboară pe Carrer de la Cort, mă uit puțin la Capella del Roser",
+      "229": "Cea cu frescele ceramice de la Lepanto? Ajung imediat",
+      "230": "Tocmai am ieșit din Call Jueu, unde ești?",
+      "233": "Două minute",
+      "236": "Cafele și apă minerală, mă ocup ☕️"
+    },
+    "checklist": "Bilete turn Sant Joan ✓ · Museu Casteller · Capella del Roser · Plimbare Call Jueu · Tren de întoarcere 18:10",
+    "poll_q": "Următoarea oprire în Valls?",
+    "poll_opt3": "Cafea în Plaça del Pati",
+    "poll_summary": "4 voturi"
+  },
+  "uk": {
+    "apple_langs": [
+      "uk",
+      "en"
+    ],
+    "apple_locale": "uk_UA",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Без номера",
+        "телефону",
+        "І без пошти. Безкоштовно, відкритий код, без реклами"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Лише на",
+        "ваших пристроях",
+        "Без центрального сервера. Реле видаляють повідомлення після доставки"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Теки",
+        "і профілі",
+        "Розділяйте роботу, сім'ю та друзів"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Боти й мініапи",
+        "прямо в чатах",
+        "Ігри, нагадування та спільні списки"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Слухайте",
+        "або читайте",
+        "На вашому iPhone чи власному сервері"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Плануйте",
+        "разом",
+        "Групи з опитуваннями, відповідями та реакціями"
+      ]
+    ],
+    "folders": {
+      "Family": "Сім'я",
+      "Castells": "Castells",
+      "Work": "Робота"
+    },
+    "chats": {
+      "12": "Тітка Роза",
+      "16": "Мама",
+      "19": "Робота",
+      "20": "Бот-помічник",
+      "21": "Castells",
+      "22": "Субота у Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Тітка Роза",
+        null
+      ],
+      "17": [
+        "",
+        "Бот-помічник",
+        "/weather - Погода в місті\n/list - Створити спільний список\n/remind - Поставити нагадування"
+      ],
+      "19": [
+        "",
+        "Мама",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Повертайся на Plaça del Pati під платани, я зайняв нам сонячний столик просто біля пекарні на розі",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Візьми дорогою дві кави й газовану воду, я вже записав нас на обід"
+    },
+    "msgs": {
+      "49": "Не пропустіть Call Jueu, коли будете там",
+      "51": "Слайди на понеділок уже готові",
+      "52": "Отримала твою листівку 💜",
+      "69": "Привіт, Oriol! Я Бот-помічник. Можу перевірити погоду, вести спільні списки й нагадувати про справи. Напиши /",
+      "70": "/remind субота 9:45 встигнути на поїзд у Valls",
+      "71": "Готово. Нагадаю в суботу о 9:45",
+      "72": "/remind неділя 13:30 обід у мами",
+      "73": "Готово. Нагадаю в неділю о 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, ясне небо, легкий вітер. Чудова видимість із дзвіниці",
+      "76": "/list valls",
+      "79": "/remind п'ятниця 21:30 репетиція castells",
+      "80": "Готово. Нагадаю в п'ятницю о 21:30",
+      "83": "Valls: 16°, ясне небо, легкий вітер",
+      "84": "Надішли мені фото з дзвіниці!",
+      "86": "Репетиція в п'ятницю о 10, Plaça del Blat",
+      "90": "То ми справді їдемо у Valls цієї суботи?",
+      "91": "Я вже забронював підйом на дзвіницю Sant Joan",
+      "92": "Стривай, ту, що 74 метри? Хай щастить, Oriol",
+      "96": "Дуже смішно, побігли наввипередки наверх",
+      "97": "Куди йдемо одразу після дзвіниці?",
+      "99": "Голосуйте, поки Marc не потягнув нас обідати 😂",
+      "104": "Capella del Roser, хочу побачити кахлі Лепанто",
+      "107": "Спочатку Museu Casteller, а потім кава на Plaça del Pati",
+      "110": "Переміг Museu Casteller, Plaça del Blat якраз поруч",
+      "131": "Щойно вийшов з поїзда, піднімаюся від станції",
+      "132": "Класно, я встиг випити кави на Plaça del Pati",
+      "134": "Йти одразу на Plaça del Blat?",
+      "214": "Я вже тут, глянь угору, як повернеш за ріг",
+      "217": "Дзвіниця Sant Joan наживо просто вражає 😳",
+      "219": "Стривай, якої вона висоти?",
+      "220": "74 метри. Найвища в Каталонії",
+      "222": "У мене вже болять ноги 😂",
+      "223": "Гаразд, краєвид згори вартий кожної сходинки",
+      "224": "Я ж казав. Навіть Museu Casteller здається крихітним",
+      "226": "Чесно, досі переводжу подих",
+      "227": "Спускайся по Carrer de la Cort, якраз зазираю в Capella del Roser",
+      "229": "Та, що з кахлями Лепанто? Вже йду",
+      "230": "Щойно вийшов з Call Jueu, де ти?",
+      "233": "Дві хвилини",
+      "236": "Кава і газована вода, вже несу ☕️"
+    },
+    "checklist": "Квитки на вежу Sant Joan ✓ · Museu Casteller · Capella del Roser · Прогулянка Call Jueu · Поїзд назад 18:10",
+    "poll_q": "Наступна зупинка у Valls?",
+    "poll_opt3": "Кава на Plaça del Pati",
+    "poll_summary": "4 голоси"
+  },
+  "ru": {
+    "apple_langs": [
+      "ru",
+      "en"
+    ],
+    "apple_locale": "ru_RU",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "Без номера",
+        "телефона",
+        "И без почты. Бесплатно, открытый код и без рекламы"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "Только на",
+        "ваших устройствах",
+        "Без центрального сервера. Реле удаляют сообщения после доставки"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "Папки",
+        "и профили",
+        "Разделяйте работу, семью и друзей"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "Боты и приложения",
+        "прямо в чатах",
+        "Игры, напоминания и общие списки"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "Слушайте",
+        "или читайте",
+        "На вашем iPhone или на своём сервере"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "Планируйте",
+        "вместе",
+        "Группы с опросами, ответами и реакциями"
+      ]
+    ],
+    "folders": {
+      "Family": "Семья",
+      "Castells": "Castells",
+      "Work": "Работа"
+    },
+    "chats": {
+      "12": "Тётя Роза",
+      "16": "Мама",
+      "19": "Работа",
+      "20": "Бот-помощник",
+      "21": "Castells",
+      "22": "Суббота в Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "Тётя Роза",
+        null
+      ],
+      "17": [
+        "",
+        "Бот-помощник",
+        "/weather - Погода в городе\n/list - Создать общий список\n/remind - Поставить напоминание"
+      ],
+      "19": [
+        "",
+        "Мама",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "Возвращайся на Plaça del Pati под платаны, я занял нам солнечный столик прямо у пекарни на углу",
+      "9089f1bea2086814f2ad4c96e09f0bd": "Возьми по пути два кофе и газированную воду, я уже записал нас на обед"
+    },
+    "msgs": {
+      "49": "Не пропустите Call Jueu, когда поедете",
+      "51": "Слайды на понедельник готовы",
+      "52": "Получила твою открытку 💜",
+      "69": "Привет, Oriol! Я Бот-помощник. Могу проверить погоду, вести общие списки и напоминать о делах. Набери /",
+      "70": "/remind суббота 9:45 успеть на поезд в Valls",
+      "71": "Готово. Напомню в субботу в 9:45",
+      "72": "/remind воскресенье 13:30 обед у мамы",
+      "73": "Готово. Напомню в воскресенье в 13:30",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, ясно, лёгкий ветер. Отличная видимость с колокольни",
+      "76": "/list valls",
+      "79": "/remind пятница 21:30 репетиция castells",
+      "80": "Готово. Напомню в пятницу в 21:30",
+      "83": "Valls: 16°, ясно, лёгкий ветер",
+      "84": "Пришли мне фото с колокольни!",
+      "86": "Репетиция в пятницу в 10, Plaça del Blat",
+      "90": "Так мы правда едем в Valls в эту субботу?",
+      "91": "Уже забронировал подъём на колокольню Sant Joan",
+      "92": "Подожди, ту, что 74 метра? Удачи, Oriol",
+      "96": "Очень смешно, наперегонки наверх",
+      "97": "Куда пойдём сразу после колокольни?",
+      "99": "Голосуйте, пока Marc не утащил нас обедать 😂",
+      "104": "Capella del Roser, хочу увидеть изразцы Лепанто",
+      "107": "Сначала Museu Casteller, потом кофе на Plaça del Pati",
+      "110": "Победил Museu Casteller, Plaça del Blat совсем рядом",
+      "131": "Только вышел из поезда, иду вверх от станции",
+      "132": "Отлично, я выпил кофе на Plaça del Pati",
+      "134": "Идти сразу на Plaça del Blat?",
+      "214": "Я уже здесь, посмотри вверх, как повернёшь за угол",
+      "217": "Колокольня Sant Joan вживую просто впечатляет 😳",
+      "219": "Погоди, какой она высоты?",
+      "220": "74 метра. Самая высокая в Каталонии",
+      "222": "У меня уже болят ноги 😂",
+      "223": "Ладно, вид сверху стоил каждой ступеньки",
+      "224": "Я же говорил. Даже Museu Casteller кажется крошечным",
+      "226": "Честно, всё ещё перевожу дух",
+      "227": "Спускайся по Carrer de la Cort, я заглядываю в Capella del Roser",
+      "229": "Та, что с панно Лепанто? Уже иду",
+      "230": "Только вышел из Call Jueu, ты где?",
+      "233": "Две минуты",
+      "236": "Кофе и газировка, уже иду ☕️"
+    },
+    "checklist": "Билеты на башню Sant Joan ✓ · Museu Casteller · Capella del Roser · Прогулка Call Jueu · Обратный поезд 18:10",
+    "poll_q": "Следующая остановка в Valls?",
+    "poll_opt3": "Кофе на Plaça del Pati",
+    "poll_summary": "4 голоса"
+  },
+  "zh-Hans": {
+    "apple_langs": [
+      "zh-Hans",
+      "en"
+    ],
+    "apple_locale": "zh_CN",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "无需",
+        "手机号",
+        "也无需邮箱。免费、开源、无广告"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "仅存于",
+        "你的设备",
+        "无中心服务器，消息送达后中继立即删除"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "文件夹",
+        "与多账号",
+        "工作、家人和朋友轻松分开"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "机器人与",
+        "聊天小程序",
+        "游戏、提醒和共享清单都在聊天气泡里"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "能听",
+        "也能看",
+        "在 iPhone 本地或自建服务器转文字"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "一起",
+        "定计划",
+        "支持投票、回复和表情回应的群聊"
+      ]
+    ],
+    "folders": {
+      "Family": "家人",
+      "Castells": "Castells",
+      "Work": "工作"
+    },
+    "chats": {
+      "12": "罗莎阿姨",
+      "16": "妈妈",
+      "19": "工作",
+      "20": "助手机器人",
+      "21": "Castells",
+      "22": "周六去 Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "罗莎阿姨",
+        null
+      ],
+      "17": [
+        "",
+        "助手机器人",
+        "/weather - 查询城市天气\n/list - 创建共享清单\n/remind - 设置提醒"
+      ],
+      "19": [
+        "",
+        "妈妈",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "往 Plaça del Pati 的梧桐树这边走回来，我在拐角面包店旁占了张晒太阳的桌子",
+      "9089f1bea2086814f2ad4c96e09f0bd": "顺路带两杯咖啡和一瓶气泡水，我已经帮我们排上午饭的号了"
+    },
+    "msgs": {
+      "49": "去的时候别错过 Call Jueu",
+      "51": "周一的幻灯片已经传好了",
+      "52": "收到你的明信片啦 💜",
+      "69": "你好 Oriol！我是助手机器人，可以查天气、管清单、设提醒。输入 / 看看我能做什么",
+      "70": "/remind 周六 9:45 赶去 Valls 的火车",
+      "71": "好的，周六 9:45 提醒你",
+      "72": "/remind 周日 13:30 去妈妈家吃午饭",
+      "73": "好的，周日 13:30 提醒你",
+      "74": "/weather Valls",
+      "75": "Valls：16°，晴空微风，钟楼视野极佳",
+      "76": "/list valls",
+      "79": "/remind 周五 21:30 叠人塔排练",
+      "80": "好的，周五 21:30 提醒你",
+      "83": "Valls：16°，晴空微风",
+      "84": "在钟楼上给我发张照片！",
+      "86": "周五 10 点在 Plaça del Blat 排练",
+      "90": "这周六我们真的去 Valls 吗？",
+      "91": "我已经订好 Sant Joan 钟楼登顶票了",
+      "92": "等等，74 米高那个？祝 Oriol 好运",
+      "96": "真幽默，比比谁先到顶",
+      "97": "下钟楼之后先去哪？",
+      "99": "快投票，别让 Marc 直接拉我们去吃饭 😂",
+      "104": "Capella del Roser，我想看勒班陀瓷砖壁画",
+      "107": "先去 Museu Casteller，再去 Plaça del Pati 喝咖啡",
+      "110": "Museu Casteller 胜出，就在 Plaça del Blat 旁边",
+      "131": "刚下火车，正从车站往上走",
+      "132": "不错，我在 Plaça del Pati 喝了杯咖啡",
+      "134": "直接去 Plaça del Blat 吗？",
+      "214": "我已经到了，拐过街角抬头看",
+      "217": "Sant Joan 钟楼亲眼看太震撼了 😳",
+      "219": "等等，这塔到底多高？",
+      "220": "74 米，加泰罗尼亚最高的",
+      "222": "我腿已经开始酸了 😂",
+      "223": "好吧，顶楼风景值回每一级台阶",
+      "224": "就说吧，连 Museu Casteller 看着都好小",
+      "226": "说实话我还在喘气",
+      "227": "顺着 Carrer de la Cort 下来，我在看 Capella del Roser",
+      "229": "有勒班陀瓷砖壁画那个？马上到",
+      "230": "刚从 Call Jueu 出来，你在哪？",
+      "233": "两分钟",
+      "236": "咖啡和气泡水，这就来 ☕️"
+    },
+    "checklist": "Sant Joan 钟楼门票 ✓ · Museu Casteller · Capella del Roser · Call Jueu 散步 · 18:10 返程火车",
+    "poll_q": "Valls 下一站去哪？",
+    "poll_opt3": "去 Plaça del Pati 喝咖啡",
+    "poll_summary": "4 票"
+  },
+  "ja": {
+    "apple_langs": [
+      "ja",
+      "en"
+    ],
+    "apple_locale": "ja_JP",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "電話番号は",
+        "不要",
+        "メールも不要。無料・オープンソース・広告なし"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "データは",
+        "端末だけに",
+        "中央サーバーなし。リレーは配信後すぐ削除"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "フォルダと",
+        "プロフィール",
+        "仕事、家族、友だちをすっきり分ける"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "チャット内で",
+        "ボットとアプリ",
+        "ゲーム、リマインダー、共有リストをそのまま"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "聴くのも",
+        "読むのも自由",
+        "iPhone 本体でも自分のサーバーでも文字起こし"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "みんなで",
+        "予定決め",
+        "投票、返信、リアクション付きのグループチャット"
+      ]
+    ],
+    "folders": {
+      "Family": "家族",
+      "Castells": "Castells",
+      "Work": "仕事"
+    },
+    "chats": {
+      "12": "ローサおばさん",
+      "16": "お母さん",
+      "19": "仕事",
+      "20": "ヘルパーボット",
+      "21": "Castells",
+      "22": "土曜の Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "ローサおばさん",
+        null
+      ],
+      "17": [
+        "",
+        "ヘルパーボット",
+        "/weather - 街の天気予報\n/list - 共有リストを作成\n/remind - リマインダーを設定"
+      ],
+      "19": [
+        "",
+        "お母さん",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "プラタナス並木の下を通って Plaça del Pati に戻ってきて、角のパン屋さんの横に日当たりのいい席を取ったよ",
+      "9089f1bea2086814f2ad4c96e09f0bd": "途中でコーヒー2つと炭酸水を買ってきて、ランチの名前はもう書いておいたよ"
+    },
+    "msgs": {
+      "49": "行ったら Call Jueu を見逃さないでね",
+      "51": "月曜のスライドをアップしました",
+      "52": "絵はがき届いたよ 💜",
+      "69": "こんにちは Oriol！ヘルパーボットです。天気の確認、共有リスト、リマインダーができます。/ を入力してみてね",
+      "70": "/remind 土曜 9:45 Valls 行きの電車",
+      "71": "了解。土曜の 9:45 にお知らせします",
+      "72": "/remind 日曜 13:30 お母さんの家でランチ",
+      "73": "了解。日曜の 13:30 にお知らせします",
+      "74": "/weather Valls",
+      "75": "Valls：16°、快晴、そよ風。鐘楼からの見晴らし最高",
+      "76": "/list valls",
+      "79": "/remind 金曜 21:30 Castells の練習",
+      "80": "了解。金曜の 21:30 にお知らせします",
+      "83": "Valls：16°、快晴、そよ風",
+      "84": "鐘楼からの写真を送ってね！",
+      "86": "練習は金曜 10 時、Plaça del Blat",
+      "90": "今週の土曜、本当に Valls 行く？",
+      "91": "Sant Joan の鐘楼、もう予約したよ",
+      "92": "え、74 メートルのやつ？Oriol 頑張って",
+      "96": "笑 どっちが先に着くか勝負だ",
+      "97": "鐘楼のすぐ後どこ行く？",
+      "99": "Marc にランチへ連行される前に投票して 😂",
+      "104": "Capella del Roser、レパントのタイル壁画が見たい",
+      "107": "まず Museu Casteller、それから Plaça del Pati でコーヒー",
+      "110": "Museu Casteller に決定、Plaça del Blat のすぐ横だね",
+      "131": "今電車を降りたところ、駅から歩いて向かうね",
+      "132": "いいよ、Plaça del Pati でコーヒー飲んでた",
+      "134": "直接 Plaça del Blat に行く？",
+      "214": "もう着いてるよ、角を曲がったら上を見て",
+      "217": "Sant Joan の鐘楼、実物すごい迫力 😳",
+      "219": "ちょっと、あれ何メートルあるの？",
+      "220": "74 メートル。カタルーニャで一番高いよ",
+      "222": "もう足が痛い 😂",
+      "223": "でも上からの眺めは登る価値あったね",
+      "224": "でしょ。Museu Casteller も小さく見えるし",
+      "226": "正直まだ息切れしてる",
+      "227": "Carrer de la Cort を下りてきて、Capella del Roser を覗いてる",
+      "229": "レパントのタイル壁画のところ？すぐ行く",
+      "230": "Call Jueu を出たところ、どこにいる？",
+      "233": "あと2分",
+      "236": "コーヒーと炭酸水、すぐ行くよ ☕️"
+    },
+    "checklist": "Sant Joan 鐘楼チケット ✓ · Museu Casteller · Capella del Roser · Call Jueu 散策 · 18:10 帰りの電車",
+    "poll_q": "Valls の次の立ち寄り先は？",
+    "poll_opt3": "Plaça del Pati でコーヒー",
+    "poll_summary": "4 票"
+  },
+  "ko": {
+    "apple_langs": [
+      "ko",
+      "en"
+    ],
+    "apple_locale": "ko_KR",
+    "slides": [
+      [
+        "01-welcome.png",
+        "light",
+        "전화번호",
+        "없이 시작",
+        "이메일도 필요 없음. 무료, 오픈소스, 광고 없음"
+      ],
+      [
+        "02-chat.png",
+        "dark",
+        "오직 내",
+        "기기에만",
+        "중앙 서버 없음. 릴레이는 전달 즉시 메시지 삭제"
+      ],
+      [
+        "03-folders.png",
+        "light",
+        "폴더와",
+        "프로필",
+        "업무, 가족, 친구를 깔끔하게 분리"
+      ],
+      [
+        "04-bot.png",
+        "dark",
+        "채팅 안의",
+        "봇과 앱",
+        "게임, 알림, 공유 목록을 대화창에서 바로"
+      ],
+      [
+        "05-voice.png",
+        "light",
+        "듣거나",
+        "읽거나",
+        "iPhone이나 내 서버에서 바로 텍스트 변환"
+      ],
+      [
+        "06-poll.png",
+        "dark",
+        "함께",
+        "계획하기",
+        "투표, 답장, 반응이 있는 그룹 채팅"
+      ]
+    ],
+    "folders": {
+      "Family": "가족",
+      "Castells": "Castells",
+      "Work": "업무"
+    },
+    "chats": {
+      "12": "로사 이모",
+      "16": "엄마",
+      "19": "업무",
+      "20": "도우미 봇",
+      "21": "Castells",
+      "22": "토요일 Valls ☀️"
+    },
+    "contacts": {
+      "11": [
+        "",
+        "로사 이모",
+        null
+      ],
+      "17": [
+        "",
+        "도우미 봇",
+        "/weather - 도시 날씨 확인\n/list - 공유 목록 만들기\n/remind - 알림 설정하기"
+      ],
+      "19": [
+        "",
+        "엄마",
+        null
+      ]
+    },
+    "voice": {
+      "cacf52140799a9dc281e852651455c7": "플라타너스 아래로 Plaça del Pati 쪽으로 돌아와, 모퉁이 빵집 바로 옆 햇볕 좋은 자리 잡았어",
+      "9089f1bea2086814f2ad4c96e09f0bd": "오는 길에 커피 두 잔이랑 탄산수 하나 챙겨 와, 점심 대기 명단에 이미 이름 올려뒀어"
+    },
+    "msgs": {
+      "49": "가면 Call Jueu 꼭 들러봐",
+      "51": "월요일 슬라이드 올려뒀어",
+      "52": "엽서 잘 받았어 💜",
+      "69": "안녕 Oriol! 도우미 봇이야. 날씨 확인, 공유 목록, 알림을 도와줄 수 있어. / 를 입력해 봐",
+      "70": "/remind 토요일 9:45 Valls 기차 타기",
+      "71": "완료. 토요일 9:45에 알려줄게",
+      "72": "/remind 일요일 13:30 엄마 집 점심",
+      "73": "완료. 일요일 13:30에 알려줄게",
+      "74": "/weather Valls",
+      "75": "Valls: 16°, 맑음, 산들바람. 종탑 시야 최고",
+      "76": "/list valls",
+      "79": "/remind 금요일 21:30 Castells 연습",
+      "80": "완료. 금요일 21:30에 알려줄게",
+      "83": "Valls: 16°, 맑음, 산들바람",
+      "84": "종탑에서 사진 한 장 보내줘!",
+      "86": "연습 금요일 10시, Plaça del Blat",
+      "90": "이번 토요일에 정말 Valls 가는 거야?",
+      "91": "Sant Joan 종탑 올라가는 거 이미 예약했어",
+      "92": "잠깐, 그 74미터짜리? Oriol 행운을 빌어",
+      "96": "웃기네, 누가 먼저 올라가나 내기하자",
+      "97": "종탑 내려와서 바로 어디 갈까?",
+      "99": "Marc가 밥 먹으러 끌고 가기 전에 투표해 😂",
+      "104": "Capella del Roser, 레판토 타일 벽화 보고 싶어",
+      "107": "먼저 Museu Casteller 가고 Plaça del Pati에서 커피",
+      "110": "Museu Casteller 당첨, Plaça del Blat 바로 옆이야",
+      "131": "방금 기차에서 내렸어, 역에서 걸어 올라가는 중",
+      "132": "좋아, 난 Plaça del Pati에서 커피 후딱 마셨어",
+      "134": "바로 Plaça del Blat으로 갈까?",
+      "214": "이미 와 있어, 모퉁이 돌면 위를 올려다봐",
+      "217": "Sant Joan 종탑 실제로 보니까 엄청나네 😳",
+      "219": "잠깐, 저거 높이가 얼마나 돼?",
+      "220": "74미터. 카탈루냐에서 제일 높아",
+      "222": "벌써 다리가 아픈데 😂",
+      "223": "그래도 꼭대기 전망이 계단 값 하네",
+      "224": "거봐. Museu Casteller도 조그맣게 보이잖아",
+      "226": "솔직히 아직 숨차",
+      "227": "Carrer de la Cort로 내려와, Capella del Roser 잠깐 보고 있어",
+      "229": "레판토 타일 벽화 있는 곳? 금방 갈게",
+      "230": "방금 Call Jueu 나왔어, 어디야?",
+      "233": "2분만",
+      "236": "커피랑 탄산수, 지금 갈게 ☕️"
+    },
+    "checklist": "Sant Joan 종탑 티켓 ✓ · Museu Casteller · Capella del Roser · Call Jueu 산책 · 18:10 돌아오는 기차",
+    "poll_q": "Valls 다음 코스는?",
+    "poll_opt3": "Plaça del Pati에서 커피",
+    "poll_summary": "4표"
+  }
+}
