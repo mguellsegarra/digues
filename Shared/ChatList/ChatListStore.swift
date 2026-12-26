@@ -80,6 +80,10 @@ final class ChatListStore {
         let refusedCheckPath: String?
     }
     private var summaryCache: [Int: CachedSummary] = [:]
+    /// Core's last answer for each listed chat; asking it again for every chat costs about 0.35 ms per chat.
+    @ObservationIgnored private var itemCache: [Int: ChatListSearch.SearchEntry] = [:]
+    /// Chats whose cached item is out of date; nil when all of them are.
+    @ObservationIgnored private var dirty: Set<Int>?
     /// The Archived Chats row shows only while pulled down; remembered per profile.
     var archiveHidden: Bool {
         didSet { UserDefaults.standard.set(archiveHidden, forKey: Self.archiveHiddenKey(accountId)) }
@@ -111,13 +115,24 @@ final class ChatListStore {
     func handle(_ event: CoreEvent) {
         guard event.contextId == accountId || event.kind == .overflow else { return }
         switch event.kind {
-        case .chatlistChanged, .chatlistItemChanged, .msgsChanged, .incomingMsg, .incomingMsgBunch, .msgsNoticed,
-            .msgDelivered, .msgRead, .msgFailed, .chatModified, .reactionsChanged, .overflow, .unknown("ContactsChanged"):
-            reload()
-            if event.kind == .overflow { refreshConnectivity() }
-        case .connectivityChanged: refreshConnectivity()
-        default: break
+        case .chatlistChanged, .incomingMsgBunch: break  // only which chats are listed, and in what order
+        case .chatlistItemChanged, .msgsChanged, .incomingMsg, .msgsNoticed, .msgDelivered, .msgRead, .msgFailed,
+            .chatModified, .reactionsChanged:
+            if let id = event.chatId, id > 0 { dirty?.insert(id) } else { dirty = nil }
+        case .unknown("ContactsChanged"):
+            // Sent for nearly every incoming message, without saying who. Core names the one-to-one chat itself, but not
+            // the groups that show a renamed sender or count a blocked one's messages.
+            // shortcut: groups below the first 50 rows wait for the next full load, until CoreEvent carries the contact id
+            dirty?.formUnion(rows.prefix(50).compactMap(\.chat).filter { $0.chatType != "Single" }.map(\.id))
+        case .overflow:
+            dirty = nil
+            refreshConnectivity()
+        case .connectivityChanged:
+            refreshConnectivity()
+            return
+        default: return
         }
+        refresh()
     }
 
     enum Connection: Equatable, CaseIterable {
@@ -170,8 +185,16 @@ final class ChatListStore {
         }
     }
 
+    /// Reads every chat again: extensions write to the same database without events reaching this process.
     @discardableResult
-    func reload() -> Task<Void, Never> { reloader.run { await self.load() } }
+    func reload() -> Task<Void, Never> {
+        dirty = nil
+        return refresh()
+    }
+
+    /// Reads again only the chats that events named.
+    @discardableResult
+    func refresh() -> Task<Void, Never> { reloader.run { await self.load() } }
 
     func item(_ id: Int) -> ChatListItem? { rows.lazy.compactMap(\.chat).first { $0.id == id } }
 
@@ -179,11 +202,16 @@ final class ChatListStore {
 
     func load() async {
         let edit = edits
+        let stale = dirty
+        dirty = []  // events from here on mark chats for the next load
+        var committed = false
+        defer { if !committed { dirty = stale.flatMap { dirty?.union($0) } } }
         do {
+            let cached = stale.map { stale in itemCache.filter { !stale.contains($0.key) } } ?? [:]
             let flags = archived ? 0x01 : nil  // DC_GCL_ARCHIVED_ONLY
             let entries = try await client.getChatlistEntries(accountId: accountId, listFlags: flags)
-            let items = try await client.request(
-                "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
+            let items = try await self.items(for: entries, cached: cached)
+            var archivedEntries: [Int: ChatListSearch.SearchEntry] = [:]
             var archiveRow: Row?
             var allArchived: [ChatListItem] = []
             var archivedPreviews: [Int: ChatListMediaPreview] = [:]
@@ -193,7 +221,8 @@ final class ChatListStore {
                 switch items[id]?.entry {
                 case .chat(let item): if !leaving.contains(item.id) { chats.append(.chat(item)) }
                 case .archiveLink(let unread):
-                    let loadedArchive = try await archivedItems()
+                    let loadedArchive = try await archivedItems(cached: cached)
+                    archivedEntries = loadedArchive.entries
                     allArchived = loadedArchive.chats
                     archivedPreviews = loadedArchive.previews
                     top = Array(allArchived.prefix(4))
@@ -214,6 +243,8 @@ final class ChatListStore {
             // Core appends the archive link; it goes on top of the list.
             let newRows = Self.ordering((archiveRow.map { [$0] } ?? []) + chats, pinnedBy: pinnedOrder)
             guard edit == edits else { return }
+            committed = true
+            itemCache = items.merging(archivedEntries) { active, _ in active }
             let liveMessageIds = Set(
                 chats.compactMap { $0.chat?.lastMessageId } + allArchived.compactMap(\.lastMessageId))
             summaryCache = summaryCache.filter { liveMessageIds.contains($0.key) }
@@ -360,21 +391,43 @@ final class ChatListStore {
         }
     }
 
-    private func archivedItems() async throws -> (chats: [ChatListItem], previews: [Int: ChatListMediaPreview]) {
+    /// The items of `ids`, asking core only for those not in `cached`. Ids up to 9 are core's own rows (the archive
+    /// link), which change without an event, so they are always read.
+    private func items(
+        for ids: [Int], cached: [Int: ChatListSearch.SearchEntry]
+    ) async throws -> [Int: ChatListSearch.SearchEntry] {
+        var items = cached.filter { $0.key > 9 }
+        let missing = ids.filter { items[$0] == nil }
+        if !missing.isEmpty {
+            let read = try await client.request(
+                "get_chatlist_items_by_entries", [accountId, missing], as: [Int: ChatListSearch.SearchEntry].self)
+            items.merge(read) { $1 }
+        }
+        let listed = Set(ids)
+        return items.filter { id, item in
+            if case .error = item.entry { return false }  // not cached, so the next load asks again
+            return listed.contains(id)
+        }
+    }
+
+    private func archivedItems(
+        cached: [Int: ChatListSearch.SearchEntry]
+    ) async throws -> (
+        chats: [ChatListItem], previews: [Int: ChatListMediaPreview], entries: [Int: ChatListSearch.SearchEntry]
+    ) {
         let ids = try await client.getChatlistEntries(accountId: accountId, listFlags: 0x01)
-        guard !ids.isEmpty else { return ([], [:]) }
-        let entries = try await client.request(
-            "get_chatlist_items_by_entries", [accountId, ids], as: [Int: ChatListSearch.SearchEntry].self)
+        guard !ids.isEmpty else { return ([], [:], [:]) }
+        let entries = try await items(for: ids, cached: cached)
         let chats = ids.compactMap { entries[$0]?.item }
         let enriched = await enrichSummaries(for: chats, messageTypes: entries.compactMapValues(\.lastMessageType))
-        guard !enriched.texts.isEmpty else { return (chats, enriched.previews) }
+        guard !enriched.texts.isEmpty else { return (chats, enriched.previews, entries) }
         let updated = chats.map { chat in
             guard let text = enriched.texts[chat.id], text != chat.summaryText2,
                 let changed = Self.patched(chat, ["summaryText2": text])
             else { return chat }
             return changed
         }
-        return (updated, enriched.previews)
+        return (updated, enriched.previews, entries)
     }
 
     /// Takes a chat out of the list at once, so a full swipe doesn't snap the row back while core works.

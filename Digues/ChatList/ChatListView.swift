@@ -696,6 +696,7 @@ struct ArchivedChatsView: View {
         .navigationTitle("Archived Chats")
         .navigationBarTitleDisplayMode(.inline)
         .coreEvents(session.events) { [store] in store.handle($0) }
+        .onChange(of: model.ioStarts) { store.reload() }
         .onAppear { store.reload() }
     }
 }

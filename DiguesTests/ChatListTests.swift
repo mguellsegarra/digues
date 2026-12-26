@@ -412,6 +412,94 @@ struct ChatListTests {
         while store.rows.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(store.rows.map(\.id) == ["chat-2", "chat-3"])
     }
+
+    /// Chats 11 and 12 (a group), the archive link (6) and archived chat 21.
+    @Test func anEventReadsOnlyTheChatsItCanHaveChanged() async throws {
+        let core = ItemReadsCore()
+        let store = ChatListStore(client: core, accountId: 7)
+        func send(_ kind: String, chatId: String? = nil, account: Int = 7) async throws -> Set<Int> {
+            let fields = (chatId.map { ",\"chatId\":\($0),\"msgId\":0" } ?? "") + ",\"n\":1"
+            let json = "{\"contextId\":\(account),\"event\":{\"kind\":\"\(kind)\"\(fields)}}"
+            store.handle(try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8)))
+            await store.refresh().value
+            return await core.takeReads()
+        }
+        func unread(_ id: Int) -> Int? { store.item(id)?.freshMessageCounter }
+
+        await store.reload().value
+        #expect(await core.takeReads() == [6, 11, 12, 21])
+        await core.setUnread(3)
+        #expect(try await send("ChatlistItemChanged", chatId: "11") == [6, 11])
+        #expect(unread(11) == 3 && unread(12) == 0)
+        #expect(try await send("IncomingMsg", chatId: "21") == [6, 21])
+        #expect(store.archivedChats.first?.freshMessageCounter == 3)
+        #expect(try await send("ContactsChanged") == [6, 12])
+        #expect(try await send("ChatlistChanged") == [6])
+        await core.setActive([13, 11])
+        #expect(try await send("ChatlistChanged") == [6, 13])
+        await core.setActive([13, 11, 12])  // back after leaving the list: its old item is not reused
+        #expect(try await send("ChatlistChanged") == [6, 12])
+
+        let all: Set = [6, 11, 12, 13, 21]
+        #expect(try await send("ChatlistItemChanged", chatId: "null") == all)
+        #expect(try await send("MsgsChanged", chatId: "0") == all)
+        #expect(try await send("EventChannelOverflow", account: 0) == all)
+        await store.reload().value
+        #expect(await core.takeReads() == all)
+
+        // A failed load leaves its chats to be read by the next one.
+        await core.setUnread(5)
+        await core.setFailing(true)
+        _ = try await send("MsgsNoticed", chatId: "11")
+        #expect(store.error != nil && unread(11) == 3)
+        await core.setFailing(false)
+        #expect(try await send("ChatlistChanged") == [6, 11])
+        #expect(store.error == nil && unread(11) == 5)
+    }
+}
+
+/// Core double that records which chats' items are read. Chat 12 is a group, 21 is archived.
+private actor ItemReadsCore: CoreClient {
+    private var active = [11, 12]
+    private var unread = 0
+    private var failing = false
+    private var reads: Set<Int> = []
+
+    func setActive(_ ids: [Int]) { active = ids }
+    func setUnread(_ count: Int) { unread = count }
+    func setFailing(_ fails: Bool) { failing = fails }
+    func takeReads() -> Set<Int> {
+        defer { reads = [] }
+        return reads
+    }
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        let json: String
+        switch method {
+        case "get_chatlist_entries":
+            json = params[1] as? Int == 1 ? "[21]" : "\(active + [6])"
+        case "get_chatlist_items_by_entries" where !failing:
+            let ids = params[1] as? [Int] ?? []
+            reads.formUnion(ids)
+            json =
+                "{"
+                + ids.map { id in
+                    id == 6
+                        ? "\"6\":{\"kind\":\"ArchiveLink\",\"freshMessageCounter\":0}"
+                        : """
+                        "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492",\
+                        "chatType":"\(id == 12 ? "Group" : "Single")","summaryText1":"","summaryText2":"hi","summaryStatus":0,\
+                        "freshMessageCounter":\(unread),"lastUpdated":0,"isGroup":\(id == 12),"isDeviceTalk":false,\
+                        "isSelfTalk":false,"isArchived":\(id == 21),"isPinned":false,"isMuted":false,"isContactRequest":false}
+                        """
+                }.joined(separator: ",") + "}"
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
 }
 
 /// Core double for the list: deletes every chat but `failing`.

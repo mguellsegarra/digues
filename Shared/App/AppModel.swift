@@ -27,6 +27,9 @@ final class AppModel {
     private(set) var scenePhase: ScenePhase?
     /// Whether core's network was last started; the share extension leaves its sending to it (ShareHandoff).
     private(set) var isIORunning = false
+    /// Incremented when the network starts, once no extension is still writing to the profiles: its messages bring no
+    /// events here, so the chat lists read every chat again.
+    private(set) var ioStarts = 0
     /// Concurrent callers share the same core startup.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
@@ -744,6 +747,7 @@ final class AppModel {
                         return
                     }
                 #endif
+                if !wasRunning { ioStarts += 1 }
                 // Stopped here, inside the serialized start, so the restart never races a stop or an extension.
                 let ids = reconnecting
                 reconnecting = []
