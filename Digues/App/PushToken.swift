@@ -332,28 +332,6 @@ enum PushToken {
         return response?.statusCode == 204
     }
 
-    /// Use the previous installation's token even if notification permission has since been denied.
-    @MainActor static func unsubscribeLegacyHeartbeats(
-        defaults: UserDefaults = .standard, send: @Sendable (String) async -> Bool = unregister
-    ) async {
-        let key = "heartbeatsRegistered"
-        guard defaults.bool(forKey: key),
-            let source = defaults.string(forKey: "pushTokenSource")?.split(separator: "|").first,
-            let body = try? sealed(String(source), bridgeKey: bridgePublicKey, info: registerInfo),
-            await send(body)
-        else { return }
-        defaults.removeObject(forKey: key)
-    }
-
-    @concurrent private static func unregister(_ body: String) async -> Bool {
-        guard let url = URL(string: bridgeURL + "unregister") else { return false }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = Data(body.utf8)
-        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
-        return response?.statusCode == 204
-    }
-
     static func base64URL(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")

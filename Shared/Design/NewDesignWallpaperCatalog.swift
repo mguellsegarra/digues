@@ -121,26 +121,6 @@ enum NewDesignWallpaperCatalog {
         byId[canonicalId(id)] != nil
     }
 
-    nonisolated static func nearestFixedWallpaperId(to hex: UInt32) -> String {
-        let fixed = all.filter { !$0.isAdaptive }
-        var bestId = "warm-sand"
-        var bestDistance = Int.max
-        for preset in fixed {
-            for palette in [preset.lightColors, preset.darkColors] where !palette.isEmpty {
-                let distance = NewDesignThemeCatalog.colorDistanceSquared(hex, NewDesignThemeCatalog.averageRGB(palette))
-                if distance < bestDistance {
-                    bestDistance = distance
-                    bestId = preset.id
-                }
-            }
-        }
-        return bestId
-    }
-
-    nonisolated static func nearestFixedWallpaperId(toAverageOf colors: [UInt32]) -> String {
-        nearestFixedWallpaperId(to: NewDesignThemeCatalog.averageRGB(colors))
-    }
-
     static func preset(id: String) -> NewDesignWallpaperPreset? {
         byId[canonicalId(id)]
     }

@@ -12,7 +12,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Older versions scheduled a refresh and subscribed to silent pushes.
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: "dev.ondori.Digues.refresh")
         registerICloudBackupTask()
-        Task { await PushToken.unsubscribeLegacyHeartbeats() }
         return true
     }
 
