@@ -17,7 +17,8 @@ struct SystemTabsTests {
         let router = TabRouter(model: AppModel(), appearance: appearance)
         let chats = UINavigationController(rootViewController: router.host(Text("Chats")))
         let stack = TabNavigationController(
-            contacts: UINavigationController(), chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(),
+            emptyDetail: UIViewController())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = stack
@@ -33,7 +34,10 @@ struct SystemTabsTests {
             #expect(store === appearance)
             continuation.yield(theme)
         }
-        router.push(probe.appearanceTheme(chat: chat))
+        await KeyWindowTestLock.withLock {
+            router.push(probe.appearanceTheme(chat: chat))
+        }
+        window.layoutIfNeeded()
         let appBefore = appearance.appTheme(isDark: false)
         let first = await iterator.next()
         #expect(first == appearance.theme(isDark: false, chat: chat))
@@ -45,111 +49,117 @@ struct SystemTabsTests {
         #expect(appearance.appTheme(isDark: false) == appBefore)
     }
 
-    @Test func pushRequiresTheOriginToStillBeVisible() {
-        let model = AppModel()
-        let appearance = AppearanceStore()
-        let rootRouter = TabRouter(model: model, appearance: appearance)
-        let chats = UINavigationController(rootViewController: rootRouter.host(Text("Chats")))
-        let contacts = UINavigationController(rootViewController: UIViewController())
-        let stack = TabNavigationController(
-            contacts: contacts, chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
-        let shell = stack.topViewController
+    @Test func pushRequiresTheOriginToStillBeVisible() async {
+        await KeyWindowTestLock.withLock {
+            let model = AppModel()
+            let appearance = AppearanceStore()
+            let rootRouter = TabRouter(model: model, appearance: appearance)
+            let chats = UINavigationController(rootViewController: rootRouter.host(Text("Chats")))
+            let contacts = UINavigationController(rootViewController: UIViewController())
+            let stack = TabNavigationController(
+                contacts: contacts, chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
+            let shell = stack.topViewController
 
-        #expect(stack.tabs.selectedViewController === chats)
-        rootRouter.push(Text("Chat"))
-        #expect(stack.viewControllers.count == 2)
-        #expect(stack.topViewController !== shell)
-        rootRouter.push(Text("Duplicate"))
-        #expect(stack.viewControllers.count == 2)
+            #expect(stack.tabs.selectedViewController === chats)
+            rootRouter.push(Text("Chat"))
+            #expect(stack.viewControllers.count == 2)
+            #expect(stack.topViewController !== shell)
+            rootRouter.push(Text("Duplicate"))
+            #expect(stack.viewControllers.count == 2)
 
-        // An info preload may finish after its chat was popped.
-        let chatRouter = TabRouter(model: model, appearance: appearance)
-        stack.pushViewController(chatRouter.host(Text("Another chat")), animated: false)
-        stack.popToRootViewController(animated: false)
-        chatRouter.push(Text("Late profile"))
-        #expect(stack.topViewController === shell)
+            // An info preload may finish after its chat was popped.
+            let chatRouter = TabRouter(model: model, appearance: appearance)
+            stack.pushViewController(chatRouter.host(Text("Another chat")), animated: false)
+            stack.popToRootViewController(animated: false)
+            chatRouter.push(Text("Late profile"))
+            #expect(stack.topViewController === shell)
 
-        stack.tabs.selectedViewController = contacts
-        rootRouter.push(Text("Inactive tab"))
-        #expect(stack.topViewController === shell)
-    }
-
-    @Test func badgeAndIncomingLinkKeepTheOtherTabStack() throws {
-        let model = AppModel()
-        let appearance = AppearanceStore()
-        let chatRouter = TabRouter(model: model, appearance: appearance)
-        let settingsRouter = TabRouter(model: model, appearance: appearance)
-        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
-        let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
-        let stack = TabNavigationController(
-            contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
-        stack.tabs.selectedViewController = settings
-        settingsRouter.push(Text("Advanced"))
-        let advanced = try #require(stack.topViewController)
-
-        stack.showUnreadCount(12, background: .systemPink, text: .black)
-        #expect(chats.tabBarItem.badgeValue == "12")
-        #expect(chats.tabBarItem.badgeColor == .systemPink)
-        #expect(settings.tabBarItem.badgeValue == nil)
-        stack.showUnreadCount(0, otherProfiles: 3, background: .systemPink, text: .black)
-        #expect(chats.tabBarItem.badgeValue == nil)
-        #expect(settings.tabBarItem.badgeValue == "3")
-        #expect(settings.tabBarItem.badgeColor == .systemPink)
-        stack.showUnreadCount(0, background: .systemPink, text: .black)
-        #expect(settings.tabBarItem.badgeValue == nil)
-
-        chatRouter.openFromTabRoot(Text("Linked chat"))
-        #expect(stack.tabs.selectedViewController === chats)
-        #expect(stack.viewControllers.count == 2)
-        #expect(stack.topViewController !== advanced)
-        stack.popToRootViewController(animated: false)
-        stack.tabs.selectedViewController = settings
-        stack.tabBarController(stack.tabs, didSelect: settings)
-        #expect(stack.topViewController === advanced)
-    }
-
-    @Test func splitKeepsOpenScreensAcrossWidthChanges() throws {
-        let model = AppModel()
-        let appearance = AppearanceStore()
-        let chatRouter = TabRouter(model: model, appearance: appearance)
-        let settingsRouter = TabRouter(model: model, appearance: appearance)
-        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
-        let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
-        let stack = TabNavigationController(
-            contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = stack
-        window.isHidden = false
-        defer { window.isHidden = true }
-        func setRegular(_ regular: Bool) {
-            window.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
-            window.traitOverrides.verticalSizeClass = regular ? .regular : .compact
-            window.layoutIfNeeded()
+            stack.tabs.selectedViewController = contacts
+            rootRouter.push(Text("Inactive tab"))
+            #expect(stack.topViewController === shell)
         }
-        setRegular(false)
+    }
 
-        // A link leaves Settings with a page open, then the window widens.
-        stack.tabs.selectedViewController = settings
-        let advanced = UIViewController()
-        stack.pushViewController(advanced, animated: false)
-        chatRouter.openFromTabRoot(Text("Linked chat"))
-        let chat = try #require(stack.topViewController)
-        setRegular(true)
-        #expect(stack.isSplit)
-        #expect(stack.viewControllers.count == 1)
-        let pane = try #require(chat.navigationController)
-        #expect(pane !== stack)
+    @Test func badgeAndIncomingLinkKeepTheOtherTabStack() async throws {
+        try await KeyWindowTestLock.withLock {
+            let model = AppModel()
+            let appearance = AppearanceStore()
+            let chatRouter = TabRouter(model: model, appearance: appearance)
+            let settingsRouter = TabRouter(model: model, appearance: appearance)
+            let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+            let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
+            let stack = TabNavigationController(
+                contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
+            stack.tabs.selectedViewController = settings
+            settingsRouter.push(Text("Advanced"))
+            let advanced = try #require(stack.topViewController)
 
-        // Back on Settings, its page comes back in the pane, not over both columns.
-        stack.tabs.selectedViewController = settings
-        stack.tabBarController(stack.tabs, didSelect: settings)
-        #expect(stack.viewControllers.count == 1)
-        #expect(advanced.navigationController === pane)
+            stack.showUnreadCount(12, background: .systemPink, text: .black)
+            #expect(chats.tabBarItem.badgeValue == "12")
+            #expect(chats.tabBarItem.badgeColor == .systemPink)
+            #expect(settings.tabBarItem.badgeValue == nil)
+            stack.showUnreadCount(0, otherProfiles: 3, background: .systemPink, text: .black)
+            #expect(chats.tabBarItem.badgeValue == nil)
+            #expect(settings.tabBarItem.badgeValue == "3")
+            #expect(settings.tabBarItem.badgeColor == .systemPink)
+            stack.showUnreadCount(0, background: .systemPink, text: .black)
+            #expect(settings.tabBarItem.badgeValue == nil)
 
-        setRegular(false)
-        #expect(!stack.isSplit)
-        #expect(stack.topViewController === advanced)
+            chatRouter.openFromTabRoot(Text("Linked chat"))
+            #expect(stack.tabs.selectedViewController === chats)
+            #expect(stack.viewControllers.count == 2)
+            #expect(stack.topViewController !== advanced)
+            stack.popToRootViewController(animated: false)
+            stack.tabs.selectedViewController = settings
+            stack.tabBarController(stack.tabs, didSelect: settings)
+            #expect(stack.topViewController === advanced)
+        }
+    }
+
+    @Test func splitKeepsOpenScreensAcrossWidthChanges() async throws {
+        try await KeyWindowTestLock.withLock {
+            let model = AppModel()
+            let appearance = AppearanceStore()
+            let chatRouter = TabRouter(model: model, appearance: appearance)
+            let settingsRouter = TabRouter(model: model, appearance: appearance)
+            let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+            let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
+            let stack = TabNavigationController(
+                contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = stack
+            window.isHidden = false
+            defer { window.isHidden = true }
+            @MainActor func setRegular(_ regular: Bool) {
+                window.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
+                window.traitOverrides.verticalSizeClass = regular ? .regular : .compact
+                window.layoutIfNeeded()
+            }
+            setRegular(false)
+
+            // A link leaves Settings with a page open, then the window widens.
+            stack.tabs.selectedViewController = settings
+            let advanced = UIViewController()
+            stack.pushViewController(advanced, animated: false)
+            chatRouter.openFromTabRoot(Text("Linked chat"))
+            let chat = try #require(stack.topViewController)
+            setRegular(true)
+            #expect(stack.isSplit)
+            #expect(stack.viewControllers.count == 1)
+            let pane = try #require(chat.navigationController)
+            #expect(pane !== stack)
+
+            // Back on Settings, its page comes back in the pane, not over both columns.
+            stack.tabs.selectedViewController = settings
+            stack.tabBarController(stack.tabs, didSelect: settings)
+            #expect(stack.viewControllers.count == 1)
+            #expect(advanced.navigationController === pane)
+
+            setRegular(false)
+            #expect(!stack.isSplit)
+            #expect(stack.topViewController === advanced)
+        }
     }
 
     @Test func splittingAnUnfocusedScreenKeepsTheKeyboardDown() throws {
@@ -162,7 +172,7 @@ struct SystemTabsTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = stack
-        window.makeKeyAndVisible()
+        window.isHidden = false
         defer { window.isHidden = true }
         func setRegular(_ regular: Bool) {
             window.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
@@ -194,28 +204,35 @@ struct SystemTabsTests {
         let chatRouter = TabRouter(model: model, appearance: appearance)
         let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
         let stack = TabNavigationController(
-            contacts: UINavigationController(), chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(),
+            emptyDetail: UIViewController())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = stack
-        window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        window.layoutIfNeeded()
 
-        let chat = UIViewController()
-        let field = UITextView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
-        chat.view.addSubview(field)
-        stack.pushViewController(chat, animated: false)
-        window.layoutIfNeeded()
-        await Task.yield()
+        let coordinator: (any UIViewControllerTransitionCoordinator)? = await KeyWindowTestLock.withLock {
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer { previous?.makeKey() }
+            window.layoutIfNeeded()
 
-        #expect(field.becomeFirstResponder())
-        #expect(field.isFirstResponder)
+            let chat = UIViewController()
+            let field = UITextView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
+            chat.view.addSubview(field)
+            stack.pushViewController(chat, animated: false)
+            window.layoutIfNeeded()
+            await Task.yield()
 
-        _ = stack.popViewController(animated: true)
-        window.layoutIfNeeded()
-        #expect(!field.isFirstResponder)
-        if let coordinator = stack.transitionCoordinator {
+            #expect(field.becomeFirstResponder())
+            #expect(field.isFirstResponder)
+
+            _ = stack.popViewController(animated: true)
+            window.layoutIfNeeded()
+            #expect(!field.isFirstResponder)
+            return stack.transitionCoordinator
+        }
+        if let coordinator {
             await withCheckedContinuation { continuation in
                 coordinator.animate(alongsideTransition: nil) { _ in continuation.resume() }
             }
@@ -227,7 +244,7 @@ struct SystemTabsTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
-        window.makeKeyAndVisible()
+        window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
 
@@ -259,7 +276,7 @@ struct SystemTabsTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
-        window.makeKeyAndVisible()
+        window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
 
@@ -283,19 +300,21 @@ struct SystemTabsTests {
         #expect(collectionView.isEditing)
     }
 
-    @Test func hidesTabBarStaysHiddenAcrossOpenLinkedChat() throws {
-        let model = AppModel()
-        let appearance = AppearanceStore()
-        let chatRouter = TabRouter(model: model, appearance: appearance)
-        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
-        let stack = TabNavigationController(
-            contacts: UINavigationController(), chats: chats, settings: UINavigationController(),
-            emptyDetail: UIViewController(), hidesTabBar: true)
-        #expect(stack.tabs.isTabBarHidden)
-        stack.setRootModeHidden(false, animated: false)
-        #expect(stack.tabs.isTabBarHidden)
-        chatRouter.openFromTabRoot(Text("Linked chat"))
-        #expect(stack.tabs.isTabBarHidden)
+    @Test func hidesTabBarStaysHiddenAcrossOpenLinkedChat() async throws {
+        await KeyWindowTestLock.withLock {
+            let model = AppModel()
+            let appearance = AppearanceStore()
+            let chatRouter = TabRouter(model: model, appearance: appearance)
+            let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+            let stack = TabNavigationController(
+                contacts: UINavigationController(), chats: chats, settings: UINavigationController(),
+                emptyDetail: UIViewController(), hidesTabBar: true)
+            #expect(stack.tabs.isTabBarHidden)
+            stack.setRootModeHidden(false, animated: false)
+            #expect(stack.tabs.isTabBarHidden)
+            chatRouter.openFromTabRoot(Text("Linked chat"))
+            #expect(stack.tabs.isTabBarHidden)
+        }
     }
 
     @Test func modernFilterBarRetainsMenuDelegates() {

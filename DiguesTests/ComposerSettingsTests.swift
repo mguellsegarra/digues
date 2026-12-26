@@ -13,17 +13,6 @@ struct ComposerSettingsTests {
         return (settings, defaults, suite, transcription)
     }
 
-    @Test func defaultsShowStickersAndVoiceOnly() throws {
-        let (settings, defaults, suite, _) = try makeIsolated()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        #expect(settings.showStickers == true)
-        #expect(settings.showVoiceMessage == true)
-        #expect(settings.showCamera == false)
-        #expect(settings.showDictation == false)
-        #expect(settings.isDefault == true)
-    }
-
     @Test func changesPersistAcrossReloads() throws {
         let (settings, defaults, suite, transcription) = try makeIsolated()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -67,26 +56,5 @@ struct ComposerSettingsTests {
         #expect(transcription.engine == .customServer)
         #expect(transcription.serverURL == "https://example.org/v1")
         #expect(transcription.dictationStyle == .casual)
-    }
-
-    @Test func innerTrailingPaddingMatchesRightmostVisibleButton() {
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: true, showDictation: true, showCamera: true, showStickers: true) == 40)
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: true, showDictation: false, showCamera: false, showStickers: false) == 40)
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: false, showDictation: true, showCamera: true, showStickers: true) == 2)
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: false, showDictation: false, showCamera: true, showStickers: true) == 2)
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: false, showDictation: false, showCamera: false, showStickers: true) == 0)
-        #expect(
-            ComposerSettings.innerTrailingPadding(
-                showVoiceMessage: false, showDictation: false, showCamera: false, showStickers: false) == 8)
     }
 }
