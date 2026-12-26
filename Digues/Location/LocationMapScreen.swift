@@ -57,7 +57,7 @@ struct LocationMapScreen: View {
 
     private var map: some View {
         Map(position: $camera) {
-            UserAnnotation()
+            if LocationSharing.isEnabled { UserAnnotation() }
             if let place {
                 Marker("", coordinate: place.coordinate).tint(.red)
             }
@@ -76,7 +76,7 @@ struct LocationMapScreen: View {
             }
         }
         .mapControls {
-            MapUserLocationButton()
+            if LocationSharing.isEnabled { MapUserLocationButton() }
             MapCompass()
         }
     }

@@ -6,6 +6,9 @@ import Foundation
 /// One for the app: core keeps a single position for every profile (`set_location` takes no account).
 @MainActor @Observable
 final class LocationSharing {
+    // Temporarily disabled while requesting the NSE filtering entitlement.
+    static let isEnabled = false
+
     static let shared: LocationSharing = {
         if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
             return LocationSharing(defaults: nil)
@@ -60,6 +63,7 @@ final class LocationSharing {
     }
 
     func start(accountId: Int, chatId: Int, for duration: TimeInterval) async throws {
+        guard Self.isEnabled else { throw URLError(.unsupportedURL) }
         guard let client else { throw URLError(.notConnectedToInternet) }
         try await client.sendLocationsToChat(accountId: accountId, chatId: chatId, seconds: Int(duration))
         sessions[ChatKey(accountId: accountId, chatId: chatId)] = .now.addingTimeInterval(duration)

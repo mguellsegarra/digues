@@ -517,7 +517,8 @@ private struct ChatScreenContent: View {
                     let initialCaption = attachmentCaption
                     AttachmentSheet(
                         library: attachmentLibrary, caption: initialCaption,
-                        locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
+                        locationChat: LocationSharing.isEnabled
+                            ? LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId) : nil,
                         onSendLocation: { coordinate in
                             let sent = await store.sendLocation(
                                 latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)

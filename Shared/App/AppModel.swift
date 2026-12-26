@@ -157,8 +157,10 @@ final class AppModel {
                     }
                 #endif
             }
-            LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
-            await LocationSharing.shared.attach(session.client)
+            if LocationSharing.isEnabled {
+                LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
+                await LocationSharing.shared.attach(session.client)
+            }
             events.start()
             if let accountId {
                 // Before the first screen: Settings lists the profiles in its first frame.
@@ -712,7 +714,7 @@ final class AppModel {
     func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
-            let sharing = !LocationSharing.shared.sessions.isEmpty
+            let sharing = LocationSharing.isEnabled && !LocationSharing.shared.sessions.isEmpty
             guard case .ready = phase,
                 let runsIO = Self.runsIO(
                     in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing, paused: SyncPause.shared.isOn)
