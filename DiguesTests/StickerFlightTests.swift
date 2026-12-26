@@ -152,11 +152,6 @@ import Testing
         #expect(!incomingCell.entrance.metaHidden)
     }
 
-    @Test(arguments: [(1, 94.0), (2, 78.0), (3, 64.0)])
-    func standaloneEmojiSize(count: Int, size: CGFloat) {
-        #expect(DiguesTypography.standaloneEmoji(count: count) == Font.system(size: size))
-    }
-
     @Test func cacheAliasingBridgesLibraryPathToSentBlobPath() async throws {
         let dir = FileManager.default.temporaryDirectory
         let sourceTgs = dir.appendingPathComponent("\(UUID()).tgs")

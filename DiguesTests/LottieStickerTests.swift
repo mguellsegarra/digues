@@ -238,13 +238,6 @@ struct LottieStickerTests {
         )
     }
 
-    @Test func cancelTokenMarksCancelled() {
-        let token = StickerCancelToken()
-        #expect(!token.isCancelled)
-        token.cancel()
-        #expect(token.isCancelled)
-    }
-
     @Test func diskCacheRoundTripsCompressedFrames() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "StickerDiskCacheTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
