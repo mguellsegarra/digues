@@ -67,6 +67,7 @@ final class PeerInfoStore {
     @ObservationIgnored private var stale: Set<Int>? = []
     @ObservationIgnored private let events: EventDispatcher?
     @ObservationIgnored private var eventToken: UUID?
+    @ObservationIgnored private var networkToken: (any NSObjectProtocol)?
 
     /// With `events` the store hears changes while no screen shows it (before the push, or between two visits), so
     /// the next reload doesn't trust a message that changed meanwhile.
@@ -76,10 +77,18 @@ final class PeerInfoStore {
         self.chatId = chatId
         self.events = events
         eventToken = events?.register { [weak self] in self?.markStale($0) }
+        guard let events else { return }
+        networkToken = NotificationCenter.default.addObserver(
+            forName: AppModel.networkStarted, object: events, queue: nil
+        ) { [weak self] _ in
+            // Posted by `AppModel`, on the main actor.
+            MainActor.assumeIsolated { self?.stale = nil }
+        }
     }
 
     isolated deinit {
         if let eventToken { events?.unregister(eventToken) }
+        if let networkToken { NotificationCenter.default.removeObserver(networkToken) }
     }
 
     var panes: [PeerInfoPane] {
@@ -102,6 +111,9 @@ final class PeerInfoStore {
         case .unknown("ContactsChanged"):
             // Account-wide (no chat id): a member's name or avatar may have changed.
             reload()
+        case .chatlistItemChanged:
+            // Without a chat id every chat may have changed.
+            if event.chatId == nil { reload() }
         case .unknown("ChatEphemeralTimerModified"):
             // The package doesn't decode this event's chat id, and timer changes are rare.
             reload()
@@ -115,6 +127,9 @@ final class PeerInfoStore {
         switch event.kind {
         case .overflow:
             stale = nil
+        case .unknown("ContactsChanged"), .chatlistItemChanged:
+            // The kept messages carry their sender's name, and neither event says whose changed.
+            if event.contextId == accountId, event.chatId == nil { stale = nil }
         case .msgsChanged, .incomingMsg:
             guard event.contextId == accountId, event.chatId == chatId || event.chatId == 0 else { return }
             if event.chatId == chatId, let id = event.msgId, id > 0 { stale?.insert(id) } else { stale = nil }

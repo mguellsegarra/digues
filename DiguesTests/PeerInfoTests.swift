@@ -118,6 +118,34 @@ struct PeerInfoTests {
         #expect(await core.reads == [[6, 7], [7]])
     }
 
+    @MainActor @Test func aMessageEditedFromTheExtensionIsReadAgainOnceTheNetworkRestarts() async throws {
+        let core = ProfileFilesCore()
+        await core.setFiles([6, 7])
+        let events = EventDispatcher(client: core)
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10, events: events)
+        await store.loadNow(isGroup: false)
+        core.messages.setText(7, "edited", summary: "")
+        NotificationCenter.default.post(name: AppModel.networkStarted, object: events)
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == [[6, 7], [6, 7]])
+        #expect(store.media[.files]?.map(\.text) == ["edited", "m6"])
+    }
+
+    @MainActor
+    @Test(arguments: [
+        (#""kind":"ContactsChanged","contactId":5"#, 1, true), (#""kind":"ContactsChanged","contactId":5"#, 2, false),
+        (#""kind":"ChatlistItemChanged","chatId":null"#, 1, true), (#""kind":"ChatlistItemChanged","chatId":10"#, 1, false),
+    ])
+    func aChangeThatCanRenameASenderReadsTheKeptMessagesAgain(event: String, account: Int, readsAgain: Bool) async throws {
+        let core = ProfileFilesCore()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: false)
+        let json = #"{"contextId":\#(account),"event":{\#(event)}}"#
+        store.handle(try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8)))
+        await store.loadNow(isGroup: false)
+        #expect(await core.reads == (readsAgain ? [[7], [7]] : [[7]]))
+    }
+
     @MainActor @Test func aContactsProfileListsTheSharedGroupsAndTheDisappearingTimer() async {
         let store = PeerInfoStore(client: FakeChatCore(), accountId: 1, chatId: 10)
         await store.loadNow(isGroup: false, peerId: 5)

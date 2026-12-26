@@ -288,7 +288,7 @@ struct PeerInfoScreen: View {
         } message: {
             Text(encryptionError ?? "")
         }
-        .coreEvents(session.events) { [store] in store.handle($0) }
+        .modifier(LiveUpdates(events: session.events, store: store))
         .onAppear { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
         .onChange(of: isGroup) { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
         .onChange(of: hasDescription) { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
@@ -298,6 +298,21 @@ struct PeerInfoScreen: View {
         .onDisappear {
             openChatTask?.cancel()
             keyComparisonTask?.cancel()
+        }
+    }
+
+    /// Its own modifier, to keep `body` from growing.
+    private struct LiveUpdates: ViewModifier {
+        let events: EventDispatcher
+        let store: PeerInfoStore
+
+        func body(content: Content) -> some View {
+            content
+                .coreEvents(events) { [store] in store.handle($0) }
+                // The store dropped its kept messages on the same notification; this shows them read again.
+                .onReceive(NotificationCenter.default.publisher(for: AppModel.networkStarted, object: events)) { _ in
+                    store.reload()
+                }
         }
     }
 
