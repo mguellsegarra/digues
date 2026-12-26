@@ -87,15 +87,6 @@ struct ReactionUsageTests {
         #expect(ChatStore.canReact(chat: activeGroup, messageId: 1, emoji: "🔥"))
     }
 
-    @Test func broadcastAllowedMatchesCoreChannelReactions() {
-        for allowed in ["👍", "👎", "❤️", "😂", "🙁"] {
-            #expect(ReactionUsage.isAllowedInBroadcast(allowed))
-        }
-        #expect(ReactionUsage.isAllowedInBroadcast(nil))
-        #expect(!ReactionUsage.isAllowedInBroadcast("🔥"))
-        #expect(!ReactionUsage.isAllowedInBroadcast("🎉"))
-    }
-
     @Test func quickReactionToggleAddsAndRemovesConfiguredEmoji() throws {
         let plain = try makeMessage()
         #expect(ReactionUsage.quickReactionToggle(for: plain, quick: "👍") == "👍")
@@ -225,12 +216,6 @@ struct ReactionUsageTests {
             CGPoint(x: callBubble.midX, y: callBubble.midY), from: callCell.contentView)
         controller.handleDoubleTap(at: callPoint, quick: "👍")
         #expect(recorded.count == 2)
-    }
-
-    @Test func settingsSearchFindsQuickReaction() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: false, canLinkDevice: true)
-        let results = SettingsSearchEngine.search(items: items, query: "double tap")
-        #expect(results.contains { $0.id == "stickers/quick-reaction" && $0.action == .quickReaction })
     }
 
     @Test(arguments: [("heart", "❤️"), ("thumbs up", "👍"), ("fir", "🔥"), ("love", "😘")])

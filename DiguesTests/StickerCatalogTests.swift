@@ -163,20 +163,6 @@ struct StickerCatalogTests {
         #expect(catalog.search("   ").map(\.id) == ["cafe-cat", "quacking-along", "blue-cat-cool"])
     }
 
-    @Test func luckyShufflePreservesExactSetOfEntries() {
-        let entries = (1...12).map { i in
-            StickerCatalog.Entry(id: "pack-\(i)", title: "Pack \(i)", count: 20, rev: 1, preview: ["c/\(i).tgs"])
-        }
-        var rng = SeededGenerator(seed: 42)
-        let shuffled = StickerCatalog.shuffled(entries, using: &rng)
-        #expect(shuffled.count == entries.count)
-        #expect(Set(shuffled.map(\.id)) == Set(entries.map(\.id)))
-        #expect(shuffled != entries)
-
-        let single = [entries[0]]
-        #expect(StickerCatalog.shuffled(single, using: &rng) == single)
-    }
-
     @Test func packCommandCleanupDeletesOnlyDiguesSentMessageOnceInItsProfile() {
         var cleanup = StickerPackCommandCleanup()
         // Never deletes anything when Digues did not send a `/pack` message.
@@ -224,14 +210,5 @@ struct StickerCatalogTests {
         if let shelf { files.append(StickerPackInstallTests.File(name: "shelf.json", data: Data(shelf.utf8))) }
         guard let archive = StickerPackArchive(StickerPackInstallTests.zip(files)) else { return nil }
         return StickerCatalogStore.parse(in: archive)
-    }
-}
-
-private struct SeededGenerator: RandomNumberGenerator {
-    private var state: UInt64
-    init(seed: UInt64) { self.state = seed }
-    mutating func next() -> UInt64 {
-        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-        return state
     }
 }

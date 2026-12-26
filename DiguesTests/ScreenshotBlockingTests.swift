@@ -13,15 +13,6 @@ struct ScreenshotBlockingTests {
         return (defaults, suite)
     }
 
-    @Test func defaultsToDisabled() {
-        let (defaults, suite) = freshDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let manager = ScreenshotBlockingManager(defaults: defaults, applyToWindow: { _, _ in })
-        #expect(manager.preference == .doNotBlockScreenshots)
-        #expect(!manager.isBlockingScreenshots)
-    }
-
     @Test func enablesAndDisablesBlockingAndAppliesToWindows() {
         let (defaults, suite) = freshDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

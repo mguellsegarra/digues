@@ -141,6 +141,25 @@ enum PushToken {
         await syncDirectRelayTokens(client: client, token: token, authorized: authorized)
     }
 
+    /// Best-effort DELETE of the device token for every configured profile on `chat.digues.me`.
+    @MainActor static func unregisterAllDirectRelayTokens(
+        client: any CoreClient,
+        defaults: UserDefaults = .standard,
+        offline: Bool = SyncPause.shared.isOn,
+        cache: DirectTokenCache? = nil,
+        timeout: TimeInterval = 5,
+        send: @Sendable (String, String, String, String?, TimeInterval) async -> Bool = deleteOnPushRelay
+    ) async {
+        guard !offline, let ids = try? await client.getAllAccountIds() else { return }
+        for accountId in ids {
+            guard !Task.isCancelled else { return }
+            guard (try? await client.isConfigured(accountId: accountId)) == true else { continue }
+            await unregisterDirectRelayTokens(
+                client: client, accountId: accountId, defaults: defaults, offline: offline,
+                cache: cache, timeout: timeout, send: send)
+        }
+    }
+
     /// Best-effort DELETE of the device token for every `chat.digues.me` transport of `accountId` (or one `address`).
     @MainActor static func unregisterDirectRelayTokens(
         client: any CoreClient,

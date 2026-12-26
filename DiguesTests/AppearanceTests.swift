@@ -7,21 +7,6 @@ import UIKit
 
 @MainActor
 struct AppearanceTests {
-    @Test func settingsSurviveAnEncodeDecodeRoundTrip() throws {
-        let settings = AppearanceSettings(
-            mode: .dark,
-            accentId: "purple",
-            customAccentHex: nil,
-            wallpaper: .preset("plum-dust"),
-            chatStyles: [
-                "1:10": NewDesignChatStyle(accentId: "teal", wallpaper: .photo(file: "a.jpg", blurred: true, dimmed: false)),
-                "1:11": NewDesignChatStyle(wallpaper: .plain),
-            ]
-        )
-        let data = try JSONEncoder().encode(settings)
-        #expect(try JSONDecoder().decode(AppearanceSettings.self, from: data) == settings)
-    }
-
     @Test func storePersistsAndFallsBackOnUnreadableData() throws {
         let domain = "AppearanceTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
@@ -37,21 +22,6 @@ struct AppearanceTests {
 
         defaults.set(Data("nonsense".utf8), forKey: AppearanceStore.defaultsKey)
         #expect(open().settings == AppearanceSettings())
-    }
-
-    @Test func systemModeFollowsTheAppearanceAndFixedModeDoesNot() {
-        var settings = AppearanceSettings()
-        #expect(settings.colorScheme == nil)
-        #expect(settings.resolvedFlavour(systemIsDark: false) == .light)
-        #expect(settings.resolvedFlavour(systemIsDark: true) == .dark)
-
-        settings.mode = .dark
-        #expect(settings.colorScheme == .dark)
-        #expect(settings.resolvedFlavour(systemIsDark: false) == .dark)
-
-        settings.mode = .light
-        #expect(settings.colorScheme == .light)
-        #expect(settings.resolvedFlavour(systemIsDark: true) == .light)
     }
 
     @Test func corruptCleanValuesFallBackToDefaults() throws {

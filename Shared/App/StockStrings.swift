@@ -33,8 +33,8 @@ nonisolated enum StockStrings {
         }
     }
 
-    static func apply(to client: any CoreClient) async {
-        guard let language = Bundle.main.preferredLocalizations.first else { return }
+    static func apply(to client: any CoreClient, language: String? = nil) async {
+        guard let language = language ?? Bundle.main.preferredLocalizations.first else { return }
         await apply(translations(texts(language), english: texts("en")), to: client)
     }
 

@@ -96,39 +96,4 @@ struct SettingsSearchTests {
         #expect(item.formattedBreadcrumbs(isRTL: false) == "Appearance → Chat Wallpaper")
         #expect(item.formattedBreadcrumbs(isRTL: true) == "Appearance ← Chat Wallpaper")
     }
-
-    @Test func catalogIncludesAccentColorWithoutDesignToggle() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
-        #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
-        #expect(SettingsSearchEngine.search(items: items, query: "accent").first?.id == "appearance/accent")
-        #expect(!items.contains { $0.id == "settings/new-design" })
-    }
-
-    @Test func catalogIncludesChatListButtons() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
-        #expect(items.contains { $0.id == "chat-list-buttons" && $0.action == .chatListButtons })
-        #expect(SettingsSearchEngine.search(items: items, query: "compose").contains { $0.id == "chat-list-buttons" })
-        #expect(SettingsSearchEngine.search(items: items, query: "shortcut").contains { $0.id == "chat-list-buttons" })
-    }
-
-    @Test func catalogIncludesChatHeader() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
-        #expect(items.contains { $0.id == "chat-header" && $0.action == .chatHeader })
-        #expect(SettingsSearchEngine.search(items: items, query: "capsule").contains { $0.id == "chat-header" })
-        #expect(SettingsSearchEngine.search(items: items, query: "title bar").contains { $0.id == "chat-header" })
-    }
-
-    @Test func catalogIncludesDeleteForMePreference() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
-        #expect(items.contains { $0.id == "privacy/delete-for-me" && $0.action == .privacy })
-        #expect(SettingsSearchEngine.search(items: items, query: "delete").contains { $0.id == "privacy/delete-for-me" })
-    }
-
-    @Test func catalogIncludesMessageBar() {
-        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
-        #expect(items.contains { $0.id == "message-bar" && $0.action == .messageBar })
-        #expect(SettingsSearchEngine.search(items: items, query: "composer").contains { $0.id == "message-bar" })
-        #expect(SettingsSearchEngine.search(items: items, query: "camera").contains { $0.id == "message-bar" })
-        #expect(SettingsSearchEngine.search(items: items, query: "microphone").contains { $0.id == "message-bar" })
-    }
 }

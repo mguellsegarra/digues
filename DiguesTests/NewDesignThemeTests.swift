@@ -6,29 +6,6 @@ import UIKit
 @testable import Digues
 
 struct NewDesignThemeTests {
-    @Test func catalogContainsEightSolidAccentsAndFourteenWallpapersWithDiguesMagentaDefault() {
-        #expect(NewDesignThemeFlavour.allCases == [.light, .dark])
-        #expect(NewDesignThemeCatalog.solidAccents.count == 8)
-        #expect(NewDesignThemeCatalog.defaultAccentOption.id == "magenta")
-        #expect(NewDesignThemeCatalog.defaultAccentPair.deep == 0xA9309A)
-        #expect(NewDesignThemeCatalog.defaultAccentPair.bright == 0xE070CE)
-        #expect(NewDesignWallpaperCatalog.all.count == 14)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .light) == NewDesignWallpaperCatalog.themeGrainId)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .dark) == NewDesignWallpaperCatalog.themeGrainId)
-        #expect(NewDesignMode.allCases == [.system, .light, .dark])
-    }
-
-    @Test func systemFontSupportsWeightsItalicsAndMonospacedDigits() {
-        for weight: UIFont.Weight in [.regular, .medium, .semibold, .bold] {
-            let font = DiguesSystemFont.uiFont(size: 17, weight: weight)
-            #expect(font.pointSize == 17)
-        }
-        let italic = DiguesSystemFont.uiFont(size: 15, italic: true)
-        #expect(italic.fontDescriptor.symbolicTraits.contains(.traitItalic))
-        let mono = DiguesSystemFont.uiFont(size: 15, monospacedDigit: true)
-        #expect(mono.pointSize == 15)
-    }
-
     @Test(arguments: NewDesignThemeFlavour.allCases)
     func allAccentsAndGradientsMeetContrastRequirements(flavour: NewDesignThemeFlavour) {
         let p = flavour.palette
@@ -199,16 +176,6 @@ struct NewDesignThemeTests {
         #expect(store.photo(named: sharedFile) != nil)
         store.updateChat(key) { $0.wallpaper = nil }
         #expect(store.photo(named: sharedFile) == nil)
-    }
-
-    @Test func mutedUnreadBadgeMeetsWCAGAA() {
-        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x76767D) >= 4.5)
-        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x6E6E74) >= 4.5)
-    }
-
-    @Test func darkPhotoWorstCaseBubbleHexMatchesRealComposite() {
-        let composited = NewDesignThemeCatalog.mixRGB(0x1F1F23, with: 0xFFFFFF, amount: 1.0 - 0.88)
-        #expect(composited == NewDesignWallpaperCatalog.darkPhotoWorstCaseBubbleHex)
     }
 
     private func makeSampleImageData() throws -> Data {

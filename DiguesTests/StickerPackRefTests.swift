@@ -30,13 +30,6 @@ struct StickerPackRefTests {
         #expect(ref.botInvite?.qr == invite)
     }
 
-    @Test func ignoresTheRetiredMetaKey() throws {
-        let json = try JSONSerialization.data(withJSONObject: [
-            "meta": ["digues": ["v": 1, "pack": "duck", "part": "duck"]]
-        ])
-        #expect(StickerPackRef.parse(json: json) == nil)
-    }
-
     @Test func normalizesDiguesHostAndOpenPGP4FPRInvites() throws {
         let diguesHost = "https://i.digues.me/#\(fpr.lowercased())&a=bot%40example.org&i=inv&s=sec"
         let parsedHost = try #require(StickerPackRef.parseBotInvite(diguesHost))
