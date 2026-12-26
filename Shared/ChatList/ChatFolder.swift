@@ -323,4 +323,16 @@ struct ChatFolderSnapshot: Codable, Equatable, Sendable {
         tabOrder: [.allChats],
         showFolderTags: false
     )
+
+    /// Returns a copy without device-local chat IDs, leaving only cross-device sync keys for iCloud transfer.
+    nonisolated func strippingLocalChatIds() -> ChatFolderSnapshot {
+        var copy = self
+        copy.folders = folders.map { folder in
+            var stripped = folder
+            stripped.includedChatIds = []
+            stripped.excludedChatIds = []
+            return stripped
+        }
+        return copy
+    }
 }

@@ -30,7 +30,7 @@ final class ContextGesture: UIGestureRecognizer {
             self.owner = owner
         }
 
-        @objc func tick() {
+        @MainActor @objc func tick() {
             guard let owner else { return }
             owner.tickDisplayLink()
         }

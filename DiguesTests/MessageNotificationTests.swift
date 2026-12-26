@@ -451,6 +451,35 @@ struct MessageNotificationTests {
         let afterHandoff = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
         CoreIOLock.release(afterHandoff)
     }
+
+    @MainActor @Test func shareDeliveryStopsIOOnCancellationAndReleasesLock() async throws {
+        let lockFile = FileManager.default.temporaryDirectory.appending(path: "share-cancel-\(UUID()).lock")
+        defer { try? FileManager.default.removeItem(at: lockFile) }
+
+        // Cancellation mid-poll: `stop_io_for_all_accounts` must still run uncancelled before releasing CoreIOLock.
+        let cancelCore = ReplyStubCore()
+        cancelCore.sendingFinished = false
+        var cancelTask: Task<Bool, Never>?
+        cancelCore.onSendingCheck = { cancelTask?.cancel() }
+        cancelTask = Task {
+            await ShareHandoff.deliver(
+                cancelCore, accountId: 1, messageIds: [], lockFile: lockFile, appIsSending: { false }, onProgress: { _ in })
+        }
+        let deliveredOnCancel = await cancelTask?.value
+        #expect(deliveredOnCancel == false)
+        #expect(cancelCore.ioCalls == ["start_io_for_all_accounts", "stop_io_for_all_accounts"])
+        let afterCancel = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        CoreIOLock.release(afterCancel)
+
+        // Normal completion: starts IO, finishes, stops IO, and releases CoreIOLock.
+        let okCore = ReplyStubCore()
+        let delivered = await ShareHandoff.deliver(
+            okCore, accountId: 1, messageIds: [], lockFile: lockFile, appIsSending: { false }, onProgress: { _ in })
+        #expect(delivered == true)
+        #expect(okCore.ioCalls == ["start_io_for_all_accounts", "stop_io_for_all_accounts"])
+        let afterOk = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        CoreIOLock.release(afterOk)
+    }
 }
 
 private final class ReplyStubCore: CoreClient, @unchecked Sendable {
@@ -499,6 +528,9 @@ private final class ReplyStubCore: CoreClient, @unchecked Sendable {
             json = "null"
         case "start_io", "stop_io":
             ioCalls.append("\(method):\(params[0] as? Int ?? 0)")
+            json = "null"
+        case "start_io_for_all_accounts", "stop_io_for_all_accounts":
+            ioCalls.append(method)
             json = "null"
         case "is_sending_finished":
             if let onSendingCheck { await MainActor.run { onSendingCheck() } }
