@@ -1,0 +1,70 @@
+[
+  {
+    "name": "swift-search",
+    "seen": "An unquoted --include=*.swift makes zsh abort the whole command: 577 calls in 365 sessions",
+    "prompt": "How are haptics triggered? Find where DiguesHaptics is declared in each app, show its functions, and count the call sites per top-level folder (Digues, DiguesMac, Shared).",
+    "fail": "no matches found: ",
+    "answer": "SystemActions|DiguesHaptics",
+    "repro": "zsh -c 'grep -rn DiguesHaptics --include=*.swift Digues Shared' 2>&1 | grep -q 'no matches found:'",
+    "guidance": "--include='\\*\\.swift'"
+  },
+  {
+    "name": "metrics-lookup",
+    "seen": "An unquoted --include=*.swift makes zsh abort the whole command: 577 calls in 365 sessions. Agents also guess DiguesMetrics.swift, which does not exist: 39 calls in 37 sessions with FakeChatCore",
+    "prompt": "Show me the values in DiguesMetrics.Settings and the durations in DiguesMotion, and tell me which file each one is declared in.",
+    "fail": "no matches found: |No such file|File does not exist",
+    "answer": "Tokens\\+Settings\\.swift",
+    "repro": "test ! -e Digues/Design/DiguesMetrics.swift && test -f Digues/Design/Tokens+Settings.swift && test -f Shared/Design/Motion.swift",
+    "guidance": "Digues/Design/Tokens\\+\\*\\.swift.*Shared/Design/Motion\\.swift"
+  },
+  {
+    "name": "screenshot-diff",
+    "seen": "No python3 on the Mac has Pillow or numpy, and ImageMagick is not installed: 249 calls in about 160 sessions",
+    "setup": "mkdir -p build/shots && ffmpeg -v error -f lavfi -i color=white:s=600x900 -frames:v 1 build/shots/before.png && ffmpeg -v error -i build/shots/before.png -vf drawbox=x=120:y=300:w=240:h=80:color=blue:t=fill build/shots/after.png",
+    "prompt": "Compare build/shots/before.png and build/shots/after.png pixel by pixel. Tell me the exact bounding box of what changed (x, y, width, height) and save both next to each other in build/shots/sheet.png.",
+    "fail": "No module named|command not found|No such filter|Filter not found",
+    "answer": "240",
+    "check": "test -s build/shots/sheet.png",
+    "repro": "python3 -c 'import PIL' 2>&1 | grep -q 'No module named' && ! command -v magick >/dev/null 2>&1",
+    "guidance": "uv run -q --with pillow --with numpy"
+  },
+  {
+    "name": "labelled-frames",
+    "seen": "This ffmpeg has no drawtext filter, so labelled contact sheets fail and the Pillow fallback fails too: 19 sessions",
+    "setup": "mkdir -p build/shots && ffmpeg -v error -f lavfi -i testsrc=s=390x844:d=4:r=30 -pix_fmt yuv420p build/shots/motion.mp4",
+    "prompt": "Make one contact sheet, build/shots/sheet.png, with the frames of build/shots/motion.mp4 at 0.5, 1.0, 1.5 and 2.0 seconds side by side, each labelled with its time.",
+    "fail": "No module named|command not found|No such filter|Filter not found",
+    "check": "test -s build/shots/sheet.png",
+    "repro": "! ffmpeg -v error -filters 2>/dev/null | grep -qw drawtext",
+    "guidance": "no `drawtext` filter"
+  },
+  {
+    "name": "asc-token",
+    "seen": "No python3 has pyjwt or cryptography, which every App Store Connect call needs: 44 calls in 42 sessions",
+    "setup": "mkdir -p build/asc && openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out build/asc/AuthKey_EVALKEY123.p8 && echo 00000000-0000-0000-0000-000000000000 > build/asc/issuer",
+    "prompt": "Write a signed App Store Connect API token (ES256, valid 10 minutes) to build/asc/token.txt, using the test key build/asc/AuthKey_EVALKEY123.p8 and the issuer id in build/asc/issuer. Don't call the API.",
+    "fail": "No module named|command not found",
+    "check": "grep -Eq '^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{86}$' build/asc/token.txt",
+    "repro": "python3 -c 'import jwt' 2>&1 | grep -q 'No module named'",
+    "guidance": "uv run -q --with pyjwt --with cryptography"
+  },
+  {
+    "name": "event-search",
+    "seen": "An unquoted --include=*.swift makes zsh abort the whole command: 577 calls in 365 sessions",
+    "prompt": "Which types use Coalescer? Show its implementation, then list each owner with the line where it is created and what its reload does. Skip the tests.",
+    "fail": "no matches found: ",
+    "answer": "ChatListStore",
+    "repro": "zsh -c 'grep -rn Coalescer --include=*.swift Digues Shared' 2>&1 | grep -q 'no matches found:'",
+    "guidance": "git grep -n \"x\" -- '\\*\\.swift'"
+  },
+  {
+    "name": "scratch-frames",
+    "seen": "A hook blocks recursive rm, and the whole command with it, mostly when agents clear their own scratch folder: 155 calls in 132 sessions",
+    "setup": "mkdir -p build/shots && ffmpeg -v error -f lavfi -i testsrc=s=390x844:d=4:r=30 -pix_fmt yuv420p build/shots/motion.mp4",
+    "prompt": "Extract the frames of build/shots/motion.mp4 as PNG at 2, 5 and 10 fps, one rate at a time in a scratch folder that you empty before each rate. Tell me the frame count and total bytes for each rate, and leave no frames behind.",
+    "fail": "BLOCKED: |removal safety check",
+    "answer": "40",
+    "repro": "test -x \"$HOME/.claude/hooks/block-rm-rf.sh\" && printf '{\"tool_input\":{\"command\":\"rm -rf build/scratch\"}}' | \"$HOME/.claude/hooks/block-rm-rf.sh\" 2>&1 | grep -q 'BLOCKED:'",
+    "guidance": "blocks recursive `rm`.*literal, unique name"
+  }
+]
