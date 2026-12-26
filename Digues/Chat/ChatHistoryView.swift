@@ -1669,6 +1669,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func showNewestRows() {
+        DiguesHaptics.tap()
         releaseUnreadOpening()
         if hasNewer { returningToNewest = true } else { scrollToNewest(animated: true) }
         onShowNewest()

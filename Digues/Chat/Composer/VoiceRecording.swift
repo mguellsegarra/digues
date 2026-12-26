@@ -218,8 +218,10 @@ final class VoiceRecording {
     }
 
     func send(using callback: (URL) async -> Bool) async -> Bool {
+        let wasPreview = phase == .preview
         if phase == .locked { finish() }
         guard phase == .preview, let trim else { return false }
+        if wasPreview { DiguesHaptics.impact(.light) }
         trim.stopPlayback()
         phase = .sending
         let success: Bool
@@ -234,8 +236,11 @@ final class VoiceRecording {
         phase = .preview
         if success || abandoned {
             discard()
-        } else if error == nil, !Task.isCancelled {
-            error = String(localized: "Couldn't send the recording. Tap Send to retry.")
+        } else if !Task.isCancelled {
+            DiguesHaptics.error()
+            if error == nil {
+                error = String(localized: "Couldn't send the recording. Tap Send to retry.")
+            }
         }
         return success
     }

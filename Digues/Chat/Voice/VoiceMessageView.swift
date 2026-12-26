@@ -181,8 +181,16 @@ struct VoicePlayerRow: View {
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0).onChanged { drag in
-                            if !scrubbing { DiguesHaptics.tap(); scrubbing = true }
-                            seek(drag.location.x / max(1, geometry.size.width))
+                            guard file != nil else { return }
+                            let fraction = max(0, min(1, drag.location.x / max(1, geometry.size.width)))
+                            if !scrubbing {
+                                DiguesHaptics.resetScrubEdge(progress: fraction)
+                                DiguesHaptics.tap()
+                                scrubbing = true
+                            } else {
+                                DiguesHaptics.scrubEdge(progress: fraction)
+                            }
+                            seek(fraction)
                         }.onEnded { _ in scrubbing = false })
                 }
                 .padding(.leading, 1)

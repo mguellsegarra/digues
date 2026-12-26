@@ -97,12 +97,16 @@ struct VideoScrubber: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        let progress = max(0, min(1, value.location.x / max(1, width)))
                         if !isScrubbing {
+                            DiguesHaptics.resetScrubEdge(progress: progress)
                             DiguesHaptics.tap()
                             isScrubbing = true
                             playback.beginScrub()
+                        } else {
+                            DiguesHaptics.scrubEdge(progress: progress)
                         }
-                        playback.scrub(to: value.location.x / max(1, width))
+                        playback.scrub(to: progress)
                     }
                     .onEnded { _ in
                         isScrubbing = false

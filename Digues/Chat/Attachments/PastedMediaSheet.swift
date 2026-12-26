@@ -370,6 +370,7 @@ struct PastedMediaSheet: View {
                 // Retry only what is left; what went out is not sent twice.
                 self.items = remaining
                 excluded = []
+                DiguesHaptics.error()
                 showsError = true
             }
         }

@@ -793,12 +793,14 @@ struct AttachmentSheet: View {
         Task {
             defer { isSending = false }
             guard let item = try? await load() else {
+                DiguesHaptics.error()
                 showsError = true
                 return
             }
             if await onSendPoll(item, draft) {
                 dismiss()
             } else {
+                DiguesHaptics.error()
                 showsError = true
             }
         }
@@ -913,6 +915,7 @@ struct AttachmentSheet: View {
                 // Every item stays unsent; the error below offers a retry.
             }
             isSending = false
+            DiguesHaptics.error()
             showsError = true
         }
     }

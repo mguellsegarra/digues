@@ -259,6 +259,7 @@ struct MediaPickerGallery: View {
                 guard let original else { throw AttachmentExport.ExportError.noData }
                 editing = Editing(tool: tool, asset: asset, copy: copy, original: original)
             } catch {
+                DiguesHaptics.error()
                 showsError = true
             }
         }
@@ -278,6 +279,7 @@ struct MediaPickerGallery: View {
                 onSuccess?()
                 if number(of: editing.asset) == nil { onToggle(id) }
             } catch {
+                DiguesHaptics.error()
                 showsError = true
             }
         }
@@ -319,6 +321,7 @@ struct MediaPickerGallery: View {
                     items.append(exported.withConcealment(map[asset.localIdentifier] ?? .none))
                 }
             } catch {
+                DiguesHaptics.error()
                 showsError = true
                 return
             }
@@ -331,7 +334,10 @@ struct MediaPickerGallery: View {
                 if number(of: asset) != nil { onToggle(asset.localIdentifier) }
             }
             await AttachmentExport.discard(sent)
-            if !rest.isEmpty { showsError = true }
+            if !rest.isEmpty {
+                DiguesHaptics.error()
+                showsError = true
+            }
         }
     }
 }

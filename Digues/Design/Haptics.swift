@@ -1,3 +1,4 @@
+import Chatmail
 import UIKit
 
 /// Lightweight haptic feedback helper aligned with the UI spec haptic matrix.
@@ -10,6 +11,45 @@ enum DiguesHaptics {
         case heavy
         case soft
         case rigid
+    }
+
+    enum ChatEventFeedback: Equatable, Sendable {
+        case incoming
+        case error
+    }
+
+    /// Limits bursty events (incoming fetches, queued send failures) to a single pulse per window.
+    struct ThrottleGate: Sendable {
+        var minimumInterval: Duration
+        private(set) var lastFiredAt: ContinuousClock.Instant?
+
+        mutating func shouldFire(now: ContinuousClock.Instant = .now) -> Bool {
+            if let last = lastFiredAt, now - last < minimumInterval { return false }
+            lastFiredAt = now
+            return true
+        }
+    }
+
+    /// Fires a single subtle detent when scrubbing hits either endpoint (0% or 100%).
+    struct ScrubberEdgeDetent: Sendable {
+        private enum Edge: Equatable { case start, end }
+        private var currentEdge: Edge?
+
+        private static func edge(for progress: Double) -> Edge? {
+            if progress <= 0 { return .start }
+            if progress >= 1 { return .end }
+            return nil
+        }
+
+        mutating func reset(progress: Double) {
+            currentEdge = Self.edge(for: progress)
+        }
+
+        mutating func shouldFire(progress: Double) -> Bool {
+            let next = Self.edge(for: progress)
+            defer { currentEdge = next }
+            return next != nil && next != currentEdge
+        }
     }
 
     static let enabledKey = "hapticFeedbackEnabled"
@@ -29,6 +69,24 @@ enum DiguesHaptics {
     private static let heavyGenerator = UIImpactFeedbackGenerator(style: .heavy)
     private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
+    private static var incomingGate = ThrottleGate(minimumInterval: .milliseconds(1200))
+    private static var errorGate = ThrottleGate(minimumInterval: .seconds(1))
+    private static var scrubEdgeDetent = ScrubberEdgeDetent()
+
+    nonisolated static func chatEventFeedback(
+        kind: CoreEvent.Kind, isCurrentChat: Bool, isVisible: Bool, isChatLoaded: Bool, isMuted: Bool, isRecording: Bool
+    ) -> ChatEventFeedback? {
+        guard isCurrentChat, isVisible else { return nil }
+        switch kind {
+        case .incomingMsg:
+            guard isChatLoaded, !isMuted, !isRecording else { return nil }
+            return .incoming
+        case .msgFailed:
+            return .error
+        default:
+            return nil
+        }
+    }
 
     private static func generator(for style: ImpactStyle) -> UIImpactFeedbackGenerator {
         switch style {
@@ -80,7 +138,22 @@ enum DiguesHaptics {
     }
 
     static func error() {
-        guard isEnabled else { return }
+        guard isEnabled, errorGate.shouldFire() else { return }
         notificationGenerator.notificationOccurred(.error)
+    }
+
+    /// Soft pulse for an incoming message arriving while its chat is open and active.
+    static func incomingMessage() {
+        guard isEnabled, incomingGate.shouldFire() else { return }
+        impact(.soft)
+    }
+
+    static func resetScrubEdge(progress: Double) {
+        scrubEdgeDetent.reset(progress: progress)
+    }
+
+    static func scrubEdge(progress: Double) {
+        guard isEnabled, scrubEdgeDetent.shouldFire(progress: progress) else { return }
+        impact(.veryLight)
     }
 }
