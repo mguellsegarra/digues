@@ -237,7 +237,8 @@ struct InlineSuggestionList: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
+            // Lazy: "@" offers every member, and each row decodes its avatar.
+            LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Button {
                         onPick(item)
@@ -310,6 +311,8 @@ struct InlineSuggestionList: View {
         }
         .scrollDisabled(items.count <= 3)
         .scrollIndicators(.hidden)
+        // A new list starts at the top: a scrolled lazy stack goes blank when its items shrink.
+        .id(items)
     }
 
     private func label(_ item: ComposerSuggestion) -> Text {

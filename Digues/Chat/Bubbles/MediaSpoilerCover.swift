@@ -188,21 +188,22 @@ struct SpoilerRevealAlertModifier: ViewModifier {
                 "Make Sure They Use Digues",
                 message:
                     "Hidden media only appears as a spoiler in Digues. If the recipient uses another app, they will see it normally.",
-                isPresented: Binding(
-                    get: { prompt.showsSendWarning },
-                    set: { if !$0 { prompt.resolveSendWarning(false) } }
-                ),
-                layout: .automatic
-            ) {
-                [
-                    DiguesAlertAction("Cancel", style: .generic, id: "cancel") {
-                        prompt.resolveSendWarning(false)
-                    },
-                    DiguesAlertAction("Send", style: .default) {
-                        prompt.resolveSendWarning(true)
-                    },
-                ]
-            }
+                isPresented: $prompt.showsSendWarning,
+                layout: .automatic,
+                onCancel: {
+                    prompt.resolveSendWarning(false)
+                },
+                actions: {
+                    [
+                        DiguesAlertAction("Cancel", style: .generic, id: "cancel") {
+                            prompt.resolveSendWarning(false)
+                        },
+                        DiguesAlertAction("Send", style: .default) {
+                            prompt.resolveSendWarning(true)
+                        },
+                    ]
+                }
+            )
     }
 }
 

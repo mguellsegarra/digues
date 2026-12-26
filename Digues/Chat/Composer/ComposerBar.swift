@@ -953,6 +953,7 @@ struct ComposerBar: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 clearSentText()
             } else {
+                DiguesHaptics.error()
                 // Nothing was sent: give the text and the reply back unless the user already typed something new.
                 clearOnArrival = nil
                 SendFlight.reset()
@@ -1035,9 +1036,12 @@ struct ComposerBar: View {
 
     private func pick(_ suggestion: ComposerSuggestion) {
         switch suggestion {
-        case .search(let kind): pickSuggestion(kind)
+        case .search(let kind):
+            DiguesHaptics.tap()
+            pickSuggestion(kind)
         case .member(let member):
             guard let mention = Self.activeMention(mention, in: text) else { return }
+            DiguesHaptics.tap()
             mentionInsert = MentionInsert(range: mention.range, text: "@\(member.token) ")
         case .command(let command):
             mention = nil
@@ -1048,6 +1052,7 @@ struct ComposerBar: View {
 
     /// The command in the field with a space, for its arguments.
     private func fill(_ command: BotCommand) {
+        DiguesHaptics.tap()
         mention = nil
         withTransaction(Transaction(animation: nil)) { text = "/\(command.name) " }
     }

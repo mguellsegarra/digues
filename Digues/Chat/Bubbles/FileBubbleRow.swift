@@ -63,6 +63,11 @@ struct FileBubbleRow<Meta: View>: View {
                 } else if message.viewType == "Audio" {
                     // Music plays inline (.play icon); other files get the document glyph.
                     Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(glyph).offset(x: 1.5)
+                } else if MarkdownDocument.isMarkdownFile(
+                    fileName: message.fileName, file: message.file, mime: message.fileMime)
+                {
+                    Image(systemName: "doc.richtext.fill")
+                        .resizable().scaledToFit().frame(width: 17, height: 21).foregroundStyle(glyph)
                 } else {
                     Image(systemName: "doc.fill").resizable().scaledToFit().frame(width: 16, height: 20).foregroundStyle(glyph)
                 }

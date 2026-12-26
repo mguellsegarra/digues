@@ -186,4 +186,77 @@ struct HistoryRowSizingTests {
         #expect(sizeLarger.height > size2.height)
         #expect(second.sizingMeasurements == 1)
     }
+
+    @Test func aColourOnlyThemeChangeRedrawsRowsWithoutMeasuringThem() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        let controller = ChatHistoryViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.view.frame = window.bounds
+        controller.setInsets(top: 80, bottom: 60)
+        controller.view.layoutIfNeeded()
+        let messages = try (1...16).map { id in
+            let json = """
+                {"id":\(id),"chatId":10,"fromId":12,"text":"1\\n2\\n3\\n4\\n5\\n6\\n7","state":10,"timestamp":\(id * 21600),
+                 "sortTimestamp":\(id * 21600),"receivedTimestamp":\(id * 21600),
+                 "sender":{"id":12,"displayName":"Test","address":"peer@example.org","color":"#876492"},
+                 "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+                """
+            return try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+        }
+        let items = HistoryItem.build(messages, isGroup: false)
+        let list = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        func show(_ theme: DiguesTheme) {
+            controller.theme = theme
+            controller.apply(items, jumpTarget: .constant(nil))
+            list.layoutIfNeeded()
+        }
+        /// Brightness of each bubble on screen, sampled between its edge and its text.
+        func bubbleBrightness() throws -> [CGFloat] {
+            try list.visibleCells.compactMap { $0 as? HistoryMessageCell }.filter { $0.message != nil }.map { cell in
+                cell.layoutIfNeeded()
+                let bubble = try #require(cell.bubbleFrame)
+                let pixel = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in
+                    cell.contentView.drawHierarchy(
+                        in: cell.contentView.bounds.offsetBy(dx: -bubble.minX - 8, dy: -bubble.midY), afterScreenUpdates: true)
+                }
+                let context = try #require(
+                    CGContext(
+                        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(try #require(pixel.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return CGFloat(try #require(context.data).load(fromByteOffset: 1, as: UInt8.self)) / 255
+            }
+        }
+        /// The day rows the pinned pill stands in for.
+        func hiddenDays() -> [String] {
+            list.visibleCells.compactMap { $0 as? HistoryMessageCell }.filter { $0.contentView.alpha == 0 }.compactMap(\.item?.id)
+        }
+
+        show(NewDesignThemeFlavour.light.theme())
+        #expect(controller.sizingMeasurements == messages.count)
+        #expect(try bubbleBrightness().allSatisfy { $0 > 0.8 })
+        let pinned = hiddenDays()
+        try #require(!pinned.isEmpty)
+        let offset = list.contentOffset
+
+        show(NewDesignThemeFlavour.dark.theme())
+        #expect(controller.sizingMeasurements == messages.count)
+        #expect(try bubbleBrightness().allSatisfy { $0 < 0.4 })
+        #expect(hiddenDays() == pinned)
+        #expect(list.contentOffset == offset)
+
+        // Rows that were off screen come in with the new colours.
+        list.contentOffset.y = list.contentSize.height - list.bounds.height + list.contentInset.bottom
+        list.layoutIfNeeded()
+        #expect(try bubbleBrightness().allSatisfy { $0 < 0.4 })
+        #expect(controller.sizingMeasurements == messages.count)
+
+        // Without a wallpaper, media drops its bubble and its insets, so heights are stale.
+        show(.day)
+        #expect(controller.sizingMeasurements == 2 * messages.count)
+    }
 }

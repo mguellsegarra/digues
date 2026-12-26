@@ -66,8 +66,6 @@ final class ChatPeekMenu: UIViewController {
     private var didAnimateIn = false
     private var readyFallbackTask: Task<Void, Never>?
     private var closing = false
-    private var pressOrigin: CGPoint = .zero
-    private var scrubbing = false
 
     var isShown: Bool { host != nil }
 
@@ -153,12 +151,10 @@ final class ChatPeekMenu: UIViewController {
     }
 
     /// Presents contained in the root view controller, waiting briefly for `markPreviewReady()` so frame 1 is never empty.
-    func show(over presenter: UIViewController, pressOrigin: CGPoint, waitForReady: Bool) {
+    func show(over presenter: UIViewController, waitForReady: Bool) {
         var root = presenter
         while let parent = root.parent { root = parent }
         host = root
-        self.pressOrigin = pressOrigin
-        scrubbing = false
 
         root.addChild(self)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -232,11 +228,7 @@ final class ChatPeekMenu: UIViewController {
     }
 
     func track(_ pointInWindow: CGPoint, state: UIGestureRecognizer.State) {
-        guard isViewLoaded, !closing else { return }
-        if hypot(pointInWindow.x - pressOrigin.x, pointInWindow.y - pressOrigin.y) > 8 {
-            scrubbing = true
-        }
-        guard scrubbing else { return }
+        guard isViewLoaded, didAnimateIn, !closing else { return }
         let pointInCard = actionCard.convert(pointInWindow, from: view.window)
         actionCard.track(pointInCard, state: state)
     }

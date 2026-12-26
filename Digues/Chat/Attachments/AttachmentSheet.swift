@@ -70,6 +70,7 @@ struct AttachmentSheet: View {
     /// The photo on screen in the gallery; its cell takes the closing zoom.
     @State private var galleryPage: String?
     @State private var showsCamera = false
+    @State private var pendingCameraResult: CameraPicker.Result?
     @State private var showsSystemPicker = false
     @State private var showsError = false
     /// The wider horizontal safe area inset of the sheet, used to keep centred chrome clear of side strips.
@@ -241,10 +242,17 @@ struct AttachmentSheet: View {
             }
             .navigationTransition(.zoom(sourceID: galleryPage ?? start.id, in: photos))
         }
-        .fullScreenCover(isPresented: $showsCamera) {
+        .fullScreenCover(
+            isPresented: $showsCamera,
+            onDismiss: {
+                guard let result = pendingCameraResult else { return }
+                pendingCameraResult = nil
+                sendCaptured(result)
+            }
+        ) {
             CameraPicker { result in
+                pendingCameraResult = result
                 showsCamera = false
-                if let result { sendCaptured(result) }
             }
             .ignoresSafeArea()
         }
@@ -785,12 +793,14 @@ struct AttachmentSheet: View {
         Task {
             defer { isSending = false }
             guard let item = try? await load() else {
+                DiguesHaptics.error()
                 showsError = true
                 return
             }
             if await onSendPoll(item, draft) {
                 dismiss()
             } else {
+                DiguesHaptics.error()
                 showsError = true
             }
         }
@@ -905,6 +915,7 @@ struct AttachmentSheet: View {
                 // Every item stays unsent; the error below offers a retry.
             }
             isSending = false
+            DiguesHaptics.error()
             showsError = true
         }
     }

@@ -195,11 +195,40 @@ nonisolated enum NotificationPreferences {
     }
 }
 
+/// How much detail a locked chat's notification reveals, ordered from most private to most detailed.
+nonisolated enum LockedChatNotificationLevel: String, CaseIterable, Comparable, Sendable {
+    case hidden
+    case name
+    case message
+
+    private var rank: Int {
+        switch self {
+        case .hidden: 0
+        case .name: 1
+        case .message: 2
+        }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
+
+    var localizedTitle: String {
+        switch self {
+        case .hidden: String(localized: "No Details")
+        case .name: String(localized: "Name Only")
+        case .message: String(localized: "Name and Message")
+        }
+    }
+}
+
 /// Per-chat Face ID / passcode lock stored in the shared App Group defaults so the app and notification extension
-/// both hide previews for locked chats.
+/// both enforce locked chat notification privacy.
 nonisolated enum ChatLockPreferences {
     /// Comma-separated `"accountId:chatId"` keys for chats locked behind Face ID or passcode.
     static let lockedChatsKey = "privacyLockedChats"
+    /// Default notification level for locked chats (`hidden`, `name`, or `message`; missing means `name`).
+    static let notificationLevelKey = "notificationsLockedChats"
+    /// Comma-separated `"accountId:chatId:level"` per-chat overrides for locked chats.
+    static let notificationOverridesKey = "notificationsLockedChatOverrides"
 
     static var store: UserDefaults { NotificationPreferences.store }
 
@@ -218,7 +247,12 @@ nonisolated enum ChatLockPreferences {
     static func setLocked(_ locked: Bool, accountId: Int, chatId: Int, in defaults: UserDefaults = store) {
         var keys = lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "")
         let key = chatKey(accountId: accountId, chatId: chatId)
-        if locked { keys.insert(key) } else { keys.remove(key) }
+        if locked {
+            keys.insert(key)
+        } else {
+            keys.remove(key)
+            setNotificationOverride(nil, accountId: accountId, chatId: chatId, in: defaults)
+        }
         saveLockedChatKeys(keys, in: defaults)
     }
 
@@ -226,6 +260,86 @@ nonisolated enum ChatLockPreferences {
         let prefix = "\(accountId):"
         let keys = lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "").filter { !$0.hasPrefix(prefix) }
         saveLockedChatKeys(keys, in: defaults)
+        var overrides = notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")
+        overrides = overrides.filter { !$0.key.hasPrefix(prefix) }
+        saveNotificationOverrides(overrides, in: defaults)
+    }
+
+    static func defaultNotificationLevel(from raw: String?) -> LockedChatNotificationLevel {
+        guard let raw, !raw.isEmpty else { return .name }
+        return LockedChatNotificationLevel(rawValue: raw) ?? .hidden
+    }
+
+    static func defaultNotificationLevel(in defaults: UserDefaults = store) -> LockedChatNotificationLevel {
+        defaultNotificationLevel(from: defaults.string(forKey: notificationLevelKey))
+    }
+
+    static func setDefaultNotificationLevel(_ level: LockedChatNotificationLevel, in defaults: UserDefaults = store) {
+        defaults.set(level.rawValue, forKey: notificationLevelKey)
+    }
+
+    static func notificationOverrides(from raw: String) -> [String: LockedChatNotificationLevel] {
+        guard !raw.isEmpty else { return [:] }
+        var result: [String: LockedChatNotificationLevel] = [:]
+        for entry in raw.split(separator: ",") {
+            let parts = entry.split(separator: ":", maxSplits: 2)
+            guard parts.count == 3 else { continue }
+            let key = "\(parts[0]):\(parts[1])"
+            result[key] = LockedChatNotificationLevel(rawValue: String(parts[2])) ?? .hidden
+        }
+        return result
+    }
+
+    static func notificationOverride(accountId: Int, chatId: Int, in defaults: UserDefaults = store)
+        -> LockedChatNotificationLevel?
+    {
+        notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")[
+            chatKey(accountId: accountId, chatId: chatId)]
+    }
+
+    static func setNotificationOverride(
+        _ level: LockedChatNotificationLevel?, accountId: Int, chatId: Int, in defaults: UserDefaults = store
+    ) {
+        var overrides = notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")
+        let key = chatKey(accountId: accountId, chatId: chatId)
+        if let level { overrides[key] = level } else { overrides.removeValue(forKey: key) }
+        saveNotificationOverrides(overrides, in: defaults)
+    }
+
+    /// Effective notification detail for a chat: Show Preview off caps everything at `.hidden`, unlocked chats use
+    /// `.message`, and locked chats use their override or the global locked-chats default.
+    static func effectiveNotificationLevel(
+        accountId: Int, chatId: Int, globalPreview: Bool? = nil, in defaults: UserDefaults = store
+    ) -> LockedChatNotificationLevel {
+        let preview = globalPreview ?? NotificationPreferences.showsPreview(in: defaults)
+        guard preview else { return .hidden }
+        guard isLocked(accountId: accountId, chatId: chatId, in: defaults) else { return .message }
+        return notificationOverride(accountId: accountId, chatId: chatId, in: defaults)
+            ?? defaultNotificationLevel(in: defaults)
+    }
+
+    /// All locked chats across profiles, sorted deterministically.
+    static func allLockedChats(in defaults: UserDefaults = store) -> [(accountId: Int, chatId: Int)] {
+        lockedChatKeys(from: defaults.string(forKey: lockedChatsKey) ?? "").sorted().compactMap { key in
+            let parts = key.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, let accountId = Int(parts[0]), let chatId = Int(parts[1]) else { return nil }
+            return (accountId, chatId)
+        }
+    }
+
+    /// Locked chats that have no per-chat override and therefore follow the global default.
+    static func lockedChatsUsingDefault(in defaults: UserDefaults = store) -> [(accountId: Int, chatId: Int)] {
+        let overrides = notificationOverrides(from: defaults.string(forKey: notificationOverridesKey) ?? "")
+        return allLockedChats(in: defaults).filter {
+            overrides[chatKey(accountId: $0.accountId, chatId: $0.chatId)] == nil
+        }
+    }
+
+    /// Whether turning global Show Preview back on would reveal details (name or message) for at least one locked chat.
+    static func hasLockedChatAboveHidden(in defaults: UserDefaults = store) -> Bool {
+        allLockedChats(in: defaults).contains {
+            effectiveNotificationLevel(accountId: $0.accountId, chatId: $0.chatId, globalPreview: true, in: defaults) > .hidden
+        }
     }
 
     private static func saveLockedChatKeys(_ keys: Set<String>, in defaults: UserDefaults) {
@@ -233,6 +347,17 @@ nonisolated enum ChatLockPreferences {
             defaults.removeObject(forKey: lockedChatsKey)
         } else {
             defaults.set(keys.sorted().joined(separator: ","), forKey: lockedChatsKey)
+        }
+    }
+
+    private static func saveNotificationOverrides(
+        _ overrides: [String: LockedChatNotificationLevel], in defaults: UserDefaults
+    ) {
+        if overrides.isEmpty {
+            defaults.removeObject(forKey: notificationOverridesKey)
+        } else {
+            let serialized = overrides.keys.sorted().map { "\($0):\(overrides[$0]!.rawValue)" }.joined(separator: ",")
+            defaults.set(serialized, forKey: notificationOverridesKey)
         }
     }
 }

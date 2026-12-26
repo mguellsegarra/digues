@@ -88,6 +88,27 @@ struct AccountSelectionTests {
         #expect(await core.ids == [4])
     }
 
+    @MainActor @Test(.timeLimit(.minutes(1))) func eachReturnToTheForegroundAnnouncesTheNetworkStart() async throws {
+        let model = AppModel(client: Accounts(ids: [8], selected: 8, configured: [8: true]))
+        model.showsWelcome = true  // no permission prompt
+        try await model.switchAccount(to: 8)
+        // No session here, so the notification carries no dispatcher.
+        let (starts, continuation) = AsyncStream.makeStream(of: Void.self)
+        let token = NotificationCenter.default.addObserver(forName: AppModel.networkStarted, object: nil, queue: nil) {
+            if $0.object == nil { continuation.yield() }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        var next = starts.makeAsyncIterator()
+
+        model.scenePhaseChanged(.active)
+        await next.next()
+        model.scenePhaseChanged(.background)
+        for await running in Observations({ model.isIORunning }) where !running { break }
+        model.scenePhaseChanged(.active)
+        await next.next()
+        #expect(model.isIORunning)
+    }
+
     @Test(arguments: [nil, 4] as [Int?])
     func anUnreadableStoredProfileFailsStartup(selected: Int?) async {
         let core = Accounts(ids: [4, 2], selected: selected, configured: [2: true])

@@ -115,16 +115,18 @@ extension AppModel {
             let fresh = try await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
             guard fresh > 0, profiles.profiles.contains(where: { $0.id == accountId }) else { return }
             let isLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
-            let preview = NotificationPreferences.showsPreview() && !isLocked
+            let level = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            let showsSender = level != .hidden
+            let showsBody = level == .message
             let info =
-                preview
+                showsBody
                 ? await MessageNotification.resolvingSummary(rawInfo, accountId: accountId, msgId: msgId, client: client)
                 : rawInfo
             let profile = profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil
             // With one profile the banner stays as it was; with more it names the one that got the message.
             let content = MessageNotification.content(
-                info, accountId: accountId, chatId: chatId, msgId: msgId, profile: profile, preview: preview,
-                allowsReply: !isLocked && MessageNotification.allowsReply(chat))
+                info, accountId: accountId, chatId: chatId, msgId: msgId, profile: profile, preview: showsSender,
+                hideBody: !showsBody, allowsReply: !isLocked && MessageNotification.allowsReply(chat))
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(),
                 !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
@@ -134,31 +136,36 @@ extension AppModel {
                 Self.lastSoundAt = now
             }
             #if os(macOS)
-                if MessageNotification.allowsReply(chat) {
+                if !isLocked && MessageNotification.allowsReply(chat) {
                     content.categoryIdentifier = MessageNotification.replyCategory
                 }
             #endif
             let id = MessageNotification.identifier(accountId: accountId, msgId: msgId)
-            // Without previews the banner names no one, so it shows no picture either.
+            // Without sender details the banner names no one, so it shows no picture either.
             let sender =
-                preview
+                showsSender
                 ? await MessageNotification.sender(
                     for: info, chat: chat, accountId: accountId, msgId: msgId, client: client)
                 : nil
             let shown =
-                preview
+                showsSender
                 ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: sender, profile: profile)
                 : content
-            // Previews turned off while this was built: it would show what the user just hid.
-            guard
-                (NotificationPreferences.showsPreview() && !ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId))
-                    == preview
-            else { return }
+            // Visibility tightened or chat locked while this was built: drop the banner and any donation just made.
+            let currentLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+            let currentLevel = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            guard currentLevel >= level, isLocked || !currentLocked else {
+                if showsSender { try? await INInteraction.delete(with: [id]) }
+                return
+            }
             let center = UNUserNotificationCenter.current()
             try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: nil))
-            // The profile was removed while this posted.
-            if !profiles.profiles.contains(where: { $0.id == accountId }) {
+            // The profile was removed or visibility tightened while this posted.
+            let postLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+            let postLevel = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            if !profiles.profiles.contains(where: { $0.id == accountId }) || postLevel < level || (!isLocked && postLocked) {
                 center.removeDeliveredNotifications(withIdentifiers: [id])
+                if showsSender { try? await INInteraction.delete(with: [id]) }
             }
         } catch {
             // Skip this one; the others still post.
@@ -172,13 +179,18 @@ extension AppModel {
             guard profiles.profiles.contains(where: { $0.id == accountId }) else { return }
             let source = try? await client.getMessage(accountId: accountId, messageId: msgId)
             let webxdcMsgId = source?.systemMessageType == "WebxdcInfoMessage" ? (source?.parentId ?? msgId) : msgId
-            let appName = (try? await client.request("get_webxdc_info", [accountId, webxdcMsgId], as: WebxdcInfo.self))?.name
             let isLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
-            let preview = NotificationPreferences.showsPreview() && !isLocked
+            let level = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            let showsSender = level != .hidden
+            let showsBody = level == .message
+            let appName =
+                showsBody
+                ? (try? await client.request("get_webxdc_info", [accountId, webxdcMsgId], as: WebxdcInfo.self))?.name
+                : nil
             let profile = profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil
             let content = MessageNotification.webxdcNotify(
                 appName: appName, chatName: chat.name, text: text, accountId: accountId, chatId: chatId, msgId: msgId,
-                webxdcMsgId: webxdcMsgId, href: href, profile: profile, preview: preview)
+                webxdcMsgId: webxdcMsgId, href: href, profile: profile, preview: showsSender, hideBody: !showsBody)
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(),
                 !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
@@ -189,17 +201,22 @@ extension AppModel {
             }
             let id = MessageNotification.webxdcIdentifier(accountId: accountId, msgId: msgId)
             let shown =
-                preview
+                showsSender
                 ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: nil, profile: profile)
                 : content
-            guard
-                (NotificationPreferences.showsPreview() && !ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId))
-                    == preview
-            else { return }
+            let currentLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+            let currentLevel = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            guard currentLevel >= level, isLocked || !currentLocked else {
+                if showsSender { try? await INInteraction.delete(with: [id]) }
+                return
+            }
             let center = UNUserNotificationCenter.current()
             try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: nil))
-            if !profiles.profiles.contains(where: { $0.id == accountId }) {
+            let postLocked = ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+            let postLevel = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId)
+            if !profiles.profiles.contains(where: { $0.id == accountId }) || postLevel < level || (!isLocked && postLocked) {
                 center.removeDeliveredNotifications(withIdentifiers: [id])
+                if showsSender { try? await INInteraction.delete(with: [id]) }
             }
         } catch {
             // Skip this one; the others still post.
@@ -210,18 +227,20 @@ extension AppModel {
     private func withdrawDeletedNotifications(accountId: Int) async {
         guard let client else { return }
         let center = UNUserNotificationCenter.current()
-        let shown = await center.deliveredNotifications().compactMap { note -> (id: String, msgId: Int)? in
+        let shown = await center.deliveredNotifications().compactMap {
+            note -> (requestId: String, interactionId: String, msgId: Int)? in
             guard let message = MessageNotification.message(of: note.request), message.accountId == accountId else { return nil }
-            return (note.request.identifier, message.msgId)
+            let interactionId = MessageNotification.interactionIdentifier(of: note.request) ?? note.request.identifier
+            return (note.request.identifier, interactionId, message.msgId)
         }
         guard !shown.isEmpty,
             let existing = try? await client.request(
                 "get_existing_msg_ids", [accountId, shown.map(\.msgId)], as: [Int].self)
         else { return }
-        let gone = shown.filter { !existing.contains($0.msgId) }.map(\.id)
+        let gone = shown.filter { !existing.contains($0.msgId) }
         guard !gone.isEmpty else { return }
-        center.removeDeliveredNotifications(withIdentifiers: gone)
-        try? await INInteraction.delete(with: gone)
+        center.removeDeliveredNotifications(withIdentifiers: gone.map(\.requestId))
+        try? await INInteraction.delete(with: gone.map(\.interactionId))
     }
 
     /// Shows the sender's or chat's picture instead of the app icon, on the iPhone, its paired watch and the Mac.
@@ -250,12 +269,15 @@ extension AppModel {
 
     /// Clears the delivered notifications of one chat, or of a whole profile when `chatId` is nil.
     @discardableResult
-    func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil) -> Task<Void, Never>? {
+    func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil, includeFailedReplies: Bool = false) -> Task<Void, Never>?
+    {
         guard Self.supportsUserNotifications else { return nil }
         return Task {
             let center = UNUserNotificationCenter.current()
             let notifications = await center.deliveredNotifications()
-            let ids = MessageNotification.clearable(notifications.map(\.request), accountId: accountId, chatId: chatId)
+            let ids = MessageNotification.clearable(
+                notifications.map(\.request), accountId: accountId, chatId: chatId,
+                includeFailedReplies: includeFailedReplies)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
@@ -272,7 +294,7 @@ extension AppModel {
         }
         ChatLockPreferences.setLocked(locked, accountId: accountId, chatId: chatId)
         if locked {
-            clearDeliveredNotifications(accountId: accountId, chatId: chatId)
+            clearDeliveredNotifications(accountId: accountId, chatId: chatId, includeFailedReplies: true)
             let group = Self.interactionGroup(accountId: accountId, chatId: chatId)
             Task { try? await INInteraction.delete(with: group) }
             #if os(iOS)
@@ -280,6 +302,126 @@ extension AppModel {
             #endif
         }
         return true
+    }
+
+    /// Clears delivered notifications for multiple chats in a single Notification Center query.
+    private func clearDeliveredNotifications(
+        for chats: [(accountId: Int, chatId: Int)], includeFailedReplies: Bool = false
+    ) async {
+        guard Self.supportsUserNotifications, !chats.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        let requests = await center.deliveredNotifications().map(\.request)
+        var ids: [String] = []
+        for chat in chats {
+            ids.append(
+                contentsOf: MessageNotification.clearable(
+                    requests, accountId: chat.accountId, chatId: chat.chatId,
+                    includeFailedReplies: includeFailedReplies))
+        }
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    private static func deleteInteractionGroups(_ groups: [String]) async {
+        for group in groups { try? await INInteraction.delete(with: group) }
+    }
+
+    /// Updates the global locked-chat notification level; raising it requires Face ID / passcode, and lowering it clears
+    /// delivered banners (and donations at `.hidden`) for locked chats that follow the default.
+    @discardableResult
+    func setLockedChatsNotificationLevel(
+        _ level: LockedChatNotificationLevel,
+        in defaults: UserDefaults = NotificationPreferences.store,
+        confirm: (String) async throws -> Void = DeviceOwner.confirm,
+        clearBanners: ([(accountId: Int, chatId: Int)]) async -> Void = { _ in },
+        useDefaultBannerCleanup: Bool = true,
+        deleteInteractionGroups: ([String]) async -> Void = { await AppModel.deleteInteractionGroups($0) }
+    ) async -> Bool {
+        let current = ChatLockPreferences.defaultNotificationLevel(in: defaults)
+        guard level != current else { return true }
+        if level > current {
+            do {
+                try await confirm(String(localized: "Show more in notifications from locked chats"))
+            } catch {
+                // Cancelled or failed authentication keeps the existing level.
+                return false
+            }
+        }
+        ChatLockPreferences.setDefaultNotificationLevel(level, in: defaults)
+        if level < current {
+            let affected = ChatLockPreferences.lockedChatsUsingDefault(in: defaults)
+            if useDefaultBannerCleanup {
+                await clearDeliveredNotifications(for: affected, includeFailedReplies: true)
+            } else {
+                await clearBanners(affected)
+            }
+            if level == .hidden {
+                let groups = affected.map { Self.interactionGroup(accountId: $0.accountId, chatId: $0.chatId) }
+                await deleteInteractionGroups(groups)
+            }
+        }
+        return true
+    }
+
+    /// Toggles global Show Preview; turning it back on requires Face ID / passcode if any locked chat would reveal details,
+    /// and turning it off clears locked-chat banners and donations.
+    @discardableResult
+    func setNotificationPreviewsEnabled(
+        _ enabled: Bool,
+        in defaults: UserDefaults = NotificationPreferences.store,
+        confirm: (String) async throws -> Void = DeviceOwner.confirm,
+        clearBanners: ([(accountId: Int, chatId: Int)]) async -> Void = { _ in },
+        useDefaultBannerCleanup: Bool = true,
+        deleteInteractionGroups: ([String]) async -> Void = { await AppModel.deleteInteractionGroups($0) }
+    ) async -> Bool {
+        let current = NotificationPreferences.showsPreview(in: defaults)
+        guard enabled != current else { return true }
+        if enabled, ChatLockPreferences.hasLockedChatAboveHidden(in: defaults) {
+            do {
+                try await confirm(String(localized: "Show more in notifications from locked chats"))
+            } catch {
+                return false
+            }
+        }
+        NotificationPreferences.setShowsPreview(enabled, in: defaults)
+        if !enabled {
+            let locked = ChatLockPreferences.allLockedChats(in: defaults)
+            if useDefaultBannerCleanup {
+                await clearDeliveredNotifications(for: locked, includeFailedReplies: true)
+            } else {
+                await clearBanners(locked)
+            }
+            let groups = locked.map { Self.interactionGroup(accountId: $0.accountId, chatId: $0.chatId) }
+            await deleteInteractionGroups(groups)
+        }
+        return true
+    }
+
+    /// Updates one locked chat's notification override (or `nil` for Default), clearing its banners (and donations at
+    /// `.hidden`) when visibility drops.
+    func setLockedChatNotificationOverride(
+        _ level: LockedChatNotificationLevel?, accountId: Int, chatId: Int,
+        in defaults: UserDefaults = NotificationPreferences.store,
+        clearBanners: ((Int, Int) -> Void)? = nil,
+        deleteInteractionGroup: ((String) -> Void)? = nil
+    ) {
+        let previous = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId, in: defaults)
+        ChatLockPreferences.setNotificationOverride(level, accountId: accountId, chatId: chatId, in: defaults)
+        let updated = ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId, in: defaults)
+        if updated < previous {
+            if let clearBanners {
+                clearBanners(accountId, chatId)
+            } else {
+                clearDeliveredNotifications(accountId: accountId, chatId: chatId, includeFailedReplies: true)
+            }
+            if updated == .hidden {
+                let group = Self.interactionGroup(accountId: accountId, chatId: chatId)
+                if let deleteInteractionGroup {
+                    deleteInteractionGroup(group)
+                } else {
+                    Task { try? await INInteraction.delete(with: group) }
+                }
+            }
+        }
     }
 
     /// What the system keeps about a removed profile's messages: banners, queued posts and donated conversations.
@@ -301,13 +443,13 @@ extension AppModel {
     func sendNotificationReply(accountId: Int, chatId: Int, text: String) async -> (any CoreClient)? {
         if client == nil { await start() }
         guard let client else {
-            await postReplyNotSent(text: text, accountId: nil, chatId: nil, client: nil)
+            await postReplyNotSent(text: text, accountId: accountId, chatId: chatId, client: nil)
             return nil
         }
         guard let chat = await Self.existingChat(client, accountId: accountId, chatId: chatId),
             MessageNotification.allowsReply(chat)
         else {
-            await postReplyNotSent(text: text, accountId: nil, chatId: nil, client: nil)
+            await postReplyNotSent(text: text, accountId: accountId, chatId: chatId, client: nil)
             return nil
         }
         do {
@@ -329,16 +471,27 @@ extension AppModel {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Reply not sent")
         content.body = text
-        // Without previews the text waits in the chat's draft instead, unless that already holds one.
-        if !NotificationPreferences.showsPreview(), let client, let accountId, let chatId {
+        // Without previews or on a locked chat, the text waits in the chat's draft instead, unless that already holds one.
+        let isLocked =
+            if let accountId, let chatId {
+                ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId)
+            } else {
+                false
+            }
+        if isLocked || !NotificationPreferences.showsPreview(), let client, let accountId, let chatId {
             do {
                 if try await client.getDraft(accountId: accountId, chatId: chatId) == nil {
                     try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: nil)
                     content.body = String(localized: "Your reply was saved as a draft.")
+                } else if isLocked {
+                    content.body = ""
                 }
             } catch {
-                // The banner keeps the text so it is not lost.
+                // On a locked chat never expose the typed text in the banner; otherwise keep it so it is not lost.
+                if isLocked { content.body = "" }
             }
+        } else if isLocked {
+            content.body = ""
         }
         if let accountId, let chatId {
             content.threadIdentifier = MessageNotification.thread(accountId: accountId, chatId: chatId)

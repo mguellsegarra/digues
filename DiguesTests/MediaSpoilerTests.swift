@@ -154,6 +154,7 @@ struct MediaSpoilerTests {
         let task = Task { await prompt.confirmSendWarning() }
         await Task.yield()
         #expect(prompt.showsSendWarning)
+        prompt.showsSendWarning = false
         prompt.resolveSendWarning(true)
         #expect(await task.value)
         #expect(!prompt.showsSendWarning)

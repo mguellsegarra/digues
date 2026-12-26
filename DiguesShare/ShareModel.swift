@@ -276,7 +276,9 @@ final class ShareModel {
             }
             onItemQueued()
         }
-        if let chat = chats.first(where: { $0.id == chatId }) {
+        if !ChatLockPreferences.isLocked(accountId: accountId, chatId: chatId),
+            let chat = chats.first(where: { $0.id == chatId })
+        {
             await ShareSuggestions.donateSent(
                 accountId: accountId, chatId: chatId, name: chat.name, isGroup: chat.isGroup, imagePath: chat.avatarPath)
         }

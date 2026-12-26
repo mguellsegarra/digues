@@ -920,6 +920,19 @@ private struct ChatScreenContent: View {
                     store.handle(event)
                     locations.handle(event)
                     currentSearch()?.handle(event, accountId: store.accountId, chatId: store.chatId)
+                    let feedback = DiguesHaptics.chatEventFeedback(
+                        kind: event.kind,
+                        isCurrentChat: event.contextId == store.accountId && event.chatId == store.chatId,
+                        isVisible: store.isVisible,
+                        isChatLoaded: store.chat != nil,
+                        isMuted: (store.chat?.isMuted ?? true)
+                            || NotificationPreferences.isSilent(accountId: store.accountId, chatId: store.chatId),
+                        isRecording: VoicePlayback.shared.recording)
+                    switch feedback {
+                    case .incoming: DiguesHaptics.incomingMessage()
+                    case .error: DiguesHaptics.error()
+                    case nil: break
+                    }
                     // A bot's status carries its commands and can change at any message.
                     if event.contextId == store.accountId, event.kind == .unknown("ContactsChanged") {
                         onContactsChanged()
@@ -1064,6 +1077,7 @@ private struct ChatScreenContent: View {
         guard let search else { return }
         let previous = search.index
         guard let id = search.choose(index) else { return }
+        DiguesHaptics.tap()
         if search.showsList {
             UIApplication.shared.dismissKeyboard()
             searchJump = nil
@@ -1267,9 +1281,23 @@ private struct ChatScreenContent: View {
             }
             return confirmed
         }
-        actions.openFile = { message in
+        actions.openFile = { [theme] message in
             UIApplication.shared.dismissKeyboard()
-            quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
+            guard let path = message.file else { return }
+            let url = URL(fileURLWithPath: path)
+            if MarkdownDocument.isMarkdownFile(fileName: message.fileName, file: path, mime: message.fileMime) {
+                let title = message.fileName ?? url.lastPathComponent
+                MarkdownViewerPresenter.presentFile(url: url, title: title, theme: theme) {
+                    quickLook.wrappedValue = url
+                }
+            } else {
+                quickLook.wrappedValue = url
+            }
+        }
+        actions.openMarkdown = { [theme] message in
+            UIApplication.shared.dismissKeyboard()
+            let title = message.sender.displayName.isEmpty ? String(localized: "Document") : message.sender.displayName
+            MarkdownViewerPresenter.presentMessage(text: message.text, title: title, theme: theme)
         }
         actions.accountId = store.accountId
         actions.selfName = { [profiles = model.profiles, accountId = store.accountId] in profiles.name(of: accountId) }
@@ -1352,7 +1380,6 @@ private struct ChatScreenContent: View {
         actions.isLatestLiveStart = { [weak store] message in
             store?.messages.last { $0.isLiveLocationStart && $0.fromId == message.fromId }?.id == message.id
         }
-        actions.jumpTo = { jump.wrappedValue = $0 }
         actions.isQuoteSpoiler = { [weak store] quote in
             guard quote.image != nil, let id = quote.messageId else { return false }
             guard let store else { return true }
@@ -1362,6 +1389,7 @@ private struct ChatScreenContent: View {
         }
         actions.jumpToQuote = { [weak store, model, navigationTask] quote in
             guard let messageId = quote.messageId else { return }
+            DiguesHaptics.tap()
             if let quoteChatId = quote.chatId, let store, quoteChatId != store.chatId {
                 let accountId = store.accountId
                 navigationTask.replace {
@@ -1733,7 +1761,10 @@ private struct ChatScreenContent: View {
         }
         loadingInfo = true
         let needsInfo = infoStore == nil
-        let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        let info =
+            infoStore
+            ?? PeerInfoStore(
+                client: session.client, accountId: store.accountId, chatId: store.chatId, events: session.events)
         infoPreparation = Task {
             if needsInfo {
                 let peerId = chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat ? store.peer?.id : nil

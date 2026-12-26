@@ -135,7 +135,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private struct RowPresentationKey: Equatable {
-        let theme: DiguesTheme
+        /// The theme's only effect on a row's height; its colours never change one.
+        let hasWallpaper: Bool
         let appearance: MessageAppearance
         let showsLargeEmoji: Bool
         let animatedEmojiRevision: Int
@@ -220,27 +221,32 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// RootView's handler: Delta Chat invites, fingerprints and mailto go to the app, not Safari or Mail.
     var appOpenURL: OpenURLAction?
     var theme = DiguesTheme.classic {
-        didSet { if theme != oldValue { refreshPresentation = true } }
+        didSet {
+            guard theme != oldValue else { return }
+            refreshPresentation = true
+            // Media without a bubble (solid wallpaper) has other insets; every other theme difference is a colour.
+            if theme.wallpaper.hasWallpaper != oldValue.wallpaper.hasWallpaper { refreshHeights = true }
+        }
     }
     /// A new text size or corner radius redraws and re-measures every row on the next `apply`.
     var messageAppearance = MessageAppearance() {
         didSet {
-            if messageAppearance != oldValue { refreshPresentation = true }
+            if messageAppearance != oldValue { refreshLayout() }
         }
     }
     var showsLargeEmoji = true {
-        didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+        didSet { if showsLargeEmoji != oldValue { refreshLayout() } }
     }
     /// Single-emoji rows drawn as stickers change size.
     var animatedEmojiRevision = 0 {
-        didSet { if animatedEmojiRevision != oldValue { refreshPresentation = true } }
+        didSet { if animatedEmojiRevision != oldValue { refreshLayout() } }
     }
     /// Cleaned received text changes the rows' text and height.
     var cleansReceivedLinks = false {
-        didSet { if cleansReceivedLinks != oldValue { refreshPresentation = true } }
+        didSet { if cleansReceivedLinks != oldValue { refreshLayout() } }
     }
     var filterRevision = 0 {
-        didSet { if filterRevision != oldValue { refreshPresentation = true } }
+        didSet { if filterRevision != oldValue { refreshLayout() } }
     }
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { mentionsChanged = true } }
@@ -249,7 +255,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         didSet { if botSenderIds != oldValue { botSenderIdsChanged = true } }
     }
     var keyboardRoom: CGFloat = 0
+    /// Every row redraws on the next `apply`; with `refreshHeights`, every row is measured again too.
     private var refreshPresentation = false
+    private var refreshHeights = false
+    private func refreshLayout() {
+        refreshPresentation = true
+        refreshHeights = true
+    }
     private var mentionsChanged = false
     private var botSenderIdsChanged = false
     private var previousBotSenderIds: Set<Int> = []
@@ -282,8 +294,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var crossedThreshold = false
     private weak var menu: HistoryMessageMenu?
     private var pressedBubbleSnapshot: (messageId: Int, rect: CGRect, image: UIImage)?
-    private var pressOrigin = CGPoint.zero
-    private var scrubbing = false
     private var didInitialApply = false
     /// Media time the last sent bubble lands; until then a composer resize moves the rows with the flight.
     private var sendLandsAt: CFTimeInterval = 0
@@ -429,7 +439,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func presentationKey(for item: HistoryItem) -> RowPresentationKey {
         RowPresentationKey(
-            theme: theme,
+            hasWallpaper: theme.wallpaper.hasWallpaper,
             appearance: messageAppearance,
             showsLargeEmoji: showsLargeEmoji,
             animatedEmojiRevision: animatedEmojiRevision,
@@ -1045,7 +1055,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         for item in items {
             guard let measured = premeasured[item.id],
-                refreshPresentation || isAffectedByMentionsOrBots(item) || !item.matches(measured)
+                refreshHeights || isAffectedByMentionsOrBots(item) || !item.matches(measured)
             else { continue }
             rowHeights.removeValue(forKey: item.id)
             premeasured.removeValue(forKey: item.id)
@@ -1104,7 +1114,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         self.saveLinks = saveLinks
         let restyled = refreshPresentation
+        let remeasured = refreshHeights
         refreshPresentation = false
+        refreshHeights = false
         mentionsChanged = false
         botSenderIdsChanged = false
         previousBotSenderIds = botSenderIds
@@ -1164,7 +1176,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             // Only invalidate heights for items whose layout-affecting content actually changed (delivery ticks don't).
             let relayoutIds: [String] =
-                if restyled {
+                if remeasured {
                     changed
                 } else {
                     changed.filter { id in
@@ -1172,7 +1184,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                         return isAffectedByMentionsOrBots(new) || HistoryItem.needsRelayout(from: old, to: new)
                     }
                 }
-            let needsLayoutInvalidation = restyled || existing != ids || !relayoutIds.isEmpty
+            let needsLayoutInvalidation = remeasured || existing != ids || !relayoutIds.isEmpty
             // A reaction or an edit on a row on screen changes its height in place: animate it like a link preview.
             // A new theme or text size redraws everything at once instead.
             let resizing =
@@ -1657,6 +1669,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func showNewestRows() {
+        DiguesHaptics.tap()
         releaseUnreadOpening()
         if hasNewer { returningToNewest = true } else { scrollToNewest(animated: true) }
         onShowNewest()
@@ -1969,7 +1982,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         pressedBubbleSnapshot = nil
         guard let target = pressedBubbleCell else { return }
         pressedBubbleCell = nil
-        if animated, let frame = target.bubbleFrame {
+        if animated, let frame = target.extractedFrame {
             ContextPressTransform.apply(progress: 0, transition: .ended(1), to: target.contentView.layer, targetRect: frame)
         } else {
             ContextPressTransform.resetImmediately(target.contentView.layer)
@@ -1977,7 +1990,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func captureBubbleSnapshot(of cell: HistoryMessageCell) {
-        guard let messageId = cell.message?.id, var rect = cell.bubbleFrame, let window = view.window else {
+        guard let messageId = cell.message?.id, var rect = cell.extractedFrame, let window = view.window else {
             pressedBubbleSnapshot = nil
             return
         }
@@ -2033,7 +2046,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if case .begin = transition {
                 captureBubbleSnapshot(of: cell)
             }
-            guard let frame = pressedBubbleSnapshot?.rect ?? cell.bubbleFrame else { return }
+            guard let frame = pressedBubbleSnapshot?.rect ?? cell.extractedFrame else { return }
             ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer, targetRect: frame)
             if case .ended = transition {
                 pressedBubbleCell = nil
@@ -2066,7 +2079,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             heldCell.contentView.layer.sublayerTransform = CATransform3DIdentity
         }
         let hitCell = bubble(at: location)
-        let unclippedRect = hitCell?.bubbleFrame
+        let unclippedRect = hitCell?.extractedFrame
         let inCell = hitCell.map { $0.contentView.convert(location, from: collectionView) }
         let albumHit = hitCell.flatMap { cell in inCell.flatMap { cell.albumMessage(at: $0) } }
         let linkHit = hitCell.flatMap { cell in inCell.flatMap { cell.link(at: $0) } }
@@ -2107,7 +2120,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
         }
         let source = cell.contentView.convert(rect, to: window)
-        let origin = collectionView.convert(location, to: window)
         let present = { [weak self, weak cell, weak gesture] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
             let activePressScale = self.pressedBubbleCell === cell ? pressScale : 1
@@ -2124,23 +2136,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                         if self?.pressedBubbleCell === cell { self?.pressedBubbleCell = nil }
                         ContextPressTransform.resetImmediately(cell.contentView.layer)
                     }
-                    cell.setExtracted(extracted ? cell.bubbleFrame : nil)
+                    cell.setExtracted(extracted ? cell.extractedFrame : nil)
                 })
-            scrubbing = false
-            pressOrigin = origin
             self.menu = menu
             gesture?.externalUpdated = { [weak self, weak menu] _, point in
                 guard let self, let menu, let window = view.window else { return }
-                let pointInWindow = collectionView.convert(point, to: window)
-                if hypot(pointInWindow.x - pressOrigin.x, pointInWindow.y - pressOrigin.y) > 8 { scrubbing = true }
-                if scrubbing { menu.track(pointInWindow, state: .changed) }
+                menu.track(collectionView.convert(point, to: window), state: .changed)
             }
             gesture?.externalEnded = { [weak self, weak menu] pair in
                 guard let self, let menu, let window = view.window else { return }
                 if let (_, point) = pair {
-                    let pointInWindow = collectionView.convert(point, to: window)
-                    if scrubbing { menu.track(pointInWindow, state: .ended) }
-                } else if scrubbing {
+                    menu.track(collectionView.convert(point, to: window), state: .ended)
+                } else {
                     menu.track(.zero, state: .cancelled)
                 }
             }

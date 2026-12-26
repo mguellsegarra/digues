@@ -38,6 +38,7 @@
 		C10000000000000000000115 /* CoreIOLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* CoreIOLock.swift */; };
 		C10000000000000000000116 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000025 /* DeepLink.swift */; };
 		C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000026 /* ChatListItem+Forward.swift */; };
+		C10000000000000000000118 /* PrivacyPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* PrivacyPreferences.swift */; };
 		D1000000000000000000011A /* ColorHex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ColorHex.swift */; };
 		D1000000000000000000011B /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002A /* Platform.swift */; };
 		D1000000000000000000011D /* AvatarPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002B /* AvatarPalette.swift */; };
@@ -544,6 +545,7 @@
 				C10000000000000000000115 /* CoreIOLock.swift in Sources */,
 				C10000000000000000000116 /* DeepLink.swift in Sources */,
 				C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */,
+				C10000000000000000000118 /* PrivacyPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -623,8 +625,9 @@
 				CODE_SIGN_ENTITLEMENTS = Digues.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = "AppIcon?*.icon";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Digues-Info.plist";
@@ -643,7 +646,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -664,7 +667,7 @@
 				CODE_SIGN_ENTITLEMENTS = Digues.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -684,7 +687,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -769,7 +772,7 @@
 				CODE_SIGN_ENTITLEMENTS = DiguesMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -806,7 +809,7 @@
 				CODE_SIGN_ENTITLEMENTS = DiguesMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -839,7 +842,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesShare-Info.plist";
@@ -849,7 +852,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -867,7 +870,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesShare-Info.plist";
@@ -877,7 +880,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -894,7 +897,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DiguesNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesNotificationService-Info.plist";
@@ -904,7 +907,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -921,7 +924,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DiguesNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10087;
+				CURRENT_PROJECT_VERSION = 10088;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesNotificationService-Info.plist";
@@ -931,7 +934,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 1.1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

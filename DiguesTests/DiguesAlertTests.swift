@@ -2,7 +2,7 @@ import Testing
 
 @testable import Digues
 
-@Suite("DiguesAlert arrangement")
+@Suite("DiguesAlert arrangement", .serialized)
 struct DiguesAlertTests {
     @Test("Two short automatic actions sit side by side")
     func twoShortAutomaticActionsSitHorizontally() {
@@ -22,5 +22,94 @@ struct DiguesAlertTests {
     func verticalOrNonPairActionsStackInOrder(layout: DiguesAlertLayout, count: Int, fits: Bool) {
         let arrangement = DiguesAlertArrangement.resolve(layout: layout, actionCount: count, fitsHalfWidth: fits)
         #expect(arrangement == .vertical(reversed: false))
+    }
+
+    @MainActor
+    @Test("Action tap dismisses then runs action without firing onCancel")
+    func actionTapRunsDismissThenActionWithoutCancel() async throws {
+        let presenter = DiguesAlertPresenter()
+        let prompt = SpoilerPromptState()
+        let confirmTask = Task { await prompt.confirmSendWarning() }
+        await Task.yield()
+        #expect(prompt.showsSendWarning)
+
+        var events: [String] = []
+        let sendAction = DiguesAlertAction("Send", style: .default) {
+            events.append("action")
+            prompt.resolveSendWarning(true)
+        }
+        let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [sendAction])
+        presenter.present(
+            model, theme: .classic, colorScheme: .light,
+            onDismiss: {
+                events.append("dismiss")
+                prompt.showsSendWarning = false
+            },
+            onCancel: {
+                events.append("cancel")
+                prompt.resolveSendWarning(false)
+            })
+
+        presenter.finish(action: sendAction.handler)
+        let confirmed = await confirmTask.value
+        #expect(confirmed)
+        #expect(!prompt.showsSendWarning)
+        #expect(events == ["dismiss", "action"])
+    }
+
+    @MainActor
+    @Test("Backdrop or Escape dismissal runs dismiss then onCancel")
+    func backdropDismissRunsDismissThenCancel() async throws {
+        let presenter = DiguesAlertPresenter()
+        let prompt = SpoilerPromptState()
+        let confirmTask = Task { await prompt.confirmSendWarning() }
+        await Task.yield()
+
+        var events: [String] = []
+        let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [.cancel()])
+        presenter.present(
+            model, theme: .classic, colorScheme: .light,
+            onDismiss: {
+                events.append("dismiss")
+                prompt.showsSendWarning = false
+            },
+            onCancel: {
+                events.append("cancel")
+                prompt.resolveSendWarning(false)
+            })
+
+        presenter.finish(action: nil)
+        let confirmed = await confirmTask.value
+        #expect(!confirmed)
+        #expect(!prompt.showsSendWarning)
+        #expect(events == ["dismiss", "cancel"])
+    }
+
+    @MainActor
+    @Test("Immediate dismissal cancels pending confirmation")
+    func immediateDismissCancelsConfirmation() async throws {
+        let presenter = DiguesAlertPresenter()
+        let prompt = SpoilerPromptState()
+        let confirmTask = Task { await prompt.confirmSendWarning() }
+        await Task.yield()
+
+        var events: [String] = []
+        let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [.cancel()])
+        presenter.present(
+            model, theme: .classic, colorScheme: .light,
+            onDismiss: {
+                events.append("dismiss")
+                prompt.showsSendWarning = false
+            },
+            onCancel: {
+                events.append("cancel")
+                prompt.resolveSendWarning(false)
+            })
+
+        presenter.dismissImmediately()
+        let confirmed = await confirmTask.value
+        #expect(!confirmed)
+        #expect(!prompt.showsSendWarning)
+        #expect(events == ["dismiss", "cancel"])
     }
 }

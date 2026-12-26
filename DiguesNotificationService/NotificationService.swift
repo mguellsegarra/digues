@@ -1,4 +1,5 @@
 import Chatmail
+import Intents
 import Synchronization
 import UserNotifications
 
@@ -78,7 +79,13 @@ enum PushFetch {
         let preview = NotificationPreferences.showsPreview()
         let banners = await MessageNotification.banners(
             for: messages, client: session.client, preview: preview, sound: NotificationPreferences.playsSound())
-        var contents: [(id: String, content: UNNotificationContent)] = []
+        func isStillAllowed(_ banner: PushBanner) -> Bool {
+            let currentLocked = ChatLockPreferences.isLocked(accountId: banner.accountId, chatId: banner.chat.id)
+            let currentLevel = ChatLockPreferences.effectiveNotificationLevel(
+                accountId: banner.accountId, chatId: banner.chat.id)
+            return currentLevel >= banner.level && (banner.isLocked || !currentLocked)
+        }
+        var contents: [(banner: PushBanner, content: UNNotificationContent)] = []
         for banner in banners {
             guard !Task.isCancelled else { return push }
             let shown: UNNotificationContent
@@ -93,12 +100,36 @@ enum PushFetch {
             } else {
                 shown = banner.content
             }
-            contents.append((banner.id, shown))
+            // Recheck lock and visibility after building the avatar in case the user tightened them concurrently.
+            guard isStillAllowed(banner) else {
+                if banner.showsPreview { try? await INInteraction.delete(with: [banner.id]) }
+                continue
+            }
+            contents.append((banner, shown))
         }
-        guard let newest = contents.last, !Task.isCancelled else { return contents.isEmpty ? nothing : push }
+        // Recheck earlier banners right before delivery in case preferences tightened while later banners built.
+        var valid: [(banner: PushBanner, content: UNNotificationContent)] = []
+        var withdrawnIds: [String] = []
+        for entry in contents {
+            if isStillAllowed(entry.banner) {
+                valid.append(entry)
+            } else if entry.banner.showsPreview {
+                withdrawnIds.append(entry.banner.id)
+            }
+        }
+        if !withdrawnIds.isEmpty { try? await INInteraction.delete(with: withdrawnIds) }
+        guard let newest = valid.last, !Task.isCancelled else { return valid.isEmpty ? nothing : push }
         // The push's banner shows the newest; the others become banners of their own in their chats' groups.
-        for (id, content) in contents.dropLast() {
-            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        for entry in valid.dropLast() {
+            try? await center.add(UNNotificationRequest(identifier: entry.banner.id, content: entry.content, trigger: nil))
+            if !isStillAllowed(entry.banner) {
+                center.removeDeliveredNotifications(withIdentifiers: [entry.banner.id])
+                if entry.banner.showsPreview { try? await INInteraction.delete(with: [entry.banner.id]) }
+            }
+        }
+        guard isStillAllowed(newest.banner) else {
+            if newest.banner.showsPreview { try? await INInteraction.delete(with: [newest.banner.id]) }
+            return nothing
         }
         return newest.content
     }

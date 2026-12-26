@@ -17,6 +17,10 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 - A type both apps call but implement differently (`SystemActions`, `DiguesHaptics`, `CallManager`) is declared once
   in each app folder with the same name.
 - Move a file into `Shared/` with `git mv` only when the Mac needs it.
+- To read the core's Swift API (`ChatMessage`, `ChatInfo`, `RPCClient`, `MockRPCClient`), go straight to
+  `build/dd/SourcePackages/checkouts/chatmail-swift/Sources/Chatmail/` (there after the first build). The Rust source is
+  in `core-build/core/` in the main checkout only: it is git-ignored, so worktrees don't have it. Never search `/` or
+  `~/Library` for either; that can take minutes.
 
 ## Project rules
 
@@ -139,6 +143,9 @@ python3 scripts/check-strings.py
   derived data folders, so a new checkout doesn't recompile everything. Keep the derived data under the checkout's
   `build/` (elsewhere the cache mostly misses), and don't mix builds with and without the file in one folder: each switch
   recompiles the app. Never pass it to an archive.
+- Debug simulator builds leave out the nine `.icon` alternate app icons, so picking one there shows an error. To work on
+  app icons, or to run `everyIconChoiceIsInTheBuiltApp` against all of them, add `EXCLUDED_SOURCE_FILE_NAMES=` to the
+  `xcodebuild` build command. iPhone and Release builds always include them.
 - A change is done when the iOS app builds with no new warnings, lint is empty, the iOS tests pass and `check-strings.py`
   passes. Mac development is frozen: do not build or test `Digues Mac`; `scripts/check-strings.py` reads only `build/dd`
   by default (preserving existing Mac keys) and only checks `build/dd-mac` when passed `--include-mac`.

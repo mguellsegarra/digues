@@ -326,20 +326,17 @@ private struct MainTabView: View {
         .onChange(of: isContentLoaded, initial: true) { _, loaded in
             if loaded { onReady() }
         }
-        .coreEvents(session.events) { [chats, contacts] event in
-            chats.handle(event)
-            contacts.handle(event)
-        }
+        .coreEvents(session.events) { [chats] in chats.handle($0) }
         .onAppear {
             chats.reload()
             contacts.reload()
             chats.refreshConnectivity()
         }
+        .onChange(of: model.ioStarts) { chats.reload() }
         // The share extension writes to the same profiles from its own process, without events reaching this one.
         .onChange(of: model.scenePhase) { _, phase in
             if phase == .active {
                 chats.reload()
-                contacts.reload()
                 folders.syncNow()
                 Task {
                     await PushToken.registerCurrentTokenIfNeeded(

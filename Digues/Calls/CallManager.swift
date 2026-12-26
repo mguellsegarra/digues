@@ -140,15 +140,22 @@ class CallManager: CallCoordinator {
 
     override func reportFailure(_ description: String) { failure = description }
 
+    /// Caller label shown by CallKit: hides the name when previews are off or the locked chat is set to No Details.
+    nonisolated static func callerLabel(
+        name: String, profile: String?, accountId: Int, chatId: Int, in defaults: UserDefaults = NotificationPreferences.store
+    ) -> String {
+        let showsCaller =
+            ChatLockPreferences.effectiveNotificationLevel(accountId: accountId, chatId: chatId, in: defaults) != .hidden
+        return showsCaller ? profile.map { "\(name) (\($0))" } ?? name : String(localized: "Incoming Call")
+    }
+
     override func presentIncoming(_ call: Call) async -> Bool {
         guard let callKit else {
             return showWindow()
         }
         let update = CXCallUpdate()
-        // Without notification previews the lock screen names no one, like a message banner.
-        let caller =
-            NotificationPreferences.showsPreview()
-            ? call.profile.map { "\(call.name) (\($0))" } ?? call.name : String(localized: "Incoming Call")
+        let caller = Self.callerLabel(
+            name: call.name, profile: call.profile, accountId: call.accountId, chatId: call.chatId)
         update.remoteHandle = CXHandle(type: .generic, value: caller)
         update.localizedCallerName = caller
         update.hasVideo = call.hasVideo

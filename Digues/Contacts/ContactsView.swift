@@ -7,6 +7,7 @@ struct ContactsView: View {
     @Bindable var store: ContactsStore
     /// Set when pushed from New Design Home so Back stays uncluttered.
     var isPushed = false
+    @Environment(AppModel.self) private var model
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -84,7 +85,12 @@ struct ContactsView: View {
                 },
             ]
         }
+        // Only while on screen: core reports a contact change for nearly every incoming message.
+        .coreEvents(session.events) { [store] in store.handle($0) }
         .onAppear { store.reload() }
+        .onChange(of: model.scenePhase) { _, phase in
+            if phase == .active { store.reload() }
+        }
         .alert(
             "Couldn't Delete Contact",
             isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })

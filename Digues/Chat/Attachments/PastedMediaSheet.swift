@@ -330,7 +330,8 @@ struct PastedMediaSheet: View {
     }
 
     @concurrent static func original(_ url: URL) async -> UIImage? {
-        UIImage(contentsOfFile: url.path)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
     }
 
     @concurrent static func save(_ image: UIImage, to url: URL) async throws {
@@ -369,6 +370,7 @@ struct PastedMediaSheet: View {
                 // Retry only what is left; what went out is not sent twice.
                 self.items = remaining
                 excluded = []
+                DiguesHaptics.error()
                 showsError = true
             }
         }

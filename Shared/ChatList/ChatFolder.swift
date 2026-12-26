@@ -200,11 +200,12 @@ struct ChatFolder: Identifiable, Codable, Hashable, Sendable {
     }
 
     nonisolated func matches(_ item: ChatListItem) -> Bool {
-        let key = item.folderSyncKey
-        if excludedChatIds.contains(item.id) || excludedChatKeys.contains(key) {
+        // Runs for every row and folder on each refresh, and most folders have no keys to compare with.
+        lazy var key = item.folderSyncKey
+        if excludedChatIds.contains(item.id) || (!excludedChatKeys.isEmpty && excludedChatKeys.contains(key)) {
             return false
         }
-        if includedChatIds.contains(item.id) || includedChatKeys.contains(key) {
+        if includedChatIds.contains(item.id) || (!includedChatKeys.isEmpty && includedChatKeys.contains(key)) {
             return true
         }
         if excludeCategories.contains(where: { $0.matches(item) }) {

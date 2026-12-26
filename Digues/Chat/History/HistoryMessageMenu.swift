@@ -146,6 +146,11 @@ final class HistoryMessageMenu: UIViewController {
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
+        if MarkdownDocument.isRichMessage(message.text) {
+            addRow(String(localized: "Read"), icon: "doc.richtext") { [actions, message] in
+                actions.openMarkdown(message)
+            }
+        }
         if PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
             != nil
         {
@@ -708,6 +713,22 @@ final class HistoryMessageMenu: UIViewController {
 
     func track(_ point: CGPoint, state: UIGestureRecognizer.State) {
         guard isViewLoaded, !closing, !expanded else { return }
+        if state == .ended || state == .cancelled || state == .failed {
+            let chosen = hovered
+            hovered = nil
+            guard let chosen else { return }
+            if state == .ended, actionRows.contains(chosen) {
+                chosen.sendActions(for: .touchUpInside)
+            } else if state == .ended, let emoji = chosen.currentTitle {
+                choose(emoji, haptic: reactions.isOwn(emoji))
+            } else {
+                UIView.animate(withDuration: 0.3) {
+                    self.rowHighlights[ObjectIdentifier(chosen)]?.alpha = 0
+                    chosen.transform = .identity
+                }
+            }
+            return
+        }
         func hit(_ target: UIView) -> Bool { target.bounds.contains(target.convert(point, from: view)) }
         // Rows scrolled out of the card are clipped, so they only count inside it.
         let button = buttons.first(where: hit) ?? (hit(card) ? actionRows.first(where: hit) : nil)
@@ -722,14 +743,6 @@ final class HistoryMessageMenu: UIViewController {
                 button?.transform =
                     self.actionRows.contains { $0 === button } ? .identity : CGAffineTransform(scaleX: 1.5, y: 1.5)
             }
-        }
-        guard state == .ended || state == .cancelled || state == .failed, let button else { return }
-        if state == .ended, actionRows.contains(button) {
-            button.sendActions(for: .touchUpInside)
-        } else if state == .ended, let emoji = button.currentTitle {
-            choose(emoji, haptic: reactions.isOwn(emoji))
-        } else if let highlight = rowHighlights[ObjectIdentifier(button)] {
-            UIView.animate(withDuration: 0.3) { highlight.alpha = 0 }
         }
     }
 }
