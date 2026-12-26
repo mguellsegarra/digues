@@ -175,10 +175,17 @@ struct NotificationSettingsView: View {
             )
         }
         .onChange(of: enabled) { _, isEnabled in
-            guard isEnabled else { return }
-            Task {
-                await PushToken.registerCurrentTokenIfNeeded(
-                    client: client, authorized: model.notificationsAuthorized)
+            if isEnabled {
+                if model.notificationsAuthorized { UIApplication.shared.registerForRemoteNotifications() }
+                Task {
+                    await PushToken.registerCurrentTokenIfNeeded(
+                        client: client, authorized: model.notificationsAuthorized)
+                }
+            } else {
+                UIApplication.shared.unregisterForRemoteNotifications()
+                Task {
+                    await PushToken.unregisterAllDirectRelayTokens(client: client)
+                }
             }
         }
         // Read again on coming back from iOS Settings.
