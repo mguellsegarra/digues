@@ -71,7 +71,9 @@ def grade_claude(case, box, stdout):
         except ValueError:
             continue
         if event.get("type") == "result":
-            answer = "" if event.get("is_error") else event.get("result", "")
+            if event.get("is_error"):
+                return f"session error: {str(event.get('result'))[:140]}", calls
+            answer = event.get("result", "")
         content = (event.get("message") or {}).get("content")
         for block in content if isinstance(content, list) else []:
             calls += block.get("type") == "tool_use"
@@ -225,6 +227,8 @@ def main():
     print()
     for name, runs in results.items():
         print(f"{sum(not r for r, _ in runs)}/{len(runs)}  {name}  {sum(c for _, c in runs) / len(runs):.1f} calls")
+    if any((r or "").startswith("session error") for runs in results.values() for r, _ in runs):
+        sys.exit(f"No score: some sessions died (usage limit, API or login). Run again.  transcripts: {logs}")
     passed = sum(not r for runs in results.values() for r, _ in runs)
     print(f"Score: {passed}/{len(jobs)} ({100 * passed / len(jobs):.0f}%)  transcripts: {logs}")
     sys.exit(passed < len(jobs))
