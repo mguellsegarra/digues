@@ -135,7 +135,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private struct RowPresentationKey: Equatable {
-        let theme: DiguesTheme
+        /// The theme's only effect on a row's height; its colours never change one.
+        let hasWallpaper: Bool
         let appearance: MessageAppearance
         let showsLargeEmoji: Bool
         let animatedEmojiRevision: Int
@@ -220,27 +221,32 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// RootView's handler: Delta Chat invites, fingerprints and mailto go to the app, not Safari or Mail.
     var appOpenURL: OpenURLAction?
     var theme = DiguesTheme.classic {
-        didSet { if theme != oldValue { refreshPresentation = true } }
+        didSet {
+            guard theme != oldValue else { return }
+            refreshPresentation = true
+            // Media without a bubble (solid wallpaper) has other insets; every other theme difference is a colour.
+            if theme.wallpaper.hasWallpaper != oldValue.wallpaper.hasWallpaper { refreshHeights = true }
+        }
     }
     /// A new text size or corner radius redraws and re-measures every row on the next `apply`.
     var messageAppearance = MessageAppearance() {
         didSet {
-            if messageAppearance != oldValue { refreshPresentation = true }
+            if messageAppearance != oldValue { refreshLayout() }
         }
     }
     var showsLargeEmoji = true {
-        didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+        didSet { if showsLargeEmoji != oldValue { refreshLayout() } }
     }
     /// Single-emoji rows drawn as stickers change size.
     var animatedEmojiRevision = 0 {
-        didSet { if animatedEmojiRevision != oldValue { refreshPresentation = true } }
+        didSet { if animatedEmojiRevision != oldValue { refreshLayout() } }
     }
     /// Cleaned received text changes the rows' text and height.
     var cleansReceivedLinks = false {
-        didSet { if cleansReceivedLinks != oldValue { refreshPresentation = true } }
+        didSet { if cleansReceivedLinks != oldValue { refreshLayout() } }
     }
     var filterRevision = 0 {
-        didSet { if filterRevision != oldValue { refreshPresentation = true } }
+        didSet { if filterRevision != oldValue { refreshLayout() } }
     }
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { mentionsChanged = true } }
@@ -249,7 +255,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         didSet { if botSenderIds != oldValue { botSenderIdsChanged = true } }
     }
     var keyboardRoom: CGFloat = 0
+    /// Every row redraws on the next `apply`; with `refreshHeights`, every row is measured again too.
     private var refreshPresentation = false
+    private var refreshHeights = false
+    private func refreshLayout() {
+        refreshPresentation = true
+        refreshHeights = true
+    }
     private var mentionsChanged = false
     private var botSenderIdsChanged = false
     private var previousBotSenderIds: Set<Int> = []
@@ -427,7 +439,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func presentationKey(for item: HistoryItem) -> RowPresentationKey {
         RowPresentationKey(
-            theme: theme,
+            hasWallpaper: theme.wallpaper.hasWallpaper,
             appearance: messageAppearance,
             showsLargeEmoji: showsLargeEmoji,
             animatedEmojiRevision: animatedEmojiRevision,
@@ -1043,7 +1055,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         for item in items {
             guard let measured = premeasured[item.id],
-                refreshPresentation || isAffectedByMentionsOrBots(item) || !item.matches(measured)
+                refreshHeights || isAffectedByMentionsOrBots(item) || !item.matches(measured)
             else { continue }
             rowHeights.removeValue(forKey: item.id)
             premeasured.removeValue(forKey: item.id)
@@ -1102,7 +1114,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         self.saveLinks = saveLinks
         let restyled = refreshPresentation
+        let remeasured = refreshHeights
         refreshPresentation = false
+        refreshHeights = false
         mentionsChanged = false
         botSenderIdsChanged = false
         previousBotSenderIds = botSenderIds
@@ -1162,7 +1176,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             // Only invalidate heights for items whose layout-affecting content actually changed (delivery ticks don't).
             let relayoutIds: [String] =
-                if restyled {
+                if remeasured {
                     changed
                 } else {
                     changed.filter { id in
@@ -1170,7 +1184,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                         return isAffectedByMentionsOrBots(new) || HistoryItem.needsRelayout(from: old, to: new)
                     }
                 }
-            let needsLayoutInvalidation = restyled || existing != ids || !relayoutIds.isEmpty
+            let needsLayoutInvalidation = remeasured || existing != ids || !relayoutIds.isEmpty
             // A reaction or an edit on a row on screen changes its height in place: animate it like a link preview.
             // A new theme or text size redraws everything at once instead.
             let resizing =
