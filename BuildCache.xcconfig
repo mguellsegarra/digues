@@ -1,0 +1,10 @@
+// Shares compiled Swift and Clang output between derived data folders and worktrees. Pass it with
+// `xcodebuild -xcconfig BuildCache.xcconfig`: project settings do not reach the package targets, and without them
+// every app module misses the cache. Prefix mapping keeps the checkout path out of the cache key.
+COMPILATION_CACHE_ENABLE_CACHING = YES
+COMPILATION_CACHE_CAS_PATH = $(HOME)/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+COMPILATION_CACHE_LIMIT_SIZE = 10G
+SWIFT_ENABLE_PREFIX_MAPPING = YES
+SWIFT_ENABLE_PROJECT_PREFIX_MAPPING = YES
+CLANG_ENABLE_PREFIX_MAPPING = YES
+CLANG_ENABLE_PROJECT_PREFIX_MAPPING = YES

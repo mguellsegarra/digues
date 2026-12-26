@@ -123,7 +123,7 @@ than "like Telegram", which uses `TelegramMessenger/Telegram-iOS` above), consul
 ```sh
 # Build (app + tests), no device needed
 xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath build/dd build-for-testing -quiet
+  -xcconfig BuildCache.xcconfig -derivedDataPath build/dd build-for-testing -quiet
 
 # Lint: must report nothing
 xcrun swift-format lint --recursive Digues DiguesTests Shared
@@ -131,16 +131,21 @@ xcrun swift-format lint --recursive Digues DiguesTests Shared
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
 
-# Tests (Swift Testing, hosted in the app) on a simulator
-xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
+# Tests (Swift Testing, hosted in the app) on a simulator, from the build above
+xcodebuild test-without-building -project Digues.xcodeproj -scheme Digues \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/dd
 
 # Strings: after the build, sync the catalog and fail on any untranslated string
 python3 scripts/check-strings.py
 ```
 
+- Every command-line Debug build passes `-xcconfig BuildCache.xcconfig`. It shares compiled output between worktrees and
+  derived data folders, so a new checkout doesn't recompile everything. Keep the derived data under the checkout's
+  `build/` (elsewhere the cache mostly misses), and don't mix builds with and without the file in one folder: each switch
+  recompiles the app. Never pass it to an archive.
 - Debug simulator builds leave out the nine `.icon` alternate app icons, so picking one there shows an error. To work on
   app icons, or to run `everyIconChoiceIsInTheBuiltApp` against all of them, add `EXCLUDED_SOURCE_FILE_NAMES=` to the
-  `xcodebuild` command. iPhone and Release builds always include them.
+  `xcodebuild` build command. iPhone and Release builds always include them.
 - A change is done when the iOS app builds with no new warnings, lint is empty, the iOS tests pass and `check-strings.py`
   passes. Mac development is frozen: do not build or test `Digues Mac`; `scripts/check-strings.py` reads only `build/dd`
   by default (preserving existing Mac keys) and only checks `build/dd-mac` when passed `--include-mac`.
@@ -162,7 +167,7 @@ python3 scripts/check-strings.py
   `press`, `longpress`, `screenshot --pixel-density 2 <path>`). Always inspect every screenshot yourself and show it
   inline in the final report.
 - **Install on Marc's iPhone when finishing iOS work.** After verification passes, build for the physical device
-  (`xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'id=00008160-001925163A200036' -derivedDataPath build/dd-device -allowProvisioningUpdates build -quiet`)
+  (`xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'id=00008160-001925163A200036' -xcconfig BuildCache.xcconfig -derivedDataPath build/dd-device -allowProvisioningUpdates build -quiet`)
   and install it on Marc's paired iPhone (`Nokia 3310`, UDID `00008160-001925163A200036`; check with
   `xcrun devicectl list devices` if unavailable) using
   `xcrun devicectl device install app --device 00008160-001925163A200036 build/dd-device/Build/Products/Debug-iphoneos/Digues.app`.
