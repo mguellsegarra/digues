@@ -118,6 +118,22 @@ than "like Telegram", which uses `TelegramMessenger/Telegram-iOS` above), consul
    or brand artwork verbatim.
 5. Cite the consulted `21ar/open-ui` section IDs or links in the final summary.
 
+## Shell and tools on this Mac
+
+These cost agents a failed call in most sessions. `scripts/evals/` checks them; run it after editing this section.
+
+- Commands run in zsh, which aborts the **whole** command when an unquoted glob matches nothing. Quote every pattern
+  meant for the tool: `grep -rn "x" --include='*.swift' Digues Shared`, or `git grep -n "x" -- '*.swift'`. For a glob
+  the shell must expand, use `find Digues -name '*.plist'` unless you know a file matches.
+- No `python3` here has Pillow, numpy, pyjwt or cryptography, and ImageMagick is not installed. Don't probe for them;
+  `uv` supplies them at once: `uv run -q --with pillow --with numpy python - <<'EOF'` for images, and
+  `uv run -q --with pyjwt --with cryptography python` for App Store Connect tokens. Never `pip install`.
+- `ffmpeg` has no `drawtext` filter. Extract the frames with it, then draw labels and contact sheets with Pillow.
+- A hook blocks recursive `rm` and `find -delete` outside `/tmp`, and the rest of that command with it. It reads the
+  command as text, so `"$dir"` is blocked too, even when it points into `/tmp`. Keep scratch files in a folder with a
+  literal, unique name (`/tmp/digues-frames-x7/`) and write that path out in `rm`. For folders anywhere else, `build/`
+  included, ask Marc instead of looking for another way to delete them.
+
 ## Build, lint, test
 
 ```sh
@@ -325,6 +341,8 @@ genuinely native:
 
 | Need | Use |
 | --- | --- |
+| Sizes and spacing | `DiguesMetrics`: `Digues/Design/Metrics.swift`, `Digues/Design/Tokens+*.swift`, `Shared/Design/BubbleMetrics.swift` (no `DiguesMetrics.swift`) |
+| Animation timings | `DiguesMotion` (`Shared/Design/Motion.swift`) |
 | Key window / top view controller | `UIApplication.shared.activeWindow`, `.topViewController` (`App/SystemTabs.swift`) |
 | Core events while a view is visible | `.coreEvents(session.events) { ... }` (`App/CoreEventsModifier.swift`) |
 | Press-dim button | `.buttonStyle(.pressDim)` |
@@ -341,6 +359,6 @@ genuinely native:
 ## Tests
 
 - Swift Testing (`@Test`, `#expect`, `#require`). Use `@Test(arguments:)` instead of loops inside one test.
-- No fixed sleeps or polling: signal with `AsyncStream`/continuations from the fake core (`FakeChatCore`) and
-  `#require` prerequisites.
+- No fixed sleeps or polling: signal with `AsyncStream`/continuations from the fake core (`FakeChatCore` in
+  `DiguesTests/FakeChatCore.swift`) and `#require` prerequisites.
 - New non-trivial logic gets one focused test; bug fixes get the regression test that would have caught them.
