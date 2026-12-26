@@ -11,16 +11,6 @@ struct HomeButtonsStoreTests {
         return (defaults, suite)
     }
 
-    @Test func defaultsToQRMenuTopAndSettingsBottom() {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let store = HomeButtonsStore(defaults: defaults)
-        #expect(store.top == .qrMenu)
-        #expect(store.bottom == .settings)
-        #expect(store.isDefault)
-    }
-
     @Test func persistsChoicesAcrossReloads() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

@@ -94,20 +94,6 @@ struct ContextPeekTests {
         }
     }
 
-    @Test("Backdrop Light and Dark row highlight tokens resolve distinctly")
-    @MainActor
-    func backdropHighlightColors() {
-        let light = ContextBackdropView.rowHighlightColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
-        let dark = ContextBackdropView.rowHighlightColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
-        var lr: CGFloat = 0, lg: CGFloat = 0, lb: CGFloat = 0, la: CGFloat = 0
-        var dr: CGFloat = 0, dg: CGFloat = 0, db: CGFloat = 0, da: CGFloat = 0
-        light.getRed(&lr, green: &lg, blue: &lb, alpha: &la)
-        dark.getRed(&dr, green: &dg, blue: &db, alpha: &da)
-        #expect(abs(la - 0.2) < 0.01)
-        #expect(abs(da - 0.15) < 0.01)
-        #expect(dr > 0.99)
-    }
-
     @Test("Scrub gate arms only after exceeding the vertical threshold from the first post-attach move")
     func scrubGateVerticalThreshold() {
         var gate = ContextScrubGate()

@@ -130,9 +130,6 @@ final class AppModel {
     }
 
     private func boot() async {
-        #if os(iOS)
-            Self.removeOldLogs()
-        #endif
         do {
             let (session, accountId) = try await Self.openAccounts()
             self.session = session
@@ -174,7 +171,7 @@ final class AppModel {
                     }
                 #endif
                 await writeDebugInvite(session.client, accountId: accountId)
-                // Deferred daily refresh + automatic migration of legacy Keychain-only iCloud items.
+                // Deferred daily iCloud backup refresh.
                 scheduleICloudRefresh(delay: .seconds(10))
             } else {
                 #if DEBUG
@@ -201,21 +198,6 @@ final class AppModel {
     @concurrent private static func openAccounts() async throws -> AccountsLocation.Opened {
         try await AccountsLocation.open()
     }
-
-    #if os(iOS)
-        /// Builds up to 10012 could keep an opt-in log on disk; delete what is left of it.
-        // shortcut: runs on every launch, remove once no install older than 10013 is left.
-        private static func removeOldLogs() {
-            UserDefaults.standard.removeObject(forKey: "loggingEnabled")
-            try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Logs"))
-            // A share sheet killed mid-way left its export in tmp.
-            let tmp = FileManager.default.temporaryDirectory
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("Digues-log-")
-            {
-                try? FileManager.default.removeItem(at: tmp.appending(path: name))
-            }
-        }
-    #endif
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
     func createChatmailProfile(name: String, relay: ChatmailRelay, avatarPath: String? = nil) async throws {

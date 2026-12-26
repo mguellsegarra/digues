@@ -55,148 +55,154 @@ struct ComposerKeyboardRecordingTests {
     }
 
     @Test func startingVoiceRecordingKeepsTextViewFirstResponderAndIgnoresFieldTouches() async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let recording = VoiceRecording(
-            requestPermission: { true },
-            openRecorder: { _ in
-                VoiceRecording.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+        try await KeyWindowTestLock.withLock {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            let recording = VoiceRecording(
+                requestPermission: { true },
+                openRecorder: { _ in
+                    VoiceRecording.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+                }
+            )
+            let harness = Harness(recording: recording)
+            let host = UIHostingController(rootView: ComposerHost(harness: harness))
+            window.rootViewController = host
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer {
+                recording.discard()
+                window.isHidden = true
+                previous?.makeKey()
             }
-        )
-        let harness = Harness(recording: recording)
-        let host = UIHostingController(rootView: ComposerHost(harness: harness))
-        window.rootViewController = host
-        let previous = scene.keyWindow
-        window.makeKeyAndVisible()
-        defer {
-            recording.discard()
-            window.isHidden = true
-            previous?.makeKey()
+            host.view.frame = window.bounds
+            host.view.layoutIfNeeded()
+
+            let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
+            try #require(textView.becomeFirstResponder())
+            #expect(textView.isFirstResponder)
+            #expect(textView.point(inside: CGPoint(x: 10, y: 10), with: nil))
+
+            let mic = try #require(findSubview(of: MicrophoneTouch.Surface.self, in: host.view))
+            #expect(mic.accessibilityActivate())
+
+            for _ in 0..<40 where !textView.inputPaused {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            try #require(textView.inputPaused)
+
+            #expect(textView.isFirstResponder)
+            #expect(!textView.point(inside: CGPoint(x: 10, y: 10), with: nil))
         }
-        host.view.frame = window.bounds
-        host.view.layoutIfNeeded()
-
-        let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
-        try #require(textView.becomeFirstResponder())
-        #expect(textView.isFirstResponder)
-        #expect(textView.point(inside: CGPoint(x: 10, y: 10), with: nil))
-
-        let mic = try #require(findSubview(of: MicrophoneTouch.Surface.self, in: host.view))
-        #expect(mic.accessibilityActivate())
-
-        for _ in 0..<40 where !textView.inputPaused {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        try #require(textView.inputPaused)
-
-        #expect(textView.isFirstResponder)
-        #expect(!textView.point(inside: CGPoint(x: 10, y: 10), with: nil))
     }
 
     @Test func tappingDictationToggleStartsDictationAndKeepsKeyboard() async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let previousEnabled = TranscriptionSettings.shared.dictationEnabled
-        TranscriptionSettings.shared.dictationEnabled = true
-        defer { TranscriptionSettings.shared.dictationEnabled = previousEnabled }
-        let dictation = VoiceDictation(
-            requestPermission: { true },
-            openRecorder: { url in
-                try Data([0x52, 0x49, 0x46, 0x46]).write(to: url)
-                return VoiceDictation.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
-            },
-            transcriber: { _, _ in
-                try await Task.sleep(for: .seconds(60))
-                return "never"
+        try await KeyWindowTestLock.withLock {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            let previousEnabled = TranscriptionSettings.shared.dictationEnabled
+            TranscriptionSettings.shared.dictationEnabled = true
+            defer { TranscriptionSettings.shared.dictationEnabled = previousEnabled }
+            let dictation = VoiceDictation(
+                requestPermission: { true },
+                openRecorder: { url in
+                    try Data([0x52, 0x49, 0x46, 0x46]).write(to: url)
+                    return VoiceDictation.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+                },
+                transcriber: { _, _ in
+                    try await Task.sleep(for: .seconds(60))
+                    return "never"
+                }
+            )
+            let harness = Harness(dictation: dictation)
+            let host = UIHostingController(rootView: ComposerHost(harness: harness))
+            window.rootViewController = host
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer {
+                dictation.cancel()
+                window.isHidden = true
+                previous?.makeKey()
             }
-        )
-        let harness = Harness(dictation: dictation)
-        let host = UIHostingController(rootView: ComposerHost(harness: harness))
-        window.rootViewController = host
-        let previous = scene.keyWindow
-        window.makeKeyAndVisible()
-        defer {
+            host.view.frame = window.bounds
+            host.view.layoutIfNeeded()
+
+            let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
+            try #require(textView.becomeFirstResponder())
+            #expect(textView.isFirstResponder)
+
+            // Dictation toggle appears even when the composer is empty once enabled.
+            for _ in 0..<40 where findSubview(of: ComposerDictationToggle.Control.self, in: host.view) == nil {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            let dictationButton = try #require(findSubview(of: ComposerDictationToggle.Control.self, in: host.view))
+            dictationButton.sendActions(for: .touchUpInside)
+
+            for _ in 0..<40
+            where dictation.phase != .recording || !textView.inputPaused
+                || findSubview(of: ComposerAttachButton.Box.self, in: host.view) != nil
+            {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            #expect(dictation.phase == .recording)
+            #expect(textView.inputPaused)
+            #expect(textView.isFirstResponder)
+            #expect(findSubview(of: ComposerAttachButton.Box.self, in: host.view) == nil)
+
             dictation.cancel()
-            window.isHidden = true
-            previous?.makeKey()
+            for _ in 0..<40 where dictation.phase != .idle || textView.inputPaused {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            #expect(dictation.phase == .idle)
+            #expect(!textView.inputPaused)
         }
-        host.view.frame = window.bounds
-        host.view.layoutIfNeeded()
-
-        let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
-        try #require(textView.becomeFirstResponder())
-        #expect(textView.isFirstResponder)
-
-        // Dictation toggle appears even when the composer is empty once enabled.
-        for _ in 0..<40 where findSubview(of: ComposerDictationToggle.Control.self, in: host.view) == nil {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        let dictationButton = try #require(findSubview(of: ComposerDictationToggle.Control.self, in: host.view))
-        dictationButton.sendActions(for: .touchUpInside)
-
-        for _ in 0..<40
-        where dictation.phase != .recording || !textView.inputPaused
-            || findSubview(of: ComposerAttachButton.Box.self, in: host.view) != nil
-        {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(dictation.phase == .recording)
-        #expect(textView.inputPaused)
-        #expect(textView.isFirstResponder)
-        #expect(findSubview(of: ComposerAttachButton.Box.self, in: host.view) == nil)
-
-        dictation.cancel()
-        for _ in 0..<40 where dictation.phase != .idle || textView.inputPaused {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(dictation.phase == .idle)
-        #expect(!textView.inputPaused)
     }
 
     @Test func switchingModesClearsActiveMentionSuggestions() async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let roster = MentionRoster(members: [
-            .init(id: 1, name: "Marc", address: "me@example.org", color: nil, avatarPath: nil),
-            .init(id: 2, name: "Minai", address: "minai@example.org", color: nil, avatarPath: nil),
-        ])
-        let harness = Harness(mentions: roster)
-        let host = UIHostingController(rootView: ComposerHost(harness: harness))
-        window.rootViewController = host
-        let previous = scene.keyWindow
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            previous?.makeKey()
+        try await KeyWindowTestLock.withLock {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            let roster = MentionRoster(members: [
+                .init(id: 1, name: "Marc", address: "me@example.org", color: nil, avatarPath: nil),
+                .init(id: 2, name: "Minai", address: "minai@example.org", color: nil, avatarPath: nil),
+            ])
+            let harness = Harness(mentions: roster)
+            let host = UIHostingController(rootView: ComposerHost(harness: harness))
+            window.rootViewController = host
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                previous?.makeKey()
+            }
+            host.view.frame = window.bounds
+            host.view.layoutIfNeeded()
+
+            let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
+            try #require(textView.becomeFirstResponder())
+
+            // Typing `@Min` brings up the mention suggestion panel, which registers a composer touch area.
+            textView.insertText("@Min")
+            for _ in 0..<40 where findTouchAreas(in: host.view).isEmpty {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            #expect(!findTouchAreas(in: host.view).isEmpty)
+
+            // Switching to edit mode dismisses the suggestion panel.
+            let edited = try sampleMessage(id: 10, text: "@Minai original text")
+            harness.mode = .edit(edited)
+            for _ in 0..<40 where !findTouchAreas(in: host.view).isEmpty {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            #expect(findTouchAreas(in: host.view).isEmpty)
+
+            // Moving the caret onto `@Minai` while editing and then quoting another message must not resurface suggestions.
+            textView.selectedRange = NSRange(location: 6, length: 0)
+            textView.delegate?.textViewDidChangeSelection?(textView)
+            let quoted = try sampleMessage(id: 11, text: "Quote me")
+            harness.mode = .reply(quoted)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(findTouchAreas(in: host.view).isEmpty)
         }
-        host.view.frame = window.bounds
-        host.view.layoutIfNeeded()
-
-        let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
-        try #require(textView.becomeFirstResponder())
-
-        // Typing `@Min` brings up the mention suggestion panel, which registers a composer touch area.
-        textView.insertText("@Min")
-        for _ in 0..<40 where findTouchAreas(in: host.view).isEmpty {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(!findTouchAreas(in: host.view).isEmpty)
-
-        // Switching to edit mode dismisses the suggestion panel.
-        let edited = try sampleMessage(id: 10, text: "@Minai original text")
-        harness.mode = .edit(edited)
-        for _ in 0..<40 where !findTouchAreas(in: host.view).isEmpty {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(findTouchAreas(in: host.view).isEmpty)
-
-        // Moving the caret onto `@Minai` while editing and then quoting another message must not resurface suggestions.
-        textView.selectedRange = NSRange(location: 6, length: 0)
-        textView.delegate?.textViewDidChangeSelection?(textView)
-        let quoted = try sampleMessage(id: 11, text: "Quote me")
-        harness.mode = .reply(quoted)
-        try await Task.sleep(for: .milliseconds(150))
-        #expect(findTouchAreas(in: host.view).isEmpty)
     }
 
     @Test func inputViewKeepsZeroOffsetWhileGrowingWithinMaxLinesAndScrollsPastCap() {
@@ -451,12 +457,8 @@ struct ComposerKeyboardRecordingTests {
         let harness = Harness()
         let host = UIHostingController(rootView: ComposerHost(harness: harness))
         window.rootViewController = host
-        let previous = scene.keyWindow
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            previous?.makeKey()
-        }
+        window.isHidden = false
+        defer { window.isHidden = true }
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
 
@@ -512,12 +514,10 @@ struct ComposerKeyboardRecordingTests {
         let harness = Harness(recording: recording)
         let host = UIHostingController(rootView: ComposerHost(harness: harness))
         window.rootViewController = host
-        let previous = scene.keyWindow
-        window.makeKeyAndVisible()
+        window.isHidden = false
         defer {
             recording.discard()
             window.isHidden = true
-            previous?.makeKey()
         }
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()

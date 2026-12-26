@@ -39,16 +39,18 @@ struct DiguesAlertTests {
             prompt.resolveSendWarning(true)
         }
         let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [sendAction])
-        presenter.present(
-            model, theme: .classic, colorScheme: .light,
-            onDismiss: {
-                events.append("dismiss")
-                prompt.showsSendWarning = false
-            },
-            onCancel: {
-                events.append("cancel")
-                prompt.resolveSendWarning(false)
-            })
+        await KeyWindowTestLock.withLock {
+            presenter.present(
+                model, theme: .classic, colorScheme: .light,
+                onDismiss: {
+                    events.append("dismiss")
+                    prompt.showsSendWarning = false
+                },
+                onCancel: {
+                    events.append("cancel")
+                    prompt.resolveSendWarning(false)
+                })
+        }
 
         presenter.finish(action: sendAction.handler)
         let confirmed = await confirmTask.value
@@ -67,16 +69,18 @@ struct DiguesAlertTests {
 
         var events: [String] = []
         let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [.cancel()])
-        presenter.present(
-            model, theme: .classic, colorScheme: .light,
-            onDismiss: {
-                events.append("dismiss")
-                prompt.showsSendWarning = false
-            },
-            onCancel: {
-                events.append("cancel")
-                prompt.resolveSendWarning(false)
-            })
+        await KeyWindowTestLock.withLock {
+            presenter.present(
+                model, theme: .classic, colorScheme: .light,
+                onDismiss: {
+                    events.append("dismiss")
+                    prompt.showsSendWarning = false
+                },
+                onCancel: {
+                    events.append("cancel")
+                    prompt.resolveSendWarning(false)
+                })
+        }
 
         presenter.finish(action: nil)
         let confirmed = await confirmTask.value
@@ -95,16 +99,18 @@ struct DiguesAlertTests {
 
         var events: [String] = []
         let model = DiguesAlertModel(title: "Test", message: "Body", layout: .automatic, actions: [.cancel()])
-        presenter.present(
-            model, theme: .classic, colorScheme: .light,
-            onDismiss: {
-                events.append("dismiss")
-                prompt.showsSendWarning = false
-            },
-            onCancel: {
-                events.append("cancel")
-                prompt.resolveSendWarning(false)
-            })
+        await KeyWindowTestLock.withLock {
+            presenter.present(
+                model, theme: .classic, colorScheme: .light,
+                onDismiss: {
+                    events.append("dismiss")
+                    prompt.showsSendWarning = false
+                },
+                onCancel: {
+                    events.append("cancel")
+                    prompt.resolveSendWarning(false)
+                })
+        }
 
         presenter.dismissImmediately()
         let confirmed = await confirmTask.value

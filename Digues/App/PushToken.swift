@@ -141,6 +141,25 @@ enum PushToken {
         await syncDirectRelayTokens(client: client, token: token, authorized: authorized)
     }
 
+    /// Best-effort DELETE of the device token for every configured profile on `chat.digues.me`.
+    @MainActor static func unregisterAllDirectRelayTokens(
+        client: any CoreClient,
+        defaults: UserDefaults = .standard,
+        offline: Bool = SyncPause.shared.isOn,
+        cache: DirectTokenCache? = nil,
+        timeout: TimeInterval = 5,
+        send: @Sendable (String, String, String, String?, TimeInterval) async -> Bool = deleteOnPushRelay
+    ) async {
+        guard !offline, let ids = try? await client.getAllAccountIds() else { return }
+        for accountId in ids {
+            guard !Task.isCancelled else { return }
+            guard (try? await client.isConfigured(accountId: accountId)) == true else { continue }
+            await unregisterDirectRelayTokens(
+                client: client, accountId: accountId, defaults: defaults, offline: offline,
+                cache: cache, timeout: timeout, send: send)
+        }
+    }
+
     /// Best-effort DELETE of the device token for every `chat.digues.me` transport of `accountId` (or one `address`).
     @MainActor static func unregisterDirectRelayTokens(
         client: any CoreClient,
@@ -310,28 +329,6 @@ enum PushToken {
         request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
         request.httpBody = token.map { Data($0.utf8) }
         let response = try? await session.data(for: request).1 as? HTTPURLResponse
-        return response?.statusCode == 204
-    }
-
-    /// Use the previous installation's token even if notification permission has since been denied.
-    @MainActor static func unsubscribeLegacyHeartbeats(
-        defaults: UserDefaults = .standard, send: @Sendable (String) async -> Bool = unregister
-    ) async {
-        let key = "heartbeatsRegistered"
-        guard defaults.bool(forKey: key),
-            let source = defaults.string(forKey: "pushTokenSource")?.split(separator: "|").first,
-            let body = try? sealed(String(source), bridgeKey: bridgePublicKey, info: registerInfo),
-            await send(body)
-        else { return }
-        defaults.removeObject(forKey: key)
-    }
-
-    @concurrent private static func unregister(_ body: String) async -> Bool {
-        guard let url = URL(string: bridgeURL + "unregister") else { return false }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = Data(body.utf8)
-        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
         return response?.statusCode == 204
     }
 

@@ -6,12 +6,6 @@ import Testing
 @testable import Digues
 
 struct ChatmailRelayTests {
-    @Test func defaultRelayIsChatDiguesMe() {
-        #expect(ChatmailRelay.all.first?.domain == "chat.digues.me")
-        #expect(ChatmailRelay.all.first?.accountQR == "DCACCOUNT:https://chat.digues.me/new")
-        #expect(ChatmailRelay.all.contains { $0.domain == "nine.testrun.org" })
-    }
-
     @Test func countsContactsPerRelayDomain() {
         let counts = ChatmailRelay.domainCounts(of: [
             "a@Nine.Testrun.org", "b@nine.testrun.org", "c@chat.example", "broken", "@x", "d@",

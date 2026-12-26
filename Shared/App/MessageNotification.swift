@@ -259,8 +259,12 @@ enum MessageNotification {
         defaults.set(Bundle.main.preferredLocalizations.first, forKey: languageKey)
     }
 
+    static func recordedAppLanguage(in defaults: UserDefaults = NotificationPreferences.store) -> String? {
+        defaults.string(forKey: languageKey)
+    }
+
     static func bundle(in defaults: UserDefaults = NotificationPreferences.store) -> Bundle {
-        guard let code = defaults.string(forKey: languageKey),
+        guard let code = recordedAppLanguage(in: defaults),
             let path = Bundle.main.path(forResource: code, ofType: "lproj"), let bundle = Bundle(path: path)
         else { return .main }
         return bundle

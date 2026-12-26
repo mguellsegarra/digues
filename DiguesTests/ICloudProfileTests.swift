@@ -37,17 +37,17 @@ struct ICloudProfileTests {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-\(UUID().uuidString)")
         defer {
-            ICloudProfile.remove("anna@example.org", service: service, legacyService: nil, backupDirectory: dir)
+            ICloudProfile.remove("anna@example.org", service: service, backupDirectory: dir)
             try? FileManager.default.removeItem(at: dir)
         }
         let secret = Data(repeating: 0xAB, count: 32)
         let saved = ICloudProfile.Saved(address: "Anna@example.org", name: "Anna", secret: secret)
         #expect(ICloudProfile.store(saved, service: service))
         #expect(ICloudProfile.isSaved("anna@EXAMPLE.org", service: service))
-        let found = try #require(ICloudProfile.all(service: service, legacyService: nil).first)
+        let found = try #require(ICloudProfile.all(service: service).first)
         #expect(found.name == "Anna" && found.secret == secret && !found.isLegacy)
-        ICloudProfile.remove("ANNA@example.org", service: service, legacyService: nil, backupDirectory: dir)
-        #expect(ICloudProfile.all(service: service, legacyService: nil).isEmpty)
+        ICloudProfile.remove("ANNA@example.org", service: service, backupDirectory: dir)
+        #expect(ICloudProfile.all(service: service).isEmpty)
     }
 
     @Test func saveAndRestoreRoundTripEncryptedBackupThroughCore() async throws {
@@ -57,7 +57,7 @@ struct ICloudProfileTests {
         let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-dir-\(UUID().uuidString)")
         defer {
             ICloudProfile.remove(
-                "guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults)
+                "guest@example.org", service: service, backupDirectory: backupDir, defaults: defaults)
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: backupDir)
         }
@@ -66,7 +66,7 @@ struct ICloudProfileTests {
         core.setConfig("displayname", "Anna")
 
         let ok = try await ICloudProfile.save(
-            core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults,
+            core, accountId: 1, service: service, backupDirectory: backupDir, defaults: defaults,
             deviceName: "Test iPhone")
         #expect(ok)
         let saved = try #require(ICloudProfile.load("guest@example.org", service: service))
@@ -98,55 +98,52 @@ struct ICloudProfileTests {
         #expect(core.setup.isEmpty)
     }
 
-    @Test func refreshThrottlesFreshBackupsAndMigratesLegacyItems() async throws {
+    @Test func refreshThrottlesFreshBackups() async throws {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
-        let legacyService = "dev.ondori.Digues.tests.legacy.\(UUID().uuidString)"
         let suiteName = "dev.ondori.Digues.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-ref-\(UUID().uuidString)")
         defer {
             ICloudProfile.remove(
-                "guest@example.org", service: service, legacyService: legacyService, backupDirectory: backupDir,
-                defaults: defaults)
+                "guest@example.org", service: service, backupDirectory: backupDir, defaults: defaults)
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: backupDir)
         }
 
-        // Seed a legacy item: refreshIfNeeded should migrate it automatically.
-        let legacyItem = ICloudProfile.Saved(address: "guest@example.org", name: "Guest", secret: Data(), isLegacy: true)
-        #expect(ICloudProfile.store(legacyItem, service: legacyService))
+        // Seed a stale backup older than minimumInterval: refreshIfNeeded should re-export once.
+        let staleItem = ICloudProfile.Saved(
+            address: "guest@example.org", name: "Guest", secret: Data(repeating: 0xEF, count: 32),
+            updatedAt: Date.now.addingTimeInterval(-7200))
+        #expect(ICloudProfile.store(staleItem, service: service))
 
         let core = FakeChatCore(singleContactId: 1)
         core.setConfig("displayname", "Guest")
         await ICloudProfile.refreshIfNeeded(
-            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir,
-            defaults: defaults)
+            core, minimumInterval: 3600, service: service, backupDirectory: backupDir, defaults: defaults)
         #expect(core.setup.count == 1)
         #expect(ICloudProfile.isSaved("guest@example.org", service: service))
-        #expect(!ICloudProfile.hasLegacy("guest@example.org", service: legacyService))
 
         // Running again within minimumInterval must not re-export.
         await ICloudProfile.refreshIfNeeded(
-            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir,
-            defaults: defaults)
+            core, minimumInterval: 3600, service: service, backupDirectory: backupDir, defaults: defaults)
         #expect(core.setup.count == 1)
     }
 
     @Test func allSkipsIncompleteDraftAndUpdateExistingNeverResurrectsDeletedItem() throws {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
         defer {
-            ICloudProfile.remove("draft@example.org", service: service, legacyService: nil, deleteFile: false)
+            ICloudProfile.remove("draft@example.org", service: service, deleteFile: false)
         }
         let secret = Data(repeating: 0xCD, count: 32)
         let draft = ICloudProfile.Saved(
             address: "draft@example.org", name: "Draft", secret: secret, updatedAt: .distantPast, isLegacy: false)
         #expect(ICloudProfile.store(draft, service: service))
-        #expect(ICloudProfile.all(service: service, legacyService: nil).isEmpty)
+        #expect(ICloudProfile.all(service: service).isEmpty)
 
-        ICloudProfile.remove("draft@example.org", service: service, legacyService: nil, deleteFile: false)
+        ICloudProfile.remove("draft@example.org", service: service, deleteFile: false)
         let completed = ICloudProfile.Saved(
             address: "draft@example.org", name: "Draft", secret: secret, updatedAt: .now, isLegacy: false)
-        #expect(!ICloudProfile.updateExisting(completed, service: service))
+        #expect(ICloudProfile.updateExistingStatus(completed, service: service) == errSecItemNotFound)
         #expect(!ICloudProfile.isSaved("draft@example.org", service: service))
     }
 
@@ -157,7 +154,7 @@ struct ICloudProfileTests {
         let blockerFile = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-block-\(UUID().uuidString)")
         try Data("not-a-directory".utf8).write(to: blockerFile)
         defer {
-            ICloudProfile.remove("guest@example.org", service: service, legacyService: nil, deleteFile: false, defaults: defaults)
+            ICloudProfile.remove("guest@example.org", service: service, deleteFile: false, defaults: defaults)
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: blockerFile)
         }
@@ -166,7 +163,7 @@ struct ICloudProfileTests {
         core.setConfig("displayname", "Anna")
         await #expect(throws: Error.self) {
             _ = try await ICloudProfile.save(
-                core, accountId: 1, service: service, legacyService: nil, backupDirectory: blockerFile, defaults: defaults)
+                core, accountId: 1, service: service, backupDirectory: blockerFile, defaults: defaults)
         }
         #expect(!ICloudProfile.isSaved("guest@example.org", service: service))
         let status = ICloudProfile.localStatus(for: "guest@example.org", in: defaults)
@@ -181,7 +178,7 @@ struct ICloudProfileTests {
         let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-rot-\(UUID().uuidString)")
         defer {
             ICloudProfile.remove(
-                "guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults)
+                "guest@example.org", service: service, backupDirectory: backupDir, defaults: defaults)
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: backupDir)
         }
@@ -190,7 +187,7 @@ struct ICloudProfileTests {
         core.setConfig("displayname", "Anna")
         #expect(
             try await ICloudProfile.save(
-                core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults))
+                core, accountId: 1, service: service, backupDirectory: backupDir, defaults: defaults))
         let first = try #require(ICloudProfile.load("guest@example.org", service: service))
         #expect(FileManager.default.fileExists(atPath: backupDir.appendingPathComponent(first.fileName).path))
 
@@ -201,7 +198,7 @@ struct ICloudProfileTests {
 
         #expect(
             try await ICloudProfile.save(
-                core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults))
+                core, accountId: 1, service: service, backupDirectory: backupDir, defaults: defaults))
         let second = try #require(ICloudProfile.load("guest@example.org", service: service))
         #expect(second.fileName != first.fileName)
         #expect(second.secret == first.secret)

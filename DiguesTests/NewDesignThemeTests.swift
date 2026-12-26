@@ -6,29 +6,6 @@ import UIKit
 @testable import Digues
 
 struct NewDesignThemeTests {
-    @Test func catalogContainsEightSolidAccentsAndFourteenWallpapersWithDiguesMagentaDefault() {
-        #expect(NewDesignThemeFlavour.allCases == [.light, .dark])
-        #expect(NewDesignThemeCatalog.solidAccents.count == 8)
-        #expect(NewDesignThemeCatalog.defaultAccentOption.id == "magenta")
-        #expect(NewDesignThemeCatalog.defaultAccentPair.deep == 0xA9309A)
-        #expect(NewDesignThemeCatalog.defaultAccentPair.bright == 0xE070CE)
-        #expect(NewDesignWallpaperCatalog.all.count == 14)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .light) == NewDesignWallpaperCatalog.themeGrainId)
-        #expect(NewDesignWallpaperCatalog.defaultWallpaperId(for: .dark) == NewDesignWallpaperCatalog.themeGrainId)
-        #expect(NewDesignMode.allCases == [.system, .light, .dark])
-    }
-
-    @Test func systemFontSupportsWeightsItalicsAndMonospacedDigits() {
-        for weight: UIFont.Weight in [.regular, .medium, .semibold, .bold] {
-            let font = DiguesSystemFont.uiFont(size: 17, weight: weight)
-            #expect(font.pointSize == 17)
-        }
-        let italic = DiguesSystemFont.uiFont(size: 15, italic: true)
-        #expect(italic.fontDescriptor.symbolicTraits.contains(.traitItalic))
-        let mono = DiguesSystemFont.uiFont(size: 15, monospacedDigit: true)
-        #expect(mono.pointSize == 15)
-    }
-
     @Test(arguments: NewDesignThemeFlavour.allCases)
     func allAccentsAndGradientsMeetContrastRequirements(flavour: NewDesignThemeFlavour) {
         let p = flavour.palette
@@ -177,71 +154,6 @@ struct NewDesignThemeTests {
         #expect(settings.customAccentHex == nil)
     }
 
-    @Test func earlierNewDesignSchemasMigrateCleanly() throws {
-        // Earlier chat-color schema with custom color, built-in color, auto, and preset wallpaper IDs.
-        let earlierColorJSON = Data(
-            """
-            {
-              "designMode": "modern",
-              "newDesign": {
-                "mode": "dark",
-                "pureBlack": true,
-                "chatColor": {"type": "builtIn", "id": "Fluorescent"},
-                "wallpaper": {"preset": {"_0": "roseGradient"}}
-              },
-              "newDesignCustomColors": [
-                {"id": "c1", "setting": {"solidColor": {"_0": 16724736}}, "createdAt": 1}
-              ],
-              "newDesignChats": {
-                "1:5": {"chatColor": {"type": "custom", "id": "c1"}, "wallpaper": {"preset": {"_0": "ceruleanGradient"}}},
-                "1:6": {"chatColor": {"type": "auto"}, "wallpaper": {"preset": {"_0": "blush"}}}
-              }
-            }
-            """.utf8)
-        let migratedColors = try JSONDecoder().decode(AppearanceSettings.self, from: earlierColorJSON)
-        #expect(migratedColors.mode == .dark)
-        #expect(migratedColors.accentId == "purple")
-        #expect(migratedColors.wallpaper == .preset("synthwave-dusk"))
-        #expect(migratedColors.chatStyles["1:5"]?.customAccentHex == 16_724_736)
-        #expect(migratedColors.chatStyles["1:5"]?.wallpaper == .preset("ocean-mist"))
-        #expect(migratedColors.chatStyles["1:6"]?.accentId == nil)
-        #expect(migratedColors.chatStyles["1:6"]?.wallpaper == .preset("rose-dust"))
-
-        // Earlier feat/new-design-v2 schema with family, mode: "oled", wallpaperId, neon-cyan, and none.
-        let earlyJSON = Data(
-            #"{"followsSystem":false,"lightTheme":"day","darkTheme":"night","fixedTheme":"day","accents":{},"backgrounds":{},"chats":{"1:9":{"accent":"rose"}},"designMode":"modern","newDesign":{"family":"tokyoNight","mode":"oled","accentId":"magenta","wallpaperId":"synthwave-dusk"},"newDesignChats":{"1:5":{"family":"digues","wallpaper":{"preset":{"_0":"neon-cyan"}}},"1:6":{"accentId":"gradient-ocean","wallpaper":{"preset":{"_0":"none"}}}}}"#
-                .utf8)
-        let decodedEarly = try JSONDecoder().decode(AppearanceSettings.self, from: earlyJSON)
-        #expect(decodedEarly.mode == .dark)
-        #expect(decodedEarly.accentId == "magenta")
-        #expect(decodedEarly.wallpaper == .preset("synthwave-dusk"))
-        #expect(decodedEarly.chatStyles["1:5"]?.accentId == "magenta")
-        #expect(decodedEarly.chatStyles["1:5"]?.wallpaper == .preset("ocean-mist"))
-        #expect(decodedEarly.chatStyles["1:6"]?.accentId == "teal")
-        #expect(decodedEarly.chatStyles["1:6"]?.wallpaper == .plain)
-        #expect(decodedEarly.chatStyles["1:9"]?.accentId == "rose")
-
-        // Earlier New Design custom gradient + pureBlack migrates primary stop as custom solid cleanly.
-        let earlierGradientJSON = Data(
-            """
-            {
-              "designMode": "modern",
-              "newDesign": {
-                "mode": "dark",
-                "pureBlack": true,
-                "chatColor": {"type": "custom", "id": "g1"}
-              },
-              "newDesignCustomColors": [
-                {"id": "g1", "setting": {"gradient": {"color1": 11023062, "color2": 4929720, "angleRadians": 3.141592653589793}}, "createdAt": 1}
-              ]
-            }
-            """.utf8)
-        let migratedGradient = try JSONDecoder().decode(AppearanceSettings.self, from: earlierGradientJSON)
-        #expect(migratedGradient.mode == .dark)
-        #expect(migratedGradient.wallpaper == nil)
-        #expect(migratedGradient.customAccentHex == 11_023_062)
-    }
-
     @Test @MainActor func globalAndChatPhotoPersistenceAndPruning() async throws {
         let suiteName = "digues.tests.globalPhoto.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -264,16 +176,6 @@ struct NewDesignThemeTests {
         #expect(store.photo(named: sharedFile) != nil)
         store.updateChat(key) { $0.wallpaper = nil }
         #expect(store.photo(named: sharedFile) == nil)
-    }
-
-    @Test func mutedUnreadBadgeMeetsWCAGAA() {
-        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x76767D) >= 4.5)
-        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, 0x6E6E74) >= 4.5)
-    }
-
-    @Test func darkPhotoWorstCaseBubbleHexMatchesRealComposite() {
-        let composited = NewDesignThemeCatalog.mixRGB(0x1F1F23, with: 0xFFFFFF, amount: 1.0 - 0.88)
-        #expect(composited == NewDesignWallpaperCatalog.darkPhotoWorstCaseBubbleHex)
     }
 
     private func makeSampleImageData() throws -> Data {

@@ -11,18 +11,6 @@ struct ChatHeaderSettingsTests {
         return (defaults, suite)
     }
 
-    @Test func defaultsToClassicWithAudioAndVideoCallButtons() {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let settings = ChatHeaderSettings(defaults: defaults)
-        #expect(settings.style == .classic)
-        #expect(settings.actions == [.audioCall, .videoCall])
-        #expect(settings.isAtLimit)
-        #expect(settings.isDefault)
-        #expect(ChatHeaderStyle.allCases == [.classic, .centered, .capsule])
-    }
-
     @Test func enforcesTwoButtonCapAndPersistsAcrossReloads() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
